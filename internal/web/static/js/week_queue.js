@@ -42,6 +42,7 @@
     var li = rowOf(op);
     if (!li) return;
     li.style.display = "none";
+    li.dataset.removed = "1";
     li.querySelectorAll(".menu-panel").forEach(function (m) { m.classList.add("hidden"); }); // the menu it was tapped in must not hold the refresh
   }
   function reapply() {
@@ -65,29 +66,30 @@
   }
 
   // refresh takes the day the user is looking at, unless something is open on it.
-  function refresh(date) {
+  function refresh() {
     if (queue.length || busy) return;
     var cur = document.querySelector("#day-panel section[data-day]");
-    if (!cur || cur.getAttribute("data-day") !== date || !window.htmx) return; // another day is on screen: it loads when opened
+    var date = cur ? cur.getAttribute("data-day") : "";
+    if (!DATE.test(date) || !window.htmx) return;
     var a = document.activeElement;
     if (document.querySelector("#modal-host dialog[open], #day-panel .menu-panel:not(.hidden), #day-panel .sortable-chosen") ||
         (a && a.matches && a.matches("#day-panel input, #day-panel select, #day-panel textarea"))) {
       clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(function () { refresh(date); }, 2000);
+      refreshTimer = setTimeout(refresh, 2000);
       return;
     }
     window.htmx.ajax("GET", "/days/" + date, { target: "#day-panel", swap: "innerHTML" });
   }
 
   function drop() {
-    var done = queue.shift();
+    queue.shift();
     save();
     wait = 1000;
     if (queue.length) { send(); return; }
     failing = "";
     note();
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(function () { refresh(done.date); }, 150);
+    refreshTimer = setTimeout(refresh, 150);
   }
 
   function send() {

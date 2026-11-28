@@ -24,7 +24,7 @@
 
   function idsOf(list) {
     return Array.from(list.children)
-      .filter(function (c) { return c.dataset && c.dataset.id; })
+      .filter(function (c) { return c.dataset && c.dataset.id && !c.dataset.removed; }) // a row removed and waiting in week_queue.js is not in the order
       .map(function (c) { return c.dataset.id; });
   }
 
