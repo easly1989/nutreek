@@ -109,7 +109,9 @@ func (a *App) handleRemoveMealCheat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if dayErr != nil {
-		a.redirectToWeek(w, r, weekStart)
+		if !weekQueued(w, r) {
+			a.redirectToWeek(w, r, weekStart)
+		}
 		return
 	}
 	a.respondMutationOrRedirect(w, r, weekStart, day)

@@ -443,11 +443,25 @@ func nosurfTokenOrEmpty(r *http.Request) string {
 	return nosurf.Token(r)
 }
 
+// weekQueued answers 204 to a change sent by the page's own queue (week_queue.js, header
+// X-Week-Queue): the page painted it already and takes the day afterwards. It reports
+// whether it answered.
+func weekQueued(w http.ResponseWriter, r *http.Request) bool {
+	if r.Header.Get("X-Week-Queue") != "1" {
+		return false
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return true
+}
+
 // respondMutationOrRedirect handles the dual mode (HTMX vs full navigation)
 // uniformly after a mutation on a meal/item. For HX-Request it returns the
 // full card + the OOB day card; otherwise it redirects to the week, on the
 // day touched.
 func (a *App) respondMutationOrRedirect(w http.ResponseWriter, r *http.Request, weekStart time.Time, dayIndex int) {
+	if weekQueued(w, r) {
+		return
+	}
 	if r.Header.Get("HX-Request") != "true" {
 		a.redirectToDay(w, r, weekStart, dayIndex)
 		return
@@ -1069,7 +1083,9 @@ func (a *App) handleRemoveMealItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if dayErr != nil {
-		a.redirectToWeek(w, r, weekStart)
+		if !weekQueued(w, r) {
+			a.redirectToWeek(w, r, weekStart)
+		}
 		return
 	}
 	a.respondMutationOrRedirect(w, r, weekStart, day)

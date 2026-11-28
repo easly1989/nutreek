@@ -112,6 +112,8 @@
     {{template "day_card" .Selected}}
   </div>
 </div>
+{{/* Shown by week_queue.js only when a removal could not be sent yet (no network): how many wait. */}}
+<p data-week-sync hidden role="status" data-one="{{t "shopping.sync_one"}}" data-many="{{t "shopping.sync_many"}}" data-auth="{{t "shopping.sync_auth"}}" class="no-print fixed z-30 left-1/2 -translate-x-1/2 bottom-[calc(8.25rem+env(safe-area-inset-bottom,0px))] lg:bottom-6 max-w-[calc(100vw-2rem)] rounded-full bg-[#1f2328] text-white px-4 py-2 text-[12.5px] shadow-lg"></p>
 <script src="{{asset "js/day_tabs.js"}}" defer></script>
 <script src="{{asset "js/day_swipe.js"}}" defer></script>
 {{end}}
