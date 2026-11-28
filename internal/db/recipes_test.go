@@ -285,6 +285,25 @@ func TestRecipesIdenticalContent(t *testing.T) {
 	if name != "" {
 		t.Errorf("empty items: want no match, got %q", name)
 	}
+
+	// Several recipes: the match is found past the first one and past an empty one;
+	// a subset of another recipe's items is no match.
+	_, _ = recipes.Create(ctx, alice, "Vuota", nil, 1, false)
+	r3, _ := recipes.Create(ctx, alice, "Ricetta B", nil, 1, false)
+	_, _ = recipes.AddItem(ctx, r3, alice, pane, 50, "g")
+	name, _ = recipes.IdenticalContentRecipe(ctx, alice, []domain.RecipeItem{{IngredientID: pane, Quantity: 50}}, 0)
+	if name != "Ricetta B" {
+		t.Errorf("third recipe: want Ricetta B, got %q", name)
+	}
+	// A match that is not the last recipe returns inside the loop.
+	name, _ = recipes.IdenticalContentRecipe(ctx, alice, sameItems, 0)
+	if name != "Ricetta A" {
+		t.Errorf("first recipe with others after it: want Ricetta A, got %q", name)
+	}
+	name, _ = recipes.IdenticalContentRecipe(ctx, alice, []domain.RecipeItem{{IngredientID: pane, Quantity: 100}}, 0)
+	if name != "" {
+		t.Errorf("subset of Ricetta A: want no match, got %q", name)
+	}
 }
 
 func TestRecipesBulkDeleteAndUsages(t *testing.T) {
