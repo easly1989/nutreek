@@ -295,6 +295,11 @@ func TestRecipesIdenticalContent(t *testing.T) {
 	if name != "Ricetta B" {
 		t.Errorf("third recipe: want Ricetta B, got %q", name)
 	}
+	// A match that is not the last recipe returns inside the loop.
+	name, _ = recipes.IdenticalContentRecipe(ctx, alice, sameItems, 0)
+	if name != "Ricetta A" {
+		t.Errorf("first recipe with others after it: want Ricetta A, got %q", name)
+	}
 	name, _ = recipes.IdenticalContentRecipe(ctx, alice, []domain.RecipeItem{{IngredientID: pane, Quantity: 100}}, 0)
 	if name != "" {
 		t.Errorf("subset of Ricetta A: want no match, got %q", name)
