@@ -67,6 +67,7 @@
   "week.customize_named": "Personalizza {{.Name}}",
   "week.delete": "Elimina",
   "week.delete_named": "Elimina {{.Name}}",
+  "week.queue_rejected": "Una modifica non è stata accettata ed è stata annullata",
   "week.total_title": "Totale settimana: {{.Kcal}} kcal, proteine {{.Protein}} g, carboidrati {{.Carbs}} g, grassi {{.Fat}} g",
   "week.summary": {
     "one": "Media {{.Kcal}} kcal al giorno, {{.Count}} giorno pianificato",
