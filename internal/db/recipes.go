@@ -460,61 +460,48 @@ func (r *Recipes) IdenticalContentRecipe(
 		// A recipe without ingredients is never identical to another one.
 		return "", nil
 	}
+	// One query for every recipe of the user: a recipe without ingredients has
+	// no row here and never matches a non-empty target.
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, name FROM recipes WHERE user_id = ? AND id != ?
+		SELECT r.id, r.name, ri.ingredient_id, ri.quantity, ri.quantity_unit
+		FROM recipes r JOIN recipe_ingredients ri ON ri.recipe_id = r.id
+		WHERE r.user_id = ? AND r.id != ?
+		ORDER BY r.id
 	`, userID, excludeID)
 	if err != nil {
-		return "", fmt.Errorf("list recipes for identity: %w", err)
+		return "", fmt.Errorf("list recipe items for identity: %w", err)
 	}
 	defer rows.Close()
-	type pair struct {
-		id   int64
-		name string
-	}
-	var candidates []pair
+	var (
+		curID    int64
+		curName  string
+		curItems []domain.RecipeItem
+	)
+	matches := func() bool { return len(curItems) > 0 && contentSignature(curItems) == target }
 	for rows.Next() {
-		var p pair
-		if err := rows.Scan(&p.id, &p.name); err != nil {
-			return "", fmt.Errorf("scan candidate: %w", err)
-		}
-		candidates = append(candidates, p)
-	}
-	if err := rows.Err(); err != nil {
-		return "", err
-	}
-	for _, c := range candidates {
-		sig, err := r.signatureForRecipe(ctx, c.id)
-		if err != nil {
-			return "", err
-		}
-		if sig == target {
-			return c.name, nil
-		}
-	}
-	return "", nil
-}
-
-// signatureForRecipe reads the recipe's items and returns the normalized signature.
-func (r *Recipes) signatureForRecipe(ctx context.Context, recipeID int64) (string, error) {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT ingredient_id, quantity, quantity_unit FROM recipe_ingredients WHERE recipe_id = ?
-	`, recipeID)
-	if err != nil {
-		return "", fmt.Errorf("load items for signature: %w", err)
-	}
-	defer rows.Close()
-	var items []domain.RecipeItem
-	for rows.Next() {
-		var it domain.RecipeItem
-		if err := rows.Scan(&it.IngredientID, &it.Quantity, &it.QuantityUnit); err != nil {
+		var (
+			id   int64
+			name string
+			it   domain.RecipeItem
+		)
+		if err := rows.Scan(&id, &name, &it.IngredientID, &it.Quantity, &it.QuantityUnit); err != nil {
 			return "", fmt.Errorf("scan item: %w", err)
 		}
-		items = append(items, it)
+		if id != curID {
+			if matches() {
+				return curName, nil
+			}
+			curID, curName, curItems = id, name, curItems[:0]
+		}
+		curItems = append(curItems, it)
 	}
 	if err := rows.Err(); err != nil {
 		return "", err
 	}
-	return contentSignature(items), nil
+	if matches() {
+		return curName, nil
+	}
+	return "", nil
 }
 
 // contentSignature builds a normalized signature of a list of items:
