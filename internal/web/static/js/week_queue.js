@@ -1,6 +1,7 @@
-// Changes to a day that answer at once: removing an item or a cheat, and saving the quantities of an
-// item from its dialog. A removal hides the row the moment it is tapped; a save closes the dialog and
-// dims the row until the day comes back. The request is kept in localStorage and sent in the
+// Changes to a day that answer at once: removing an item or a cheat, saving the quantities of an
+// item from its dialog, and moving an item from its menu. A removal, or a move to another day, hides
+// the row the moment it is tapped; a save closes the dialog, and a move to another meal closes the
+// menu, and both dim the row until the day comes back (the day a row went to is refreshed too). The request is kept in localStorage and sent in the
 // background (one at a time, retried when the network is not there), and the day is taken from the
 // server once the queue is empty, so the totals follow. The server answers 204 to the header
 // X-Week-Queue instead of drawing the day. A form this file does not know (a meal, which asks to
@@ -10,15 +11,18 @@
   var KEY = "nutreek.week.queue";
   var DEL = /^\/(meal-items|meal-cheat-items)\/(\d+)\/delete\?start=\d{4}-\d{2}-\d{2}$/;
   var PEOPLE = /^\/meal-items\/(\d+)\/people\?start=\d{4}-\d{2}-\d{2}$/;
+  var MOVE = /^\/meal-items\/(\d+)\/move\?start=(\d{4}-\d{2}-\d{2})$/;
+  var MOVE_BODY = /^(to_day=[0-6]|meal_id=\d+)$/;
   var DATE = /^\d{4}-\d{2}-\d{2}$/;
   var QTY = /^(\d+\.?\d*|\.\d+)$/;
   var TIMEOUT = 15000;
-  var queue = load(), busy = false, wait = 1000, retry, refreshTimer, noteTimer, failing = "";
+  var queue = load(), busy = false, wait = 1000, retry, refreshTimer, noteTimer, failing = "", arrivals = [];
 
-  function known(path) { return DEL.test(path) || PEOPLE.test(path); }
+  function known(path) { return DEL.test(path) || PEOPLE.test(path) || MOVE.test(path); }
   function valid(op) {
     return op && typeof op.path === "string" && known(op.path) && DATE.test(op.date || "") &&
-      (op.body === undefined || typeof op.body === "string");
+      (op.body === undefined || typeof op.body === "string") &&
+      (!MOVE.test(op.path) || MOVE_BODY.test(op.body || ""));
   }
   function load() {
     try {
@@ -41,6 +45,9 @@
 
   // The row of a queued change, if the page has it.
   function rowOf(op) {
+    var m = MOVE.exec(op.path);
+    // Not li[data-id]: a cheat row carries the id of another table. Only an item has this menu.
+    if (m) { var mb = document.querySelector('#day-panel [data-popover="move-menu-' + m[1] + '"]'); return mb ? mb.closest("li") : null; }
     var el = DEL.test(op.path)
       ? document.querySelector('form[action^="' + plain(op.path) + '"]')
       : document.querySelector('#day-panel button[hx-get^="' + plain(op.path) + '"]');
@@ -49,9 +56,18 @@
   function paint(op) {
     var li = rowOf(op);
     if (!li) return;
-    if (PEOPLE.test(op.path)) { // saving: the new figures come with the day, and the dialog must not open on the old ones meanwhile
+    var moving = MOVE.test(op.path);
+    if (moving || PEOPLE.test(op.path)) {
+      // Saving or moving: the new figures, or the row in its new place, come with the day, and the
+      // dialog or the menu must not open on the old ones meanwhile.
+      li.querySelectorAll(".menu-panel").forEach(function (m) { m.classList.add("hidden"); });
+      if (moving && op.body.indexOf("to_day=") === 0) { // it leaves this day: gone from it at once
+        li.style.display = "none";
+        li.dataset.removed = "1";
+        return;
+      }
       li.style.opacity = ".55";
-      li.querySelectorAll('button[hx-get*="/people"]').forEach(function (b) { b.style.pointerEvents = "none"; });
+      li.querySelectorAll('button[hx-get*="/people"], .item-actions button').forEach(function (b) { b.style.pointerEvents = "none"; });
       return;
     }
     li.style.display = "none";
@@ -100,7 +116,26 @@
       refreshTimer = setTimeout(refresh, 2000);
       return;
     }
-    window.htmx.ajax("GET", "/days/" + date, { target: "#day-panel", swap: "innerHTML" });
+    var chain = window.htmx.ajax("GET", "/days/" + date, { target: "#day-panel", swap: "innerHTML" });
+    // The days a row left or went to: their tabs and the week's figures come out of band, the card itself
+    // is not needed. One after the other, because htmx keeps only the last of several waiting requests.
+    arrivals.splice(0).forEach(function (d) {
+      if (d === date) return;
+      chain = Promise.resolve(chain).then(function () {
+        return window.htmx.ajax("GET", "/days/" + d, { target: "#day-panel", swap: "none" });
+      });
+    });
+  }
+  // The days a sent move touched when it changed the day: the one the row left and the one it went to.
+  // to_day counts from the Monday of the week.
+  function arrived(op) {
+    var m = MOVE.exec(op.path), t = m && /^to_day=([0-6])$/.exec(op.body);
+    if (!t) return;
+    var d = new Date(m[2] + "T00:00:00Z");
+    d.setUTCDate(d.getUTCDate() + Number(t[1]));
+    [op.date, d.toISOString().slice(0, 10)].forEach(function (iso) {
+      if (arrivals.indexOf(iso) < 0) arrivals.push(iso);
+    });
   }
 
   function drop() {
@@ -134,12 +169,12 @@
     }).then(function (r) {
       clearTimeout(timer);
       busy = false;
-      if (r.status === 204) { drop(); return; }
+      if (r.status === 204) { arrived(op); drop(); return; }
       if (r.type === "opaqueredirect" || r.status === 401 || r.status === 403) { // signed out, or an old token
         failing = "auth"; note(); schedule(); return;
       }
       if (r.status >= 400 && r.status < 500) { // 404: it is gone already; any other 4xx will not be accepted
-        var refused = r.status !== 404 && PEOPLE.test(op.path);
+        var refused = !DEL.test(op.path) && (r.status !== 404 || MOVE.test(op.path)); // a move to a meal that is gone did not happen
         drop();
         if (refused) rejected();
         return;
@@ -184,9 +219,10 @@
     var f = e.target;
     if (!f || !f.getAttribute) return;
     var action = f.getAttribute("action") || "";
-    var del = DEL.test(action), ppl = PEOPLE.test(action);
-    if (!del && !ppl) return;
+    var del = DEL.test(action), ppl = PEOPLE.test(action), mv = MOVE.test(action);
+    if (!del && !ppl && !mv) return;
     if (ppl && (!numbersOk(f) || unitChanged(f))) return;
+    if (mv && !MOVE_BODY.test(body(f))) return;
     var section = f.closest("section[data-day]") || (ppl ? document.querySelector("#day-panel section[data-day]") : null);
     var date = section ? section.getAttribute("data-day") : "";
     if (!DATE.test(date)) return;
@@ -194,7 +230,7 @@
     e.stopImmediatePropagation();
     if (!busy) queue = load(); // another tab may have added or sent changes meanwhile
     var op = { path: action, date: date };
-    if (ppl) op.body = body(f);
+    if (ppl || mv) op.body = body(f);
     // A change not sent yet to the same row is replaced by this one; the one on its way stays.
     queue = queue.filter(function (o, i) { return o.path !== op.path || (i === 0 && busy); });
     queue.push(op);

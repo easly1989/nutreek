@@ -117,6 +117,9 @@ func (a *App) handleMealItemMove(w http.ResponseWriter, r *http.Request) {
 		a.moveError(w, r, err)
 		return
 	}
+	if weekQueued(w, r) { // the page's queue (week_queue.js) takes the day from the server itself
+		return
+	}
 	if r.Header.Get("HX-Request") != "true" {
 		a.redirectToDay(w, r, weekStart, res.FromDay)
 		return
