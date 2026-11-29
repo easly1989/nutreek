@@ -746,6 +746,11 @@ func (a *App) handleResetWeek(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) flashAndBack(w http.ResponseWriter, r *http.Request, weekStart time.Time, msg string) {
+	// The page's queue (week_queue.js) has no page to show a flash on: a refusal it can read.
+	if r.Header.Get("X-Week-Queue") == "1" {
+		http.Error(w, msg, http.StatusUnprocessableEntity)
+		return
+	}
 	a.Sessions.Put(r.Context(), "flash", msg)
 	// With HTMX a 303 would be followed inside the XHR and the whole week
 	// would end up in the fragment to replace: reload the page instead.

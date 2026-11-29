@@ -67,6 +67,7 @@
   "week.customize_named": "Customize {{.Name}}",
   "week.delete": "Delete",
   "week.delete_named": "Delete {{.Name}}",
+  "week.queue_rejected": "A change was not accepted and has been undone",
   "week.total_title": "Week total: {{.Kcal}} kcal, protein {{.Protein}} g, carbs {{.Carbs}} g, fat {{.Fat}} g",
   "week.summary": {
     "one": "Average {{.Kcal}} kcal per day, {{.Count}} planned day",
