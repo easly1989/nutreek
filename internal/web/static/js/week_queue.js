@@ -49,7 +49,11 @@
   function paint(op) {
     var li = rowOf(op);
     if (!li) return;
-    if (PEOPLE.test(op.path)) { li.style.opacity = ".55"; return; } // saving: the new figures come with the day
+    if (PEOPLE.test(op.path)) { // saving: the new figures come with the day, and the dialog must not open on the old ones meanwhile
+      li.style.opacity = ".55";
+      li.querySelectorAll('button[hx-get*="/people"]').forEach(function (b) { b.style.pointerEvents = "none"; });
+      return;
+    }
     li.style.display = "none";
     li.dataset.removed = "1";
     li.querySelectorAll(".menu-panel").forEach(function (m) { m.classList.add("hidden"); }); // the menu it was tapped in must not hold the refresh
@@ -161,6 +165,14 @@
     return ok;
   }
 
+  // A change of the unit is read against the stored one, so a second try of the same request would
+  // read it as a plain save: it goes to the server in the usual way, one try, no replay.
+  function unitChanged(f) {
+    var changed = false;
+    f.querySelectorAll("input[name=qty_unit]").forEach(function (r) { if (r.checked !== r.defaultChecked) changed = true; });
+    return changed;
+  }
+
   function body(f) {
     var p = new URLSearchParams();
     new FormData(f).forEach(function (v, k) { if (typeof v === "string" && k !== "csrf_token") p.append(k, v); });
@@ -174,7 +186,7 @@
     var action = f.getAttribute("action") || "";
     var del = DEL.test(action), ppl = PEOPLE.test(action);
     if (!del && !ppl) return;
-    if (ppl && !numbersOk(f)) return;
+    if (ppl && (!numbersOk(f) || unitChanged(f))) return;
     var section = f.closest("section[data-day]") || (ppl ? document.querySelector("#day-panel section[data-day]") : null);
     var date = section ? section.getAttribute("data-day") : "";
     if (!DATE.test(date)) return;
