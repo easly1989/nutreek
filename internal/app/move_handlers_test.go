@@ -137,4 +137,21 @@ func TestMoveItemHandlers(t *testing.T) {
 	if w := call(a.handleMealItemMove, http.MethodPost, "/x"+start, url.Values{"meal_id": {key(breakfast)}}, false, 1, "itemID", key(oatsRow)); w.Code != http.StatusSeeOther || where(oatsRow) != breakfast {
 		t.Errorf("without htmx: %d, want a redirect with the row moved", w.Code)
 	}
+
+	// From the page's queue (week_queue.js): the row moves, the answer is an empty 204
+	// and the page takes the day itself; a refused one is still an error.
+	queued := func(form url.Values) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, "/x"+start, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("X-Week-Queue", "1")
+		w := httptest.NewRecorder()
+		a.Sessions.LoadAndSave(http.HandlerFunc(a.handleMealItemMove)).ServeHTTP(w, withParams(requestWithUser(r, alice), "itemID", key(oatsRow)))
+		return w
+	}
+	if w := queued(url.Values{"meal_id": {key(lunch)}}); w.Code != http.StatusNoContent || w.Body.Len() != 0 || where(oatsRow) != lunch {
+		t.Errorf("queued move: %d with %d bytes, row in meal %d (want 204, empty, %d)", w.Code, w.Body.Len(), where(oatsRow), lunch)
+	}
+	if w := queued(url.Values{"to_day": {"9"}}); w.Code != http.StatusBadRequest {
+		t.Errorf("queued move to a day out of range: %d, want 400", w.Code)
+	}
 }
