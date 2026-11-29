@@ -1,8 +1,8 @@
 {
   "stable": {
     "image": "ghcr.io/easly1989/nutreek:latest",
-    "sha": "82d914834a73515342b7b59aca9e61c4c9042c8c",
-    "published": "2026-11-28T18:17:25Z",
+    "sha": "cd5f9a1ad1abee76a47f53bce4e66a4e29e32f30",
+    "published": "2026-11-29T07:18:11Z",
     "version": "v3.0.0"
   }
 }
