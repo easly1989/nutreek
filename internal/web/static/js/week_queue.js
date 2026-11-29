@@ -46,7 +46,8 @@
   // The row of a queued change, if the page has it.
   function rowOf(op) {
     var m = MOVE.exec(op.path);
-    if (m) return document.querySelector('#day-panel li[data-id="' + m[1] + '"]');
+    // Not li[data-id]: a cheat row carries the id of another table. Only an item has this menu.
+    if (m) { var mb = document.querySelector('#day-panel [data-popover="move-menu-' + m[1] + '"]'); return mb ? mb.closest("li") : null; }
     var el = DEL.test(op.path)
       ? document.querySelector('form[action^="' + plain(op.path) + '"]')
       : document.querySelector('#day-panel button[hx-get^="' + plain(op.path) + '"]');
@@ -115,20 +116,26 @@
       refreshTimer = setTimeout(refresh, 2000);
       return;
     }
-    window.htmx.ajax("GET", "/days/" + date, { target: "#day-panel", swap: "innerHTML" });
-    // The day a row went to: its tab and the week's figures come out of band, the card itself is not needed.
+    var chain = window.htmx.ajax("GET", "/days/" + date, { target: "#day-panel", swap: "innerHTML" });
+    // The days a row left or went to: their tabs and the week's figures come out of band, the card itself
+    // is not needed. One after the other, because htmx keeps only the last of several waiting requests.
     arrivals.splice(0).forEach(function (d) {
-      if (d !== date) window.htmx.ajax("GET", "/days/" + d, { target: "#day-panel", swap: "none" });
+      if (d === date) return;
+      chain = Promise.resolve(chain).then(function () {
+        return window.htmx.ajax("GET", "/days/" + d, { target: "#day-panel", swap: "none" });
+      });
     });
   }
-  // The date a sent move put its row on, when it is another day: to_day counts from the Monday of the week.
+  // The days a sent move touched when it changed the day: the one the row left and the one it went to.
+  // to_day counts from the Monday of the week.
   function arrived(op) {
     var m = MOVE.exec(op.path), t = m && /^to_day=([0-6])$/.exec(op.body);
     if (!t) return;
     var d = new Date(m[2] + "T00:00:00Z");
     d.setUTCDate(d.getUTCDate() + Number(t[1]));
-    var iso = d.toISOString().slice(0, 10);
-    if (arrivals.indexOf(iso) < 0) arrivals.push(iso);
+    [op.date, d.toISOString().slice(0, 10)].forEach(function (iso) {
+      if (arrivals.indexOf(iso) < 0) arrivals.push(iso);
+    });
   }
 
   function drop() {
@@ -167,7 +174,7 @@
         failing = "auth"; note(); schedule(); return;
       }
       if (r.status >= 400 && r.status < 500) { // 404: it is gone already; any other 4xx will not be accepted
-        var refused = r.status !== 404 && !DEL.test(op.path);
+        var refused = !DEL.test(op.path) && (r.status !== 404 || MOVE.test(op.path)); // a move to a meal that is gone did not happen
         drop();
         if (refused) rejected();
         return;
