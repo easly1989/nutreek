@@ -71,6 +71,8 @@ jobs:
       # amd64 only: the demo runs on one hosted instance.
       - name: Build and push
         uses: docker/build-push-action@v7
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false # the .dockerbuild record counts against the account's artifact quota
         with:
           context: .
           platforms: linux/amd64
