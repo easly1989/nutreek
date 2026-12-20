@@ -288,6 +288,16 @@ Library: hand-rolled SVG (as `charts.js` today) or a small Rattle component; no 
 - **Day strip**: 7 items (weekday abbreviation, date number, kcal dot/percent), roving tabindex, today marked with text "Oggi", selected filled.
 - **Breadcrumb/back**: back link at top-left on sub-pages (settings); `<nav aria-label="Percorso">` on desktop.
 
+#### 4.17.1 Bottom nav and primary action: center slot variants
+
+The bottom nav has four fixed tabs (Oggi, Settimana, Spesa, Tu) and a center slot whose content depends on the page (rules in 07, section 3.2.1):
+
+- **Add**: docked round button, plus icon, `aria-label` such as "Aggiungi cibo", opens the add flow. Only on Oggi, Settimana and the household day view.
+- **Contextual action**: same docked button with the icon of the page action (plus, sparkle, scale, book for "Aggiungi al diario") and a short visible label under it; the `aria-label` states the action ("Nuova ricetta", "Genera settimana", "Registra peso"). It may be disabled with a reason (Famiglia at 6 of 6).
+- **Empty**: no slot; the nav switches to four equal columns and nothing is docked. Used on editors, scanner, wizards, settings and Tu.
+
+On desktop the same action is one labelled button (icon + short label) in the sidebar or page header, never both. Auth, landing and error pages render no app nav.
+
 ### 4.18 Feedback and state components
 
 - **Skeleton**: shapes equal to final layout, shimmer 1.4 s (static under reduced motion), `aria-hidden` plus region `aria-busy`.

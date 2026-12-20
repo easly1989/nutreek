@@ -38,6 +38,10 @@ Not in the sample data, so placeholders: water amount, which Sara quantities are
 
 Long press on a meal card, or the meal's own "..." menu, still opens the same sheet with the meal preset (and Sgarro on for the sgarro entry), so no capability is lost and the server actions are unchanged. `direction-b.html` and `direction-c.html` (reference only) still show their original per-meal add buttons; only the names were anonymised.
 
+## Contextual center action
+
+The center [+] of the phone bottom nav is no longer global. Following the table in `07-ux-ui-redesign.md` section 3.2.1, it means "Aggiungi cibo" on Oggi, Settimana and the household day, "Aggiungi al diario" on ingredient and recipe detail, "Nuovo ingrediente" / "Nuova ricetta" in the library, "Genera settimana" on the own plan, "Aggiungi alla lista" on Spesa, and disappears (4 even tabs) on editors, scanner, import, profile, settings and admin pages. All page files (phone and desktop frames) follow the table.
+
 ## Page set in direction A
 
 Every other screen of the app, on the same tokens, frames and navigation as `direction-a.html`. Each file starts with a coverage table (screen, feature ids, current routes) and includes at least one empty and one error state. All data is fictional (Luca and Sara, generic foods, `example.com` addresses).

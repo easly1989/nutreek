@@ -58,6 +58,37 @@ Signed-out visitors get the landing page at `/` (F-004); signed-in users get Ogg
 
 Rules: nav items are links (`<a>`) with `aria-current="page"`; max 5 bottom slots; labels always visible; badge (dot or count) allowed on Spesa (items left) and Tu (update/premium notices) with a text alternative.
 
+#### 3.2.1 Contextual center action (owner decision)
+
+The center slot of the bottom nav (phone) and the primary button of the sidebar/top bar (desktop) is not a global [+]. It appears only where adding something makes sense; elsewhere it becomes a contextual action for that page, or disappears (the nav then shows 4 tabs evenly). Progressi is not a tab: it is reached from Oggi and Tu. Icon + short label on desktop, icon + `aria-label` on phone. Sheets and dialogs keep the action of the underlying page.
+
+| Page | Center / primary action |
+|---|---|
+| Oggi, Settimana (presets the selected day), household day view | + Aggiungi cibo (opens the add flow) |
+| Ingredient detail, recipe detail | Aggiungi al diario (add flow with the item preselected) |
+| Ingredient list | + Nuovo ingrediente |
+| Recipe library | + Nuova ricetta |
+| Barcode scanner, recipe editor, ingredient editor, import from URL | none (the scanner is the action; forms have their own Salva) |
+| Own nutrition plan | Genera settimana (sparkle icon) |
+| Coach plan (read-only) | Duplica come mio piano |
+| Plan generation wizard | none |
+| Templates list | + Nuovo modello |
+| Spesa | + Aggiungi alla lista (free item) |
+| Stores and prices | + Nuovo negozio |
+| Progressi: Statistiche, Peso, its empty and error states | Registra peso (scale icon) |
+| Allenamenti | + Allenamento |
+| Acqua | + Bicchiere (250 ml) |
+| Profile/goals, onboarding, premium pages, locked-feature sheet | none |
+| Product tour (runs over Oggi) | + Aggiungi cibo |
+| Coach: client list (and its empty state) | + Aggiungi cliente (F-046 coach mode manages `coach_clients`) |
+| Coach: client detail | Assegna piano |
+| Tu hub, appearance, meals and times, profile, data export/import, security, 2FA, delete account, help | none |
+| Notifiche | + Nuovo promemoria |
+| API tokens / Passkeys | + Nuovo token / + Aggiungi passkey |
+| Famiglia | + Aggiungi persona (disabled at 6 of 6) |
+| Admin pages | none (signup is open; admins do not create or invite users today) |
+| Auth pages, landing, error pages | no app nav at all; the demo banner sits on normal app pages, which keep their own action |
+
 ### 3.3 Global search and command palette
 
 - Entry: search icon (top bar), `/` or `Ctrl/Cmd+K`, pull-down on Oggi is not used (conflicts with browser refresh).
