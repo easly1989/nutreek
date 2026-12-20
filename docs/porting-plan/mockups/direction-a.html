@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Nutreek – Direzione A · Calma</title>
+<style>
+:root{--bg:#F6F7F5;--surface:#FFFFFF;--surface2:#EDF0EC;--text:#1B1F1D;--muted:#56605A;--border:#DDE1DD;--border-strong:#7A857E;--accent:#1F6B4F;--accent-fg:#FFFFFF;--accent-soft:#E2F0E8;--danger:#B3261E;--warn:#7A4B00;--ok:#1F7A3F;--prot:#5B4FC9;--carb:#9A5B00;--fat:#0B7F73;--focus:#1F6B4F;--stage:#EDF0EC;}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--bg:#121513;--surface:#1B1F1C;--surface2:#242925;--text:#E8ECE9;--muted:#A3ACA6;--border:#2F3631;--border-strong:#7F8A83;--accent:#6CCB9B;--accent-fg:#0B1A12;--accent-soft:#1F3329;--danger:#FF8A80;--warn:#F5D67A;--ok:#7ED79B;--prot:#B3A9FF;--carb:#F0B955;--fat:#5ED0C2;--focus:#6CCB9B;--stage:#242925;}}
+:root[data-theme=dark]{--bg:#121513;--surface:#1B1F1C;--surface2:#242925;--text:#E8ECE9;--muted:#A3ACA6;--border:#2F3631;--border-strong:#7F8A83;--accent:#6CCB9B;--accent-fg:#0B1A12;--accent-soft:#1F3329;--danger:#FF8A80;--warn:#F5D67A;--ok:#7ED79B;--prot:#B3A9FF;--carb:#F0B955;--fat:#5ED0C2;--focus:#6CCB9B;--stage:#242925;}
+:root[data-theme=light]{--bg:#F6F7F5;--surface:#FFFFFF;--surface2:#EDF0EC;--text:#1B1F1D;--muted:#56605A;--border:#DDE1DD;--border-strong:#7A857E;--accent:#1F6B4F;--accent-fg:#FFFFFF;--accent-soft:#E2F0E8;--danger:#B3261E;--warn:#7A4B00;--ok:#1F7A3F;--prot:#5B4FC9;--carb:#9A5B00;--fat:#0B7F73;--focus:#1F6B4F;--stage:#EDF0EC;}
+
+
+*{box-sizing:border-box}
+html{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+body{margin:0;background:var(--stage);color:var(--text);font-family:var(--font);line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--accent)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:8px;top:-60px;background:var(--accent);color:var(--accent-fg);padding:10px 14px;border-radius:8px;z-index:99}
+.skip:focus{top:8px}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.lg{width:24px;height:24px}.ic.sm{width:16px;height:16px}
+.pagehead{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:20px 28px;background:var(--bg);border-bottom:1px solid var(--border)}
+.pagehead h1{margin:0;font-size:1.25rem}
+.pagehead p{margin:2px 0 0;color:var(--muted);font-size:.875rem;max-width:70ch}
+.tgl{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--border-strong);background:var(--surface);font-weight:600}
+.tgl[aria-pressed=true]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.stage{display:flex;flex-wrap:wrap;gap:28px;padding:28px;align-items:flex-start}
+.fr{margin:0}
+.fr>h2{margin:0 0 10px;font-size:.9rem;font-weight:700;letter-spacing:.02em;color:var(--muted)}
+.fr.wide{flex:1 1 100%;min-width:0}
+.scrollx{overflow-x:auto;padding-bottom:12px}
+.phone{width:390px;height:844px;position:relative;overflow:hidden;display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--border-strong);border-radius:36px}
+.desk{width:1280px;height:820px;position:relative;overflow:hidden;background:var(--bg);border:1px solid var(--border-strong);border-radius:14px}
+.scr{flex:1;overflow:auto;min-height:0}
+.note{padding:0 28px 28px;color:var(--muted);font-size:.8125rem;max-width:110ch}
+.note b{color:var(--text)}
+@media (prefers-reduced-motion:no-preference){.bar i,.ring circle{transition:stroke-dasharray .24s ease,width .24s ease}}
+@media (forced-colors:active){.bar{border:1px solid CanvasText}.bar i{background:Highlight}}
+
+
+:root{--font:"Figtree",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.pagehead h1{font-weight:700}
+h3{margin:0}
+.muted{color:var(--muted)}.sm{font-size:.875rem}
+/* top bar */
+.bar-top{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 6px}
+.bar-top .d{font-size:.875rem;color:var(--muted)}
+.bar-top .t{font-size:1.5rem;font-weight:700;line-height:1.2}
+.bar-top .r{display:flex;gap:6px}
+.ib{width:44px;height:44px;border-radius:12px;border:1px solid transparent;background:transparent;display:grid;place-items:center;color:var(--text)}
+.ib:hover{background:var(--surface2)}
+.av{width:44px;height:44px;border-radius:50%;background:var(--accent-soft);color:var(--accent);border:1px solid var(--border);font-weight:700}
+.pad{padding:8px 16px 24px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px}
+.sum{display:grid;grid-template-columns:132px 1fr;gap:16px;align-items:center}
+.ring{position:relative;width:132px;height:132px}
+.ring svg{width:132px;height:132px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:11;stroke-linecap:round}
+.ring .tr{stroke:var(--surface2)}.ring .fg{stroke:var(--accent)}
+.ring .mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center;line-height:1.1}
+.ring .mid b{font-size:1.75rem;font-variant-numeric:tabular-nums}
+.ring .mid span{font-size:.75rem;color:var(--muted)}
+.mac{display:flex;flex-direction:column;gap:10px}
+.mac .l{display:flex;justify-content:space-between;font-size:.8125rem;font-weight:600}
+.mac .l span:last-child{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:500}
+.bar{height:8px;border-radius:99px;background:var(--surface2);overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;border-radius:99px}
+.k-prot{background:var(--prot)}.k-carb{background:var(--carb)}.k-fat{background:var(--fat)}
+.t-prot{color:var(--prot)}.t-carb{color:var(--carb)}.t-fat{color:var(--fat)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:2px;text-align:left;min-height:96px}
+.tile .h{display:flex;align-items:center;gap:6px;font-size:.75rem;color:var(--muted);font-weight:600}
+.tile b{font-size:1.125rem;font-variant-numeric:tabular-nums}
+.tile .a{margin-top:auto;font-size:.8125rem;font-weight:700;color:var(--accent)}
+.sec{display:flex;align-items:center;justify-content:space-between;margin:6px 2px -4px}
+.sec h3{font-size:1.0625rem}
+.sec a,.link{font-size:.875rem;font-weight:600;min-height:44px;display:inline-flex;align-items:center}
+.meal{padding:6px 16px 4px}
+.meal .hd{display:flex;align-items:center;gap:10px;min-height:52px}
+.meal .hd .i{width:34px;height:34px;border-radius:10px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center}
+.meal .hd h4{margin:0;font-size:1rem}
+.meal .hd small{display:block;color:var(--muted);font-size:.75rem;margin-top:-2px}
+.meal .hd .k{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}
+.meal ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--border)}
+.meal li{display:flex;align-items:center;gap:10px;min-height:48px;border-bottom:1px solid var(--border)}
+.meal li:last-child{border-bottom:0}
+.st{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none}
+.st.on{background:var(--accent);color:var(--accent-fg)}.st.on .ic{width:14px;height:14px;stroke-width:2.5}
+.st.off{border:2px solid var(--border-strong)}
+.meal li .n{flex:1;min-width:0}.meal li .n span{display:block;font-size:.75rem;color:var(--muted)}
+.meal li .kc{font-variant-numeric:tabular-nums;font-weight:600}
+.meal .add{display:flex;align-items:center;gap:6px;width:100%;min-height:44px;border:0;background:none;color:var(--accent);font-weight:700;padding:0}
+.meal.plan{border-style:dashed}
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
+/* bottom nav with docked FAB */
+.bnav{display:grid;grid-template-columns:1fr 1fr 84px 1fr 1fr;align-items:end;background:var(--surface);border-top:1px solid var(--border);padding:6px 6px calc(8px + 14px);position:relative}
+.bnav a{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:52px;justify-content:center;color:var(--muted);text-decoration:none;font-size:.75rem;font-weight:600;border-radius:12px}
+.bnav a[aria-current=page]{color:var(--accent)}
+.bnav a[aria-current=page] .ic{fill:var(--accent-soft)}
+.bnav .fab{width:60px;height:60px;border-radius:50%;background:var(--accent);color:var(--accent-fg);border:4px solid var(--bg);display:grid;place-items:center;margin:-30px auto 0;box-shadow:0 6px 16px rgb(15 20 30 / .22)}
+.bnav .fab .ic{width:26px;height:26px;stroke-width:2.25}
+.bnav .fabl{grid-column:3;display:flex;flex-direction:column;align-items:center}
+.bnav .fabl span{font-size:.75rem;font-weight:600;color:var(--muted);margin-top:2px}
+/* sheet */
+.scrim{position:absolute;inset:0;background:rgb(0 0 0 / .5)}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:64px;background:var(--surface);border-radius:24px 24px 0 0;display:flex;flex-direction:column;box-shadow:0 -8px 32px rgb(0 0 0 / .25)}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--border-strong);margin:8px auto 0}
+.sh-h{display:flex;align-items:center;justify-content:space-between;padding:8px 16px 4px}
+.sh-h h3{font-size:1.125rem}
+.ctx{display:flex;gap:8px;padding:0 16px 8px}
+.pill{min-height:36px;padding:0 12px;border-radius:99px;border:1px solid var(--border-strong);background:var(--surface);font-size:.8125rem;font-weight:600;display:inline-flex;align-items:center;gap:4px}
+.field{display:flex;align-items:center;gap:8px;margin:0 16px;border:1.5px solid var(--border-strong);border-radius:12px;background:var(--bg);padding:0 4px 0 12px;min-height:48px}
+.field input{flex:1;border:0;background:none;outline:none;min-width:0;font-size:1rem;min-height:44px}
+.field:focus-within{outline:2px solid var(--focus);outline-offset:2px}
+.chips{display:flex;gap:8px;padding:10px 16px;overflow:auto}
+.chip{min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--border-strong);background:var(--surface);font-weight:600;font-size:.875rem;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.res{list-style:none;margin:0;padding:0 16px}
+.res li{display:flex;align-items:center;gap:10px;min-height:56px;border-bottom:1px solid var(--border);padding:4px 0}
+.res li.sel{background:var(--accent-soft);margin:0 -8px;padding:4px 8px;border-radius:12px;border-bottom-color:transparent}
+.res .n{flex:1;min-width:0}.res .n span{display:block;font-size:.75rem;color:var(--muted)}
+.res .kc{font-size:.8125rem;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+.qty{margin:10px 16px 0;border:1px solid var(--border);border-radius:16px;padding:12px 12px 14px;background:var(--bg)}
+.step{display:grid;grid-template-columns:52px 1fr 52px;gap:8px;align-items:center}
+.step button{height:52px;border-radius:14px;border:1.5px solid var(--border-strong);background:var(--surface);display:grid;place-items:center}
+.step .v{text-align:center}.step .v input{width:100%;text-align:center;border:0;background:none;font-size:2rem;font-weight:700;font-variant-numeric:tabular-nums;min-height:44px}
+.step .v small{display:block;margin-top:-6px;color:var(--muted);font-size:.8125rem}
+.presets{display:flex;gap:8px;justify-content:center;margin-top:8px}
+.prev{margin:10px 0 0;text-align:center;font-size:.875rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.prev b{color:var(--text)}
+.cta{margin:auto 16px 18px;min-height:52px;border-radius:14px;border:0;background:var(--accent);color:var(--accent-fg);font-weight:700;font-size:1rem;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn2{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--border-strong);background:var(--surface);font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.btn2.pri{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+/* week */
+.strip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:4px 12px 8px}
+.strip button{min-height:64px;border-radius:14px;border:1px solid var(--border);background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-size:.75rem;color:var(--muted);font-weight:600}
+.strip button b{font-size:1.0625rem;color:var(--text);font-variant-numeric:tabular-nums}
+.strip button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.strip button[aria-pressed=true] b{color:var(--accent-fg)}
+.strip .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);margin-top:2px}
+.strip button[aria-pressed=true] .dot{background:var(--accent-fg)}
+.strip .dot.w{background:var(--warn)}
+.drow{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 0;border-bottom:1px solid var(--border)}
+.drow:last-child{border-bottom:0}
+.drow .n{flex:1;min-width:0}.drow .n span{display:block;font-size:.8125rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drow .kc{font-weight:700;font-variant-numeric:tabular-nums}
+.flag{font-size:.75rem;font-weight:700;color:var(--warn)}
+/* desktop */
+.d-app{display:grid;grid-template-columns:240px 1fr;height:100%}
+.side{background:var(--surface);border-right:1px solid var(--border);padding:16px 12px;display:flex;flex-direction:column;gap:6px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:1.125rem;padding:4px 8px 10px}
+.brand .ic{color:var(--accent)}
+.sbtn{display:flex;align-items:center;gap:8px;min-height:44px;border-radius:12px;padding:0 12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--muted);font-weight:500}
+.sbtn kbd{margin-left:auto;font:inherit;font-size:.75rem;border:1px solid var(--border-strong);border-radius:6px;padding:0 6px}
+.addb{justify-content:center;background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:700}
+.side nav{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+.side nav a{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:12px;color:var(--text);text-decoration:none;font-weight:600}
+.side nav a[aria-current=page]{background:var(--accent-soft);color:var(--accent)}
+.side nav a:hover{background:var(--surface2)}
+.side .me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:8px}
+.dmain{padding:20px 28px;overflow:hidden}
+.dh{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.dh h3{font-size:1.75rem;font-weight:700}
+.dgrid{display:grid;grid-template-columns:1fr 380px;gap:20px;align-items:start}
+.sum.wide{grid-template-columns:150px 1fr}
+.sum.wide .ring,.sum.wide .ring svg{width:150px;height:150px}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.mini{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.mini div{border:1px solid var(--border);border-radius:12px;padding:8px 4px;text-align:center;font-size:.75rem;color:var(--muted);background:var(--surface)}
+.mini div b{display:block;color:var(--text);font-variant-numeric:tabular-nums}
+.mini div.on{border-color:var(--accent);background:var(--accent-soft)}
+.dcol{display:flex;flex-direction:column;gap:14px}
+.desk{height:960px}
+
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></symbol>
+<symbol id="i-week" viewBox="0 0 24 24"><path d="M3 5h18v16H3zM3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2l2.5 11h11L21 7H6.5M9 20h.01M18 20h.01"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4h12a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3zM4 17a3 3 0 0 1 3-3h12"/></symbol>
+<symbol id="i-stats" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM20 20l-4-4"/></symbol>
+<symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 8v8M11 8v8M15 8v8"/></symbol>
+<symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.5C9 8 6.5 10.5 6.5 14a5.5 5.5 0 0 0 11 0c0-3.5-2.5-6-5.5-10.5z"/></symbol>
+<symbol id="i-scale" viewBox="0 0 24 24"><path d="M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8.5 10a3.5 3.5 0 0 1 7 0M12 10l1.5-2"/></symbol>
+<symbol id="i-gym" viewBox="0 0 24 24"><path d="M3 9v6M6 7v10M18 7v10M21 9v6M6 12h12"/></symbol>
+<symbol id="i-meal" viewBox="0 0 24 24"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 2-2.5 5-2.5 8h2.5v10"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/></symbol>
+<symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19c0-8 6-14 14-14 0 8-6 14-14 14zM5 19l7-7"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+<symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4L4 9M4 5v4h4M4 13a8 8 0 0 0 14 4l2-2M20 19v-4h-4"/></symbol>
+</defs></svg>
+<a class="skip" href="#main">Vai al contenuto</a>
+<header class="pagehead">
+  <div><h1>Nutreek &middot; Direzione A &ndash; Calma</h1><p>Schede neutre e tranquille, un solo colore d&rsquo;accento verde, anello calorie con barre macro, tasto + ancorato al centro della barra inferiore.</p></div>
+  <button class="tgl" id="theme" type="button" aria-pressed="false">Tema scuro</button>
+</header>
+<main id="main">
+<div class="stage">
+<section class="fr" aria-labelledby="a1"><h2 id="a1">1 &middot; Oggi (telefono 390&times;844)</h2><div class="phone"><header class="bar-top"><div><div class="d">Domenica</div><h3 class="t">20 dicembre</h3></div><div class="r"><button class="ib" type="button" aria-label="Cerca"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-search"/></svg></button><button class="av" type="button" aria-label="Il tuo account: Carlo">CA</button></div></header><div class="scr" tabindex="0" role="region" aria-label="Oggi, contenuto scorrevole"><div class="pad"><section class="card sum" aria-label="Riepilogo del giorno"><div class="ring" role="progressbar" aria-label="Calorie di oggi" aria-valuemin="0" aria-valuemax="2100" aria-valuenow="1095" aria-valuetext="1.095 di 2.100 kcal, ne restano 1.005"><svg viewBox="0 0 132 132" aria-hidden="true"><circle class="tr" cx="66" cy="66" r="56"/><circle class="fg" cx="66" cy="66" r="56" stroke-dasharray="183.5 351.9"/></svg><div class="mid" aria-hidden="true"><b>1.005</b><span>kcal restanti</span></div></div><div class="mac"><div><div class="l"><span><b class="t-prot">P</b> Proteine</span><span>71 / 130 g</span></div><div class="bar" role="progressbar" aria-label="Proteine" aria-valuemin="0" aria-valuemax="130" aria-valuenow="71" aria-valuetext="71 di 130 grammi"><i class="k-prot" style="width:55%"></i></div></div><div><div class="l"><span><b class="t-carb">C</b> Carboidrati</span><span>122 / 230 g</span></div><div class="bar" role="progressbar" aria-label="Carboidrati" aria-valuemin="0" aria-valuemax="230" aria-valuenow="122" aria-valuetext="122 di 230 grammi"><i class="k-carb" style="width:53%"></i></div></div><div><div class="l"><span><b class="t-fat">G</b> Grassi</span><span>34 / 70 g</span></div><div class="bar" role="progressbar" aria-label="Grassi" aria-valuemin="0" aria-valuemax="70" aria-valuenow="34" aria-valuetext="34 di 70 grammi"><i class="k-fat" style="width:49%"></i></div></div></div></section><div class="tiles">
+<button class="tile" type="button"><span class="h"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-drop"/></svg> Acqua</span><b>1,2 / 2,0 L</b><span class="a">+ 250 ml</span></button>
+<button class="tile" type="button"><span class="h"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-scale"/></svg> Peso</span><b>72,4 kg</b><span class="a">Registra</span></button>
+<button class="tile" type="button"><span class="h"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-gym"/></svg> Allenamento</span><b>Corsa 30&prime;</b><span class="a">&minus;280 kcal</span></button></div><div class="sec"><h3>Pasti</h3><span class="badge"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-flame"/></svg> Aderenza 96%</span></div><section class="card meal" aria-label="Colazione"><div class="hd"><span class="i"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-meal"/></svg></span><div><h4>Colazione</h4><small>07:45</small></div><span class="k">298 kcal</span></div><ul><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Yogurt greco 0%<span>170 g</span></div><span class="kc">100 <small class="muted">kcal</small></span></li><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Fiocchi d&#x27;avena<span>40 g</span></div><span class="kc">152 <small class="muted">kcal</small></span></li><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Mirtilli<span>80 g</span></div><span class="kc">46 <small class="muted">kcal</small></span></li></ul><button class="add" type="button"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Aggiungi a Colazione</button></section><section class="card meal" aria-label="Pranzo"><div class="hd"><span class="i"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-meal"/></svg></span><div><h4>Pranzo</h4><small>13:00</small></div><span class="k">599 kcal</span></div><ul><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Pasta integrale<span>80 g</span></div><span class="kc">280 <small class="muted">kcal</small></span></li><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Passata di pomodoro<span>150 g</span></div><span class="kc">38 <small class="muted">kcal</small></span></li><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Petto di pollo<span>120 g</span></div><span class="kc">132 <small class="muted">kcal</small></span></li><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Olio extravergine<span>10 g</span></div><span class="kc">90 <small class="muted">kcal</small></span></li><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Parmigiano Reggiano<span>15 g</span></div><span class="kc">59 <small class="muted">kcal</small></span></li></ul><button class="add" type="button"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Aggiungi a Pranzo</button></section><section class="card meal" aria-label="Spuntino"><div class="hd"><span class="i"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-meal"/></svg></span><div><h4>Spuntino</h4><small>16:30</small></div><span class="k">198 kcal</span></div><ul><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Mela<span>150 g</span></div><span class="kc">78 <small class="muted">kcal</small></span></li><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Mandorle<span>20 g</span></div><span class="kc">120 <small class="muted">kcal</small></span></li></ul><button class="add" type="button"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Aggiungi a Spuntino</button></section><section class="card meal plan" aria-label="Cena"><div class="hd"><span class="i"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-meal"/></svg></span><div><h4>Cena <span class="badge">Da fare</span></h4><small>20:00</small></div><span class="k">496 kcal</span></div><ul><li><span class="st off"></span><span class="sr-only">Da mangiare:</span><div class="n">Salmone al forno<span>150 g</span></div><span class="kc">312 <small class="muted">kcal</small></span></li><li><span class="st off"></span><span class="sr-only">Da mangiare:</span><div class="n">Zucchine grigliate<span>200 g</span></div><span class="kc">34 <small class="muted">kcal</small></span></li><li><span class="st off"></span><span class="sr-only">Da mangiare:</span><div class="n">Pane integrale<span>60 g</span></div><span class="kc">150 <small class="muted">kcal</small></span></li></ul><button class="add" type="button"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Aggiungi a Cena</button></section></div></div><nav class="bnav" aria-label="Navigazione principale"><a href="#oggi" aria-current="page"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-home"/></svg>Oggi</a><a href="#piano"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-week"/></svg>Piano</a><div class="fabl"><button class="fab" type="button" aria-label="Aggiungi"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button><span>Aggiungi</span></div><a href="#spesa"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-cart"/></svg>Spesa</a><a href="#lib"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-book"/></svg>Libreria</a></nav></div></section><section class="fr" aria-labelledby="a3"><h2 id="a3">2 &middot; Aggiungi cibo, bottom sheet</h2><div class="phone"><div class="scr" aria-hidden="true" inert><header class="bar-top"><div><div class="d">Domenica</div><h3 class="t">20 dicembre</h3></div><div class="r"><button class="ib" type="button" aria-label="Cerca"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-search"/></svg></button><button class="av" type="button" aria-label="Il tuo account: Carlo">CA</button></div></header><div class="pad"><section class="card sum"><div class="ring" role="progressbar" aria-label="Calorie di oggi" aria-valuemin="0" aria-valuemax="2100" aria-valuenow="1095" aria-valuetext="1.095 di 2.100 kcal, ne restano 1.005"><svg viewBox="0 0 132 132" aria-hidden="true"><circle class="tr" cx="66" cy="66" r="56"/><circle class="fg" cx="66" cy="66" r="56" stroke-dasharray="183.5 351.9"/></svg><div class="mid" aria-hidden="true"><b>1.005</b><span>kcal restanti</span></div></div><div class="mac"><div><div class="l"><span><b class="t-prot">P</b> Proteine</span><span>71 / 130 g</span></div><div class="bar" role="progressbar" aria-label="Proteine" aria-valuemin="0" aria-valuemax="130" aria-valuenow="71" aria-valuetext="71 di 130 grammi"><i class="k-prot" style="width:55%"></i></div></div><div><div class="l"><span><b class="t-carb">C</b> Carboidrati</span><span>122 / 230 g</span></div><div class="bar" role="progressbar" aria-label="Carboidrati" aria-valuemin="0" aria-valuemax="230" aria-valuenow="122" aria-valuetext="122 di 230 grammi"><i class="k-carb" style="width:53%"></i></div></div><div><div class="l"><span><b class="t-fat">G</b> Grassi</span><span>34 / 70 g</span></div><div class="bar" role="progressbar" aria-label="Grassi" aria-valuemin="0" aria-valuemax="70" aria-valuenow="34" aria-valuetext="34 di 70 grammi"><i class="k-fat" style="width:49%"></i></div></div></div></section></div></div>
+<div class="scrim"></div>
+<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="a2t">
+ <div class="grab" aria-hidden="true"></div>
+ <div class="sh-h"><h3 id="a2t">Aggiungi cibo</h3><button class="ib" type="button" aria-label="Chiudi"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
+ <div class="ctx"><button class="pill" type="button">Pranzo &#9662;</button><button class="pill" type="button">Oggi &#9662;</button></div>
+ <div class="field" role="search"><label class="sr-only" for="a-q">Cerca alimento o ricetta</label><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><input id="a-q" type="search" value="pomo" autocomplete="off" inputmode="search"><button class="ib" type="button" aria-label="Scansiona codice a barre"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-scan"/></svg></button></div>
+ <div class="chips" role="group" aria-label="Filtra risultati"><button class="chip" type="button" aria-pressed="true">Tutti</button><button class="chip" type="button" aria-pressed="false">Miei</button><button class="chip" type="button" aria-pressed="false">Ricette</button><button class="chip" type="button" aria-pressed="false">Open Food Facts</button></div>
+ <ul class="res" aria-label="4 risultati"><li class="sel" aria-current="true"><div class="n">Pomodori datterini<span>Fresco &middot; Condiviso</span></div><span class="kc">18 kcal<br>/100 g</span></li><li><div class="n">Passata di pomodoro, bio<span>Barattolo &middot; Open Food Facts</span></div><span class="kc">25 kcal<br>/100 g</span></li><li><div class="n">Pomodori pelati<span>Scatola &middot; Miei</span></div><span class="kc">21 kcal<br>/100 g</span></li><li><div class="n">Pomodoro cuore di bue<span>Fresco &middot; Condiviso</span></div><span class="kc">19 kcal<br>/100 g</span></li></ul>
+ <div class="qty" role="group" aria-label="Quantità per Pomodori datterini"><div class="step"><button type="button" aria-label="Diminuisci di 10 grammi"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-minus"/></svg></button><div class="v"><input type="text" inputmode="decimal" value="150" aria-label="Quantità in grammi"><small>grammi</small></div><button type="button" aria-label="Aumenta di 10 grammi"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button></div>
+ <div class="presets" role="group" aria-label="Quantità rapide"><button class="chip" type="button" aria-pressed="false">50 g</button><button class="chip" type="button" aria-pressed="false">100 g</button><button class="chip" type="button" aria-pressed="true">150 g</button><button class="chip" type="button" aria-pressed="false">200 g</button></div>
+ <p class="prev" aria-live="polite"><b>27 kcal</b> &middot; P 1,4 &middot; C 5,9 &middot; G 0,3</p></div>
+ <button class="cta" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Aggiungi a Pranzo</button>
+</div></div></section><section class="fr" aria-labelledby="a4"><h2 id="a4">3 &middot; Piano settimanale (telefono)</h2><div class="phone"><header class="bar-top"><div><div class="d">Settimana 52</div><h3 class="t">21 &ndash; 27 dicembre</h3></div><div class="r"><button class="ib" type="button" aria-label="Settimana precedente"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-left"/></svg></button><button class="ib" type="button" aria-label="Settimana successiva"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button></div></header>
+<div class="scr" tabindex="0" role="region" aria-label="Piano settimanale, contenuto scorrevole"><div class="strip" role="group" aria-label="Giorni della settimana"><button type="button" aria-pressed="true" aria-label="Lunedì 21 dicembre, 2.080 kcal"><span>Lun</span><b>21</b><span class="dot"></span></button><button type="button" aria-pressed="false" aria-label="Martedì 22 dicembre, 2.095 kcal"><span>Mar</span><b>22</b><span class="dot"></span></button><button type="button" aria-pressed="false" aria-label="Mercoledì 23 dicembre, 2.110 kcal"><span>Mer</span><b>23</b><span class="dot"></span></button><button type="button" aria-pressed="false" aria-label="Giovedì 24 dicembre, 2.060 kcal"><span>Gio</span><b>24</b><span class="dot"></span></button><button type="button" aria-pressed="false" aria-label="Venerdì 25 dicembre, 2.350 kcal"><span>Ven</span><b>25</b><span class="dot w"></span></button><button type="button" aria-pressed="false" aria-label="Sabato 26 dicembre, 2.100 kcal"><span>Sab</span><b>26</b><span class="dot"></span></button><button type="button" aria-pressed="false" aria-label="Domenica 27 dicembre, 1.990 kcal"><span>Dom</span><b>27</b><span class="dot"></span></button></div><div class="pad">
+<section class="card" aria-label="Lunedì 21 dicembre"><div class="sec" style="margin:0 0 4px"><h3>Lunedì 21</h3><b>2.080 kcal</b></div><div class="drow"><div class="n"><b>Colazione</b><span>Yogurt e avena</span></div><span class="kc">410 kcal</span></div><div class="drow"><div class="n"><b>Pranzo</b><span>Pasta al pomodoro</span></div><span class="kc">720 kcal</span></div><div class="drow"><div class="n"><b>Spuntino</b><span>Frutta secca e mela</span></div><span class="kc">390 kcal</span></div><div class="drow"><div class="n"><b>Cena</b><span>Salmone e zucchine</span></div><span class="kc">560 kcal</span></div></section>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn2" type="button">Applica modello</button><button class="btn2" type="button">Copia settimana prec.</button><button class="btn2 pri" type="button">Genera settimana <span class="badge" style="margin-left:2px">Premium</span></button></div>
+<div class="sec"><h3>Altri giorni</h3></div><section class="card" style="padding:4px 16px" aria-label="Altri giorni"><div class="drow"><div class="n"><b>Martedì 22</b><span>Pane e ricotta · Riso e lenticchie · Frittata e insalata</span></div><span class="kc">2.095</span></div><div class="drow"><div class="n"><b>Mercoledì 23</b><span>Yogurt e avena · Pollo e patate · Minestrone</span></div><span class="kc">2.110</span></div><div class="drow"><div class="n"><b>Giovedì 24</b><span>Pane e marmellata · Farro e verdure · Merluzzo al forno</span></div><span class="kc">2.060</span></div><div class="drow"><div class="n"><b>Venerdì 25</b> <span class="flag">Fuori piano</span><span>Cappuccino e biscotti · Pranzo di Natale · Cena leggera</span></div><span class="kc">2.350</span></div><div class="drow"><div class="n"><b>Sabato 26</b><span>Yogurt e frutta · Gnocchi al pomodoro · Orata e verdure</span></div><span class="kc">2.100</span></div><div class="drow"><div class="n"><b>Domenica 27</b><span>Pancake d'avena · Lasagne (1 porzione) · Zuppa di ceci</span></div><span class="kc">1.990</span></div></section></div></div><nav class="bnav" aria-label="Navigazione principale"><a href="#oggi"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-home"/></svg>Oggi</a><a href="#piano" aria-current="page"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-week"/></svg>Piano</a><div class="fabl"><button class="fab" type="button" aria-label="Aggiungi"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button><span>Aggiungi</span></div><a href="#spesa"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-cart"/></svg>Spesa</a><a href="#lib"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-book"/></svg>Libreria</a></nav></div></section><section class="fr wide" aria-labelledby="a5"><h2 id="a5">4 &middot; Oggi su desktop (1280&times;960): sidebar, riepilogo, pannello di aggiunta rapida sempre aperto</h2><div class="scrollx"><div class="desk"><div class="d-app"><aside class="side"><div class="brand"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-leaf"/></svg> Nutreek</div>
+<button class="sbtn" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-search"/></svg> Cerca <kbd>Ctrl K</kbd></button>
+<button class="sbtn addb" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Aggiungi</button>
+<nav aria-label="Navigazione principale (desktop)"><a href="#oggi" aria-current="page"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-home"/></svg>Oggi</a><a href="#piano"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-week"/></svg>Piano</a><a href="#spesa"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-cart"/></svg>Spesa<span class="badge" style="margin-left:auto">12</span></a><a href="#lib"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-book"/></svg>Libreria</a><a href="#prog"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-stats"/></svg>Progressi</a></nav>
+<div class="me"><span class="av" style="display:grid;place-items:center">CA</span><div><b>Carlo</b><div class="muted sm">Impostazioni</div></div></div></aside><div class="dmain"><div class="dh"><div><div class="muted sm">Domenica</div><h3>20 dicembre 2026</h3></div><div style="display:flex;gap:6px"><button class="ib" type="button" aria-label="Giorno precedente"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-left"/></svg></button><button class="btn2" type="button">Oggi</button><button class="ib" type="button" aria-label="Giorno successivo"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button></div></div>
+<div class="dgrid"><div><section class="card sum wide" aria-label="Riepilogo del giorno"><div class="ring" role="progressbar" aria-label="Calorie di oggi" aria-valuemin="0" aria-valuemax="2100" aria-valuenow="1095" aria-valuetext="1.095 di 2.100 kcal, ne restano 1.005"><svg viewBox="0 0 132 132" aria-hidden="true"><circle class="tr" cx="66" cy="66" r="56"/><circle class="fg" cx="66" cy="66" r="56" stroke-dasharray="183.5 351.9"/></svg><div class="mid" aria-hidden="true"><b>1.005</b><span>kcal restanti</span></div></div><div class="mac"><div><div class="l"><span><b class="t-prot">P</b> Proteine</span><span>71 / 130 g</span></div><div class="bar" role="progressbar" aria-label="Proteine" aria-valuemin="0" aria-valuemax="130" aria-valuenow="71" aria-valuetext="71 di 130 grammi"><i class="k-prot" style="width:55%"></i></div></div><div><div class="l"><span><b class="t-carb">C</b> Carboidrati</span><span>122 / 230 g</span></div><div class="bar" role="progressbar" aria-label="Carboidrati" aria-valuemin="0" aria-valuemax="230" aria-valuenow="122" aria-valuetext="122 di 230 grammi"><i class="k-carb" style="width:53%"></i></div></div><div><div class="l"><span><b class="t-fat">G</b> Grassi</span><span>34 / 70 g</span></div><div class="bar" role="progressbar" aria-label="Grassi" aria-valuemin="0" aria-valuemax="70" aria-valuenow="34" aria-valuetext="34 di 70 grammi"><i class="k-fat" style="width:49%"></i></div></div></div></section><div class="mgrid"><section class="card meal" aria-label="Colazione"><div class="hd"><span class="i"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-meal"/></svg></span><div><h4>Colazione</h4><small>07:45</small></div><span class="k">298 kcal</span></div><ul><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Yogurt greco 0%<span>170 g</span></div><span class="kc">100 <small class="muted">kcal</small></span></li><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Fiocchi d&#x27;avena<span>40 g</span></div><span class="kc">152 <small class="muted">kcal</small></span></li><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Mirtilli<span>80 g</span></div><span class="kc">46 <small class="muted">kcal</small></span></li></ul><button class="add" type="button"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Aggiungi a Colazione</button></section><section class="card meal" aria-label="Pranzo"><div class="hd"><span class="i"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-meal"/></svg></span><div><h4>Pranzo</h4><small>13:00</small></div><span class="k">599 kcal</span></div><ul><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Pasta integrale<span>80 g</span></div><span class="kc">280 <small class="muted">kcal</small></span></li><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Passata di pomodoro<span>150 g</span></div><span class="kc">38 <small class="muted">kcal</small></span></li><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Petto di pollo<span>120 g</span></div><span class="kc">132 <small class="muted">kcal</small></span></li><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Olio extravergine<span>10 g</span></div><span class="kc">90 <small class="muted">kcal</small></span></li><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Parmigiano Reggiano<span>15 g</span></div><span class="kc">59 <small class="muted">kcal</small></span></li></ul><button class="add" type="button"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Aggiungi a Pranzo</button></section><section class="card meal" aria-label="Spuntino"><div class="hd"><span class="i"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-meal"/></svg></span><div><h4>Spuntino</h4><small>16:30</small></div><span class="k">198 kcal</span></div><ul><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Mela<span>150 g</span></div><span class="kc">78 <small class="muted">kcal</small></span></li><li><span class="st on"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span><span class="sr-only">Mangiato:</span><div class="n">Mandorle<span>20 g</span></div><span class="kc">120 <small class="muted">kcal</small></span></li></ul><button class="add" type="button"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Aggiungi a Spuntino</button></section><section class="card meal plan" aria-label="Cena"><div class="hd"><span class="i"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-meal"/></svg></span><div><h4>Cena <span class="badge">Da fare</span></h4><small>20:00</small></div><span class="k">496 kcal</span></div><ul><li><span class="st off"></span><span class="sr-only">Da mangiare:</span><div class="n">Salmone al forno<span>150 g</span></div><span class="kc">312 <small class="muted">kcal</small></span></li><li><span class="st off"></span><span class="sr-only">Da mangiare:</span><div class="n">Zucchine grigliate<span>200 g</span></div><span class="kc">34 <small class="muted">kcal</small></span></li><li><span class="st off"></span><span class="sr-only">Da mangiare:</span><div class="n">Pane integrale<span>60 g</span></div><span class="kc">150 <small class="muted">kcal</small></span></li></ul><button class="add" type="button"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Aggiungi a Cena</button></section></div></div>
+<div class="dcol"><section class="card" aria-label="Aggiungi cibo"><div class="sec" style="margin:0 0 8px"><h3>Aggiungi a Pranzo</h3><span class="muted sm">tasto N</span></div>
+<div class="field" style="margin:0"><label class="sr-only" for="a-dq">Cerca alimento</label><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><input id="a-dq" type="search" value="pomo" autocomplete="off"><button class="ib" type="button" aria-label="Scansiona codice a barre"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-scan"/></svg></button></div>
+<ul class="res" style="padding:0" aria-label="4 risultati"><li class="sel"><div class="n">Pomodori datterini<span>Fresco &middot; Condiviso</span></div><span class="kc">18 kcal/100 g</span></li><li><div class="n">Passata di pomodoro, bio<span>Barattolo &middot; Open Food Facts</span></div><span class="kc">25 kcal/100 g</span></li><li><div class="n">Pomodori pelati<span>Scatola &middot; Miei</span></div><span class="kc">21 kcal/100 g</span></li><li><div class="n">Pomodoro cuore di bue<span>Fresco &middot; Condiviso</span></div><span class="kc">19 kcal/100 g</span></li></ul><button class="cta" style="margin:12px 0 0;width:100%" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Aggiungi 150 g &middot; 27 kcal</button></section>
+<div class="tiles">
+<button class="tile" type="button"><span class="h"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-drop"/></svg> Acqua</span><b>1,2 / 2,0 L</b><span class="a">+ 250 ml</span></button>
+<button class="tile" type="button"><span class="h"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-scale"/></svg> Peso</span><b>72,4 kg</b><span class="a">Registra</span></button>
+<button class="tile" type="button"><span class="h"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-gym"/></svg> Allenamento</span><b>Corsa 30&prime;</b><span class="a">&minus;280 kcal</span></button></div><section class="card" aria-label="Settimana prossima"><div class="sec" style="margin:0 0 8px"><h3>Settimana 21&ndash;27 dic</h3><a class="link" href="#piano">Apri piano</a></div><div class="mini"><div class="on">Lun 21<b>2.080</b></div><div>Mar 22<b>2.095</b></div><div>Mer 23<b>2.110</b></div><div>Gio 24<b>2.060</b></div><div>Ven 25<b>2.350</b></div><div>Sab 26<b>2.100</b></div><div>Dom 27<b>1.990</b></div></div></section></div></div></div></div></div></div></section>
+</div>
+<p class="note"><b>Contrasti calcolati (WCAG 2.x)</b> &mdash; chiaro: testo/sfondo 15.5:1, testo secondario/superficie 6.5:1, accento/superficie 6.4:1, testo su accento 6.4:1, bordo controlli 3.8:1 &middot; scuro: testo/sfondo 15.4:1, testo secondario/superficie 7.2:1, accento/superficie 8.5:1, testo su accento 9.1:1, bordo controlli 4.7:1. Dati di esempio fittizi. Nessuna risorsa esterna; solo il pulsante del tema usa JavaScript.</p>
+</main>
+<script>
+(function(){var r=document.documentElement,b=document.getElementById('theme');
+function s(x){r.setAttribute('data-theme',x?'dark':'light');b.setAttribute('aria-pressed',x?'true':'false');}
+s(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
+b.addEventListener('click',function(){s(r.getAttribute('data-theme')!=='dark');});})();
+</script>
+</body>
+</html>
