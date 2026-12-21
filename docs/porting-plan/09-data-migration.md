@@ -21,6 +21,7 @@ Reasons, in order of weight:
 3. **Deployment shape.** One container, one volume, data size small apart from `off_products` (about 250k rows, a derived cache). A second service adds TLS to a database server, credentials, a second container and a second backup path, and Rattle has no DB driver or TLS in std (03 rows 2, 3). SQLite needs one C library and no network.
 4. **Smallest FFI surface.** One C file with a small, stable C API. The Rattle-side wrapper (opaque connection and statement handles, owned row decoders) is where the verification effort goes; the axioms are the C signatures (03 row 3, spike S6).
 5. **Rollback.** Staying on the same engine and a Go-compatible schema is what makes a rollback to the Go app possible (section 15).
+6. **Turso considered, rejected.** The Rust SQLite successor (v0.8.4, pre-1.0) shares the file format and a partial C API, but has no FTS5 (Tantivy instead), a stub backup API, partial `auto_vacuum`, and `BEGIN CONCURRENT` MVCC that a single-writer app does not need. Revisit only after a spike proves FTS rebuild and file-copy backup.
 
 Cost accepted: all DB behaviour is axiom territory (a false foreign-function contract voids every guarantee, 03 section 1.8). Mitigations are in `11-security-and-reliability.md` section 5.
 

@@ -44,7 +44,7 @@ Conventions
 | OQ-20 | [D] Registration policy default (DEF-08) | open (parity); closed; configurable | Configurable, default closed | P10 | 11 Q-S-03; 10 DV-07 |
 | OQ-21 | [D] MFA for passkey and SSO logins (DEF-10) | parity (skipped); require local MFA | Parity first | P10 | 11 Q-S-04; 10 DV-08 |
 | OQ-22 | [D] Cookie names | keep `nutreek_session`; use `__Host-` prefix | Keep | P10 | 11 Q-S-06 |
-| OQ-23 | [D+E] Role of `NUTREEK_SESSION_KEY`: doc 04 says parse and ignore, doc 11 proposes to use it (sign or pepper) | ignore with a deprecation note; use it | Decide after S18 shows what the Go session store does with it | P10 | 04 D-11; 11 Q-S-07 |
+| OQ-23 | [D+E] Role of `NUTREEK_SESSION_KEY`: doc 04 says parse and ignore, doc 11 proposes to use it (sign or pepper) | ignore with a deprecation note; use it | **DECIDED 2026-12-21:** use it (HMAC cookie/CSRF, doc 11 section 2 row 2); doc 04 D-11 updated | P10 | 04 D-11; 11 Q-S-07 |
 | OQ-24 | [D] EXIF orientation on photos (DEF-30) | apply; replicate Go | Apply, as an intentional deviation | P13 | 11 Q-S-08 |
 | OQ-25 | [D+E] Backups: default on or off, off-host copy method, and what Go does today (file copy vs `VACUUM INTO`, schedule, retention) | on by default; off | On by default; read the Go implementation first | P07, P17 | 11 Q-S-10; 04 s10(4); 09 s13 |
 | OQ-26 | [D] Reminder catch-up window and mail retry (DEF-31) | none (parity); small bounded retry | Bounded retry, same window | P13 | 11 Q-S-11; 09 s15.1 |
@@ -57,7 +57,7 @@ Conventions
 | OQ-33 | [D] Email validation: `net/mail` compatibility or a stricter validator | exact vector parity; stricter rules | Parity on the vector list | P10 | 10 s13, F-005 |
 | OQ-34 | [D+E] Planner generator: must picks equal Go's exactly (seeded RNG R-12), or only satisfy invariants (U-38) | bit-exact picks; invariants only | Bit-exact if S3 shows the RNG port is cheap, otherwise invariants | P06 | 10 F-024 row; 04 D-12 area, nt_domain; 05 s3.3 |
 | OQ-35 | [D] Waiver rule for P2 features at cutover (for example passkeys if unused) | all 50 must reach parity; written waiver with the feature hidden and Go reachable | Written waiver only for features the census shows unused | P18 | 10 s3.1; 09 Q-M-04; 04 s5 |
-| OQ-36 | [D] Hash and KDF policy for Phase B (Argon2id appears in doc 10 FX-crypto; doc 04 says argon2 is not introduced) | bcrypt only until Phase B; memory-hard hash later | bcrypt only until Phase B; drop Argon2id from the FX list until then | P10 (Phase B) | 04 D-05; 09 s2.2; 10 FX-crypto |
+| OQ-36 | [D] Hash and KDF policy for Phase B (Argon2id appears in doc 10 FX-crypto; doc 04 says argon2 is not introduced) | bcrypt only until Phase B; memory-hard hash later | **DECIDED 2026-12-21:** bcrypt only in Phase A; Argon2id in Phase B only (doc 04 D-05, doc 10 FX-crypto, doc 11) | P10 (Phase B) | 04 D-05; 09 s2.2; 10 FX-crypto |
 
 ## D. Data migration (doc 09 section 16)
 
@@ -82,8 +82,8 @@ Conventions
 | OQ-48 | [E] Unread audit parts: R-03, R-04, R-07, R-09, R-10, R-22, R-23, R-32 contracts and the authentication flows beyond sessions | re-derive from `domain.md` when writing specs | Do in P01 before specs are signed | P01, P06 | 05 s8.6, s3.3; 05 R-32 row |
 | OQ-49 | [E] Which Go build is the float oracle (amd64 default `GOAMD64`; check fused multiply-add shapes) | amd64 default `GOAMD64`; amd64 at a higher `GOAMD64` as a check | amd64 default, with the FMA shapes checked in S3 (arm64 dropped, OQ-01) | P04 (S3), P06 | 05 s6.1 |
 | OQ-50 | [D+E] Library and component choices: proxy product (S12), TLS and crypto libraries (S13), RNG source (S14), and the conflict between doc 04 (hash and symmetric crypto in Rattle) and doc 11 ("no home-grown crypto") | proxy: Caddy-class, Traefik-class, nginx-class; crypto: per S13; in-Rattle primitives accepted only with known-answer tests | Choose after the spikes; record the doc 11 exception explicitly | P04, P10, P13 | 04 S12-S14, D-05; 11 s3.2 |
-| OQ-51 | [E] Schema ground truth: doc 04 says 19 tables, doc 09 says 56 tables after 57 migrations | count from the migrated schema | Count once and fix the wrong document | P01 | 04 s3 closing text (19 tables); 09 header (56 tables) |
-| OQ-52 | [D] One deviation register: numbering of DV-xx differs between doc 04 (DV-01 sessions ...) and doc 10 (DV-01 API CSRF ...) | doc 10 numbering canonical; doc 04 seeds renumbered | Doc 10 canonical; one file `deviations.md` | P01 | 04 s5.6; 10 s2.5 |
+| OQ-51 | [E] Schema ground truth: doc 04 says 19 tables, doc 09 says 56 tables after 57 migrations | count from the migrated schema | **DECIDED 2026-12-21:** 56 tables (including `off_products_fts` virtual table), 57 migrations; doc 04 fixed | P01 | 04 s3 closing text (19 tables); 09 header (56 tables) |
+| OQ-52 | [D] One deviation register: numbering of DV-xx differs between doc 04 (DV-01 sessions ...) and doc 10 (DV-01 API CSRF ...) | doc 10 numbering canonical; doc 04 seeds renumbered | **DECIDED 2026-12-21:** doc 10 canonical (DV-01 API CSRF); sessions renumbered DV-07; one file `deviations.md` | P01 | 04 s5.6; 10 s2.5 |
 
 ## F. Performance and measurement (doc 06)
 
