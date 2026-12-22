@@ -10,6 +10,9 @@ The entries up to 2.0.0 link to issues and pull requests written in Italian: the
 
 ## [Unreleased]
 
+### Fixed
+- Docker: automatic backups are now written to `/data/backups`, on the data volume. The image used `./data/backups` under `/app`, so no backup outlived the container. If a running container has files in `/app/data/backups` and no volume there, copy them out before you recreate it (`docker cp <container>:/app/data/backups ./old-backups`). If you mounted a volume on that path, move it to `/data/backups` or set `NUTREEK_BACKUP_DIR=/app/data/backups`. `docker-compose.yml` now passes `NUTREEK_BACKUP_ENABLED`, `_INTERVAL` and `_KEEP` to the container
+
 ---
 
 ## [3.0.0] — 2026-11-24

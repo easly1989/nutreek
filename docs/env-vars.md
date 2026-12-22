@@ -19,7 +19,7 @@ Moved from CLAUDE.md. Read before adding or changing a NUTREEK_* setting.
 | `NUTREEK_OWNER_EMAIL` | (none) | owner's email — sole access to `/admin/panel` |
 | `NUTREEK_PREMIUM_ENABLED` | `false` | when `true`, gates the features marked premium |
 | `NUTREEK_BACKUP_ENABLED` | `false` | enables periodic automatic SQLite backups |
-| `NUTREEK_BACKUP_DIR` | `./data/backups` | where backups are written |
+| `NUTREEK_BACKUP_DIR` | `./data/backups` | where backups are written; the Docker image sets `/data/backups` |
 | `NUTREEK_BACKUP_INTERVAL` | `24h` | automatic backup interval |
 | `NUTREEK_BACKUP_KEEP` | `7` | backups to keep (the oldest are deleted) |
 | `NUTREEK_UPDATE_CHECK` | `true` | release builds read `versions.json` (branch `site-data`) once a day and tell the owner of a newer release; the owner's switch lives in `instance_settings` |
