@@ -1535,6 +1535,16 @@ func parseOptionalFloat(s string) *float64 {
 	return &v
 }
 
+// parseFinite is strconv.ParseFloat without NaN and Inf: it accepts both, and no
+// range check catches NaN.
+func parseFinite(s string) (float64, error) {
+	v, err := strconv.ParseFloat(s, 64)
+	if err == nil && (math.IsNaN(v) || math.IsInf(v, 0)) {
+		return 0, errNotNumber
+	}
+	return v, err
+}
+
 // parseNonNegFloat accepts numbers with a comma or a dot as the decimal
 // separator (Italian forms often use the comma).
 func parseNonNegFloat(s string) (float64, error) {
@@ -1542,12 +1552,9 @@ func parseNonNegFloat(s string) (float64, error) {
 	if s == "" {
 		return 0, errEmpty
 	}
-	v, err := strconv.ParseFloat(s, 64)
+	v, err := parseFinite(s)
 	if err != nil {
 		return 0, err
-	}
-	if math.IsNaN(v) || math.IsInf(v, 0) {
-		return 0, errNotNumber
 	}
 	if v < 0 {
 		return 0, errNegative

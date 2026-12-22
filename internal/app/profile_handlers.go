@@ -293,7 +293,7 @@ func parseOptionalPositiveFloat(s string) (*float64, error) {
 		return nil, nil
 	}
 	s = strings.ReplaceAll(s, ",", ".")
-	v, err := strconv.ParseFloat(s, 64)
+	v, err := parseFinite(s)
 	if err != nil {
 		return nil, err
 	}
@@ -308,7 +308,7 @@ func parseOptionalNonNegFloat(s string) (*float64, error) {
 		return nil, nil
 	}
 	s = strings.ReplaceAll(s, ",", ".")
-	v, err := strconv.ParseFloat(s, 64)
+	v, err := parseFinite(s)
 	if err != nil {
 		return nil, err
 	}
