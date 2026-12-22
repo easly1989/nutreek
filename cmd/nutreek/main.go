@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -198,35 +199,8 @@ func run(logger *slog.Logger) error {
 		StoreClient:   stores.NewClient(cfg.StoresAllowPrivate),
 	}
 	app.SetTrustedProxies(cfg.TrustedProxies, cfg.TrustedProxiesSet)
-	a.TwoFactor = db.NewTwoFactor(store.DB)
-	if cfg.BaseURL != "" {
-		u, err := url.Parse(cfg.BaseURL)
-		if err != nil {
-			return err
-		}
-		if a.WebAuthn, err = webauthn.New(&webauthn.Config{RPID: u.Hostname(), RPDisplayName: "Nutreek", RPOrigins: []string{cfg.BaseURL}}); err != nil {
-			return err
-		}
-		a.Passkeys = db.NewPasskeys(store.DB)
-	}
-	if cfg.SMTPHost != "" {
-		m, err := mailer.New(mailer.Config{Host: cfg.SMTPHost, Port: cfg.SMTPPort, User: cfg.SMTPUser,
-			Password: cfg.SMTPPassword, From: cfg.SMTPFrom, TLS: cfg.SMTPTLS})
-		if err != nil {
-			return err
-		}
-		a.Mailer = m
-		a.PasswordResets = db.NewPasswordResets(store.DB)
-	}
-	if cfg.OIDCIssuer != "" {
-		a.Identities = db.NewIdentities(store.DB)
-		a.SSO = sso.New(sso.Config{
-			Issuer:       cfg.OIDCIssuer,
-			ClientID:     cfg.OIDCClientID,
-			ClientSecret: cfg.OIDCClientSecret,
-			RedirectURL:  cfg.BaseURL + "/auth/oidc/callback",
-			Name:         cfg.OIDCName,
-		}, nil)
+	if err := wireSignIn(a, cfg, store.DB); err != nil {
+		return err
 	}
 	// The integrated stores (#277) run in this process.
 	a.StoreClient.Builtin = map[string]http.Handler{}
@@ -334,4 +308,40 @@ func runBackupScheduler(ctx context.Context, store *db.Store, cfg *config.Config
 			}
 		}
 	}
+}
+
+// wireSignIn adds the sign-in services the configuration turns on.
+func wireSignIn(a *app.App, cfg *config.Config, sqlDB *sql.DB) error {
+	a.TwoFactor = db.NewTwoFactor(sqlDB)
+	if cfg.BaseURL != "" {
+		u, err := url.Parse(cfg.BaseURL)
+		if err != nil {
+			return err
+		}
+		if a.WebAuthn, err = webauthn.New(&webauthn.Config{RPID: u.Hostname(), RPDisplayName: "Nutreek", RPOrigins: []string{cfg.BaseURL}}); err != nil {
+			return err
+		}
+		a.Passkeys = db.NewPasskeys(sqlDB)
+	}
+	if cfg.SMTPHost != "" {
+		m, err := mailer.New(mailer.Config{Host: cfg.SMTPHost, Port: cfg.SMTPPort, User: cfg.SMTPUser,
+			Password: cfg.SMTPPassword, From: cfg.SMTPFrom, TLS: cfg.SMTPTLS})
+		if err != nil {
+			return err
+		}
+		a.Mailer = m
+		a.PasswordResets = db.NewPasswordResets(sqlDB)
+	}
+	// Not only with OIDC: a password reset removes the links an earlier setup left.
+	a.Identities = db.NewIdentities(sqlDB)
+	if cfg.OIDCIssuer != "" {
+		a.SSO = sso.New(sso.Config{
+			Issuer:       cfg.OIDCIssuer,
+			ClientID:     cfg.OIDCClientID,
+			ClientSecret: cfg.OIDCClientSecret,
+			RedirectURL:  cfg.BaseURL + "/auth/oidc/callback",
+			Name:         cfg.OIDCName,
+		}, nil)
+	}
+	return nil
 }
