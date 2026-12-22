@@ -19,6 +19,10 @@ code is the pinned one (`internal/web` holds no domain logic):
 git diff --stat 3ed29a0 -- internal go.mod go.sum ':!internal/web'   # must print nothing
 ```
 
+## Changed after the pin
+
+easly1989/nutreek#394 made the outbound address guard stricter and gave recipe import the same one. `recipeimport.isBlockedIP.jsonl` and `notify.publicOnly.jsonl` keep the answers of the pinned commit: the rewrite must not copy them (`contract/deviations.md`, DV-17). The sample test skips these two files.
+
 ## Vectors: `gen`
 
 ```bash
