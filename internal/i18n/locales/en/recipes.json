@@ -148,6 +148,11 @@
     "one": "Removed {{.Count}} entry in the weekly plans.",
     "other": "Removed {{.Count}} entries in the weekly plans."
   },
+  "recipes.flash.delete_held": "Nothing deleted, still in use: {{.List}}.",
+  "recipes.flash.held_cheat": "cheat meal on {{.Date}}",
+  "recipes.flash.held_plan": "{{.Meal}} in nutrition plan “{{.Name}}”",
+  "recipes.flash.held_plan_unnamed": "{{.Meal}} in the nutrition plan",
+  "recipes.flash.held_other": "meals or plan of another account, which you cannot change",
   "recipes.flash.duplicated": "Recipe duplicated. Edit the ingredients to make it your own.",
   "recipes.row.in_plan": "in the plan",
   "recipes.row.public": "public",
