@@ -14,6 +14,10 @@ services:
       NUTREEK_ADDR: ":8080"
       NUTREEK_DB_PATH: /data/nutreek.db
       NUTREEK_ENV: prod
+      # Backups go to /data/backups (set by the image): ./data/backups on the host.
+      NUTREEK_BACKUP_ENABLED: ${NUTREEK_BACKUP_ENABLED:-false}
+      NUTREEK_BACKUP_INTERVAL: ${NUTREEK_BACKUP_INTERVAL:-24h}
+      NUTREEK_BACKUP_KEEP: ${NUTREEK_BACKUP_KEEP:-7}
       NUTREEK_SESSION_KEY: ${NUTREEK_SESSION_KEY:?set NUTREEK_SESSION_KEY in env (es. openssl rand -hex 32)}
       NUTREEK_OFF_BASE_URL: ${NUTREEK_OFF_BASE_URL:-https://world.openfoodfacts.org}
       NUTREEK_RECONCILE_ENABLED: ${NUTREEK_RECONCILE_ENABLED:-true}

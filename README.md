@@ -245,7 +245,7 @@ Every environment variable:
 | `NUTREEK_RECONCILE_ENABLED` | `true` | Turns the reconciliation job on or off |
 | `NUTREEK_ADMIN_TOKEN` | *(optional)* | Token for the legacy admin endpoints |
 | `NUTREEK_BACKUP_ENABLED` | `false` | Turns on periodic automatic SQLite backups |
-| `NUTREEK_BACKUP_DIR` | `./data/backups` | Where backups are written |
+| `NUTREEK_BACKUP_DIR` | `./data/backups` | Where backups are written (the Docker image sets `/data/backups`) |
 | `NUTREEK_BACKUP_INTERVAL` | `24h` | How often backups run |
 | `NUTREEK_BACKUP_KEEP` | `7` | How many backups to keep (the oldest are deleted) |
 | `NUTREEK_UPDATE_CHECK` | `true` | Checks once a day for a newer release and tells the owner (see [Updating](#updating)) |
@@ -377,9 +377,10 @@ The database is a single SQLite file. With automatic backups:
 
 ```bash
 export NUTREEK_BACKUP_ENABLED=true
-export NUTREEK_BACKUP_DIR=./data/backups
 export NUTREEK_BACKUP_KEEP=7
 ```
+
+The first backup is written one interval after the start (24 hours by default), so before an update still copy the database by hand. In Docker, backups go to `/data/backups` on the data volume: do not set a relative `NUTREEK_BACKUP_DIR` there.
 
 A manual hot backup:
 
