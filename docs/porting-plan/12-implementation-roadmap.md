@@ -23,7 +23,7 @@ Correction folded in: Rattle `std` cannot spawn processes, so the helpers `nt-tl
 | P02 | Architecture review and decision freeze | S | P00 | P01, P03 | M0 (part) |
 | P03 | Design system and prototypes | M | P00 | P01, P02, P04 | (not in 04) |
 | P04 | PoC (MS-0) and spikes (MS-1) | L | P01 (partly), P02 | P03 | M0 |
-| P05 | Core foundations (shared, time, text, crypto) | L | P04a (MS-0) | P03, P04b | M1 |
+| P05 | Core foundations (shared, time, text, crypto, SSRF predicate) | L | P04a (MS-0) | P03, P04b | M1 |
 | P06 | Nutrition logic (domain rules) | XL | P01, P04b (MS-1), P05 | P07, P09, P13a | M1 |
 | P07 | Persistence | L | P04b (S6), P05 | P06, P09, P13a | M2 |
 | P08 | Application services | L | P06, P07 | P09, P10, P13a | M4 |
@@ -40,6 +40,7 @@ Correction folded in: Rattle `std` cannot spawn processes, so the helpers `nt-tl
 | P18 | Release candidate (with the dry runs that need the whole app) | M | P12, P14, P15, P16, P17 | - | M7 |
 | P19 | Cutover and rollback | M | P18 | - | M7 |
 | P20 | Redesign skin: direction A "Calma" (07, 08), after cutover; P03 gates P20, not P11 (OQ-09 decided 2026-12-20) | M | P19, P03 | - | after M7 |
+| P21 | Phase B of the migration: forward-only data hardening (09 s2.2). By default it runs **before** P20 (ids are not an order) | M | P19 (Phase A closed) | - (never in one release with P20) | after M7 |
 
 ## 3. Milestones and reconciliation with doc 04 (M0-M7)
 
@@ -56,6 +57,7 @@ Correction folded in: Rattle `std` cannot spawn processes, so the helpers `nt-tl
 | MS-8 | Release candidate | 50/50 parity, deviation register signed, clean-cache proof build | start of M7 | - |
 | MS-9 | Cutover and rollback window closed | Phase A closed (doc 09 s2.2) | end of M7 | - |
 | MS-10 | Redesign released | P20: direction A on every page, behaviour unchanged | after M7 | - |
+| MS-11 | Phase B done | P21: constraints in the schema, secrets re-sealed, MG-11 green; by default reached before MS-10 | after M7 | - |
 
 Spikes from 03 and 04 sit in P04: S1 toolchain, S2 cached toolchain, S3 pure function (proof effort and 10,000-vector differential), S4 process boundary (**only relevant to Option C; skipped for the chosen design**), S5 verified parser, S6 SQLite FFI + FTS5 + axioms, S7 outbound TLS via helper, S8 crypto vectors, S9 fork policy; 04 adds S10 helper IPC (Unix sockets, which std has, and supervisor wiring), S11 behaviour of the socket timeouts, S12 proxy, S13 crypto library, S14 RNG, S15 signals, S16 time zones, S17 goose, S18 SCS payload. Doc 06 adds S19 (allocation counting); doc 10 adds S-T1..S-T6.
 
@@ -107,6 +109,7 @@ flowchart TD
     P18[P18 Release candidate]
     P19[P19 Cutover and rollback]
     P20[P20 Redesign, direction A]
+    P21[P21 Phase B, data hardening]
 
     P00 --> P01
     P00 --> P02
@@ -158,6 +161,7 @@ flowchart TD
     P18 --> P19
     P19 --> P20
     P03 --> P20
+    P19 --> P21
 ```
 
 **Critical path** (longest chain of graph edges, by size class): P00 -> P01 -> P04a (MS-0) -> P05 -> P06 -> P08 -> P11 -> P12 -> P15 -> P18 -> P19. A second chain has the same length up to P11 and is equally critical: P05 -> P07 -> P10 -> P11. P04b (MS-1) runs beside P05 and gates P06, P07, P09 and P13a, so a late spike moves everything. P13a (M) has slack against P07 and P09 on the way to P10. P13 -> P17 -> P18 is the next longest.
@@ -166,6 +170,7 @@ flowchart TD
 - P06 (rules), P07 (persistence), P09 (HTTP) and P13a (outbound base) are independent of each other; each needs only P05 and the spikes of P04b.
 - P10 (auth) runs beside P08; P11 waits for both.
 - P03 (design) runs from the start and gates only P20, after the cutover.
+- P20 and P21 do not depend on each other, but they are not released together; P21 goes first by default (see P21).
 - P14 (migration tooling and census) needs P07 but not the application services; the dry runs that need the finished app are in P18.
 - P15 (harness) and P16 (Go baseline) start in P01 and never stop; they block P18, not the feature phases.
 - P13 (integrations) overlaps with P10, P11 and P12: it needs services, HTTP and P13a, not the pages.
@@ -215,16 +220,16 @@ Each phase lists goals, tasks, dependencies, deliverables, acceptance tests, ris
 - **Acceptance tests:** section 4 for MS-0; per-spike criteria in 03 s4 and 04 s9. Helper kill-and-recover test (FX-helper) green under compose.
 - **Risks:** RK-01, RK-02, RK-04, RK-12, RK-13, RK-14, RK-16, RK-23, RK-56. **Done:** MS-0 shown; MS-1 report delivered; owner decision recorded on scope (OQ-06). **Size:** L.
 
-### P05 Core foundations (`nt_shared`, `nt_time`, `nt_text`, `nt_crypto`)
+### P05 Core foundations (`nt_shared`, `nt_time`, `nt_text`, `nt_crypto`, `blocked_ip` of `nt_domain`)
 - **Goals:** the pure utilities everything else needs, proved.
-- **Tasks:** ids and newtypes; civil date arithmetic; JSON, form, multipart, URL, `Html` and escape functions, Accept-Language, i18n loader, float parse and format; SHA, HMAC, HKDF, base32/64, bcrypt, AES-GCM, TOTP; CSV reader and writer; streaming inflate for the OFF dump; the framed-protocol codec of `nt_native_client`.
+- **Tasks:** ids and newtypes; civil date arithmetic; JSON, form, multipart, URL, `Html` and escape functions, Accept-Language, i18n loader, float parse and format; SHA, HMAC, HKDF, base32/64, bcrypt, AES-GCM, TOTP; CSV reader and writer; streaming inflate for the OFF dump; QR code encoder for the TOTP enrolment page (F-009); the framed-protocol codec of `nt_native_client`; the SSRF address predicate `blocked_ip` (R-24), a pure module of `nt_domain`, here because the egress module of P13a needs it.
 - **Dependencies:** P04a (toolchain and conventions). **Deliverables:** crates with contracts, tests, vectors; fuzz corpora.
-- **Acceptance tests:** known-answer vectors (RFC, NIST, Wycheproof-style); parser fuzz with zero aborts; escape postcondition proofs; float format/parse differential (10^7 samples); codec fuzz (truncated, oversized, wrong version).
+- **Acceptance tests:** known-answer vectors (RFC, NIST, Wycheproof-style); parser fuzz with zero aborts; escape postcondition proofs; float format/parse differential (10^7 samples); codec fuzz (truncated, oversized, wrong version); GV-ssrf vectors and the proof of `blocked_ip`; QR codes read back by an independent decoder.
 - **Risks:** RK-04, RK-07, RK-08, RK-09, RK-24. **Done:** proofs pass in a clean build; ledger lists what is T instead of P. **Size:** L.
 
 ### P06 Nutrition logic (`nt_domain`)
-- **Goals:** every business rule R-01..R-39 as a pure function, proved where possible, bit-exact with the oracle.
-- **Tasks (in this order, by value and risk):** macros and units (R-01, 02, 11, 38), profile, BMR, TDEE (R-05..10), adherence and ranking (R-03, 04), shopping aggregation (R-14..17), planner generator with the Go-compatible RNG (R-12, R-13, OQ-34), household (R-18, 19), premium, subscription, coach decision tables (R-20..22), OFF parsing (R-28, 29, 31, 32), SSRF predicate (R-24), recipe import parse (R-33), photo geometry (R-34), semver (R-35), demo schedule (R-37), reminders (R-23).
+- **Goals:** every business rule R-01..R-39 (except R-24, done in P05) as a pure function, proved where possible, bit-exact with the oracle.
+- **Tasks (in this order, by value and risk):** macros and units (R-01, 02, 11, 38), profile, BMR, TDEE (R-05..10), adherence and ranking (R-03, 04), shopping aggregation (R-14..17), planner generator with the Go-compatible RNG (R-12, R-13, OQ-34), household (R-18, 19), premium, subscription, coach decision tables (R-20..22), OFF parsing (R-28, 29, 31, 32), recipe import parse (R-33), photo geometry (R-34), semver (R-35), demo schedule (R-37), reminders (R-23).
 - **Dependencies:** P01 specs and vectors; P05; S3 data. **Deliverables:** crate, golden vectors in the repo, proof ledger.
 - **Acceptance tests:** GV-* vectors bit-exact (hex bit patterns), property tests, exhaustive truth tables for gating, deviation register entries for every difference.
 - **Risks:** RK-04, RK-05, RK-06, RK-35. **Done:** every rule marked "proof candidate: yes" is proved or reclassified in the ledger (MS-2). **Size:** XL.
@@ -273,7 +278,7 @@ Each phase lists goals, tasks, dependencies, deliverables, acceptance tests, ris
 
 ### P13a Outbound base (`nt_native_client`, HTTP client, mailer)
 - **Goals:** the outbound pieces that authentication needs, before P10.
-- **Tasks:** the ops of `nt-tls` (dial, STARTTLS upgrade) and the signature, ECDH and signing ops of `nt-native` made production-ready, with limits and `-healthcheck`; client side with deadlines, peer check, circuit breaker and degraded mode; egress module (address classes per destination, 04 D-04: operator-configured private hosts allowed with a warning); HTTP/1.1 client; mailer (SMTP state machine: starttls, tls, none).
+- **Tasks:** the ops of `nt-tls` (dial, STARTTLS upgrade) and the signature, ECDH and signing ops of `nt-native` made production-ready, with limits and `-healthcheck`; client side with deadlines, peer check, circuit breaker and degraded mode; egress module (the `blocked_ip` predicate of P05 applied per destination class, 04 D-04: operator-configured private hosts allowed with a warning); HTTP/1.1 client; mailer (SMTP state machine: starttls, tls, none).
 - **Dependencies:** P04b (S7, S10, S13), P05. **Deliverables:** crates, helper binaries, first compose definition of both helpers.
 - **Acceptance tests:** FX-TLS, FX-helper (kill, restart, impersonation), SMTP sink in the three modes, SSRF matrix with a rebinding DNS fake, private issuer and SMTP host accepted, known-answer vectors for the ten signature algorithms.
 - **Risks:** RK-13, RK-14, RK-15. **Done:** a reset mail reaches the sink and a signature of each algorithm is checked through the helper. **Size:** M.
@@ -287,9 +292,9 @@ Each phase lists goals, tasks, dependencies, deliverables, acceptance tests, ris
 
 ### P14 Data migration (`nutreek-migrate`)
 - **Goals:** a verified, reversible migration tool, tried once on a real copy. The rehearsals that need the finished app belong to P18.
-- **Tasks:** census (OQ-41); in-place `migrate` of the same file after a mandatory verified backup, forward-only migrations under the one Phase A rule (09 s2.3), no existing value rewritten, compat window (OQ-40 decided 2026-12-20; `import` through `ATTACH` into a fresh file is the documented fallback only, and only there are timestamps normalised), `verify` gates, `export-go`; sealed-value check; backup tool and manifest; dry-run steps D1-D5; drift check against the oracle schema; decisions OQ-37..39.
+- **Tasks:** census (OQ-41), which also records the actual goose version; the step that brings a file below 57 to 57 with the pinned Go image (09 s15.1 step 2a), tried on the copy; in-place `migrate` of the same file after a mandatory verified backup, forward-only migrations under the one Phase A rule (09 s2.3), no existing value rewritten, compat window (OQ-40 decided 2026-12-20; `import` through `ATTACH` into a fresh file is the documented fallback only, and only there are timestamps normalised), `verify` gates, `export-go`; sealed-value check; backup tool and manifest; dry-run steps D1-D5; drift check against the oracle schema; decisions OQ-37..39.
 - **Dependencies:** P07; census data from P04b; owner-approved copy. **Deliverables:** tool, reports of the first real copy, runbook draft.
-- **Acceptance tests:** the MG tests that need no new app (10 s9: MG-01 to MG-05, MG-08 to MG-10, MG-13, MG-15 to MG-18); every "In place" gate green on the synthetic snapshot and on one real copy; the pinned Go image starts on the `export-go` file and on a migrated copy.
+- **Acceptance tests:** the MG tests that need no new app (10 s9: MG-01 to MG-05, MG-08 to MG-10, MG-13, MG-15 to MG-17), and MG-19 only if the Option E fallback is used; every "In place" gate green on the synthetic snapshot and on one real copy; the pinned Go image starts on the `export-go` file and on a migrated copy.
 - **Risks:** RK-32, RK-33, RK-34, RK-53. **Done:** the tool is complete and **one** backup of the real database, on the owner's machine, has been migrated and verified (D1-D5 green). **Size:** L.
 
 ### P15 Parity tests (continuous)
@@ -315,14 +320,14 @@ Each phase lists goals, tasks, dependencies, deliverables, acceptance tests, ris
 
 ### P18 Release candidate
 - **Goals:** a frozen, reproducible candidate.
-- **Tasks:** feature freeze; dry-run steps D6-D10 of doc 09 s14 with the whole app (read-only comparison with Go, `export-go` round trip after real use, timings, failure injection, final run on a fresh backup), and MG-06, MG-07, MG-12, MG-14; clean-cache proof build; `axioms.lock` and `proved = False` allow-list final; deviation register signed; release notes (schema, env, axioms); image digests; staging parallel run on synthetic then copied data; operator docs (install V1/V2, upgrade, rollback).
+- **Tasks:** feature freeze; dry-run steps D6-D10 of doc 09 s14 with the whole app (read-only comparison with Go, `export-go` round trip after real use, timings, failure injection, final run on a fresh backup), and MG-06, MG-07, MG-12, MG-14, MG-18 (it needs the backup scheduler and ten boots of the app); clean-cache proof build; `axioms.lock` and `proved = False` allow-list final; deviation register signed; release notes (schema, env, axioms); image digests; staging parallel run on synthetic then copied data; operator docs (install V1/V2, upgrade, rollback).
 - **Dependencies:** P12, P14, P15, P16, P17. **Deliverables:** images by digest, signed register, runbook, documentation.
 - **Acceptance tests:** 50/50 parity gate; full nightly green for a stated number of consecutive days; two dry runs in a row green, the last (D10) signed by the owner; performance thresholds met or accepted.
 - **Risks:** RK-05, RK-38, RK-42. **Done:** owner sign-off (MS-8). **Size:** M.
 
 ### P19 Cutover and rollback
 - **Goals:** switch with a tested way back.
-- **Tasks:** doc 09 s15 runbook: notice, stop Go, backup and verify, **migrate in place and verify against the backup**, start the stack (app, helpers, proxy), smoke script, open to users; rollback tiers R0-R3; Phase A compat window with `export-go`; close Phase A with a final snapshot; archive the Go database and image; decide the fate of the Go app.
+- **Tasks:** doc 09 s15 runbook: notice, bring the file to goose 57 with the pinned Go image and check it (step 2a), stop Go, backup and verify, **migrate in place and verify against the backup**, start the stack (app, helpers, proxy), smoke script, open to users; rollback tiers R0-R3; Phase A compat window with `export-go`; close Phase A with a final snapshot; archive the Go database and image; decide the fate of the Go app.
 - **Dependencies:** P18. **Deliverables:** executed runbook, closing note.
 - **Acceptance tests:** smoke script green; `/healthz` and `/readyz` ok; error log clean for the first day; rollback rehearsal (R1 and R2) performed before the real cutover.
 - **Risks:** RK-32, RK-34, RK-40. **Done:** Phase A closed with owner sign-off (MS-9). **Size:** M.
@@ -330,9 +335,19 @@ Each phase lists goals, tasks, dependencies, deliverables, acceptance tests, ris
 ### P20 Redesign: direction A "Calma" (after cutover)
 - **Goals:** the new look and navigation of 07 and 08 on a system whose behaviour is already equal to Go.
 - **Tasks:** token and component CSS of P03 in the templates; pages in the order of 07; every action of the parity UI stays reachable (checklist per page against the route table); the CSP change (11 s2.2) may be done in the same phase but as a separate change; new baselines for the DOM comparison, taken from the parity build (10 s2.4).
-- **Dependencies:** P19 (Phase A closed, or the owner's agreement to start during the window: templates do not touch the data), P03. **Deliverables:** restyled pages, screenshots per state, updated divergence register.
+- **Dependencies:** P19 (Phase A closed, or the owner's agreement to start during the window: templates do not touch the data), P03. No dependency on P21, which goes first by default. **Deliverables:** restyled pages, screenshots per state, updated divergence register.
 - **Acceptance tests:** route and action coverage equal to the parity build, all E2E journeys, axe-core and contrast tests in light and dark, budgets of 08 s6.
 - **Risks:** RK-26, RK-36. **Done:** owner approval per page group (MS-10). **Size:** M.
+
+### P21 Phase B: forward-only data hardening (after Phase A is closed)
+- **Goals:** the changes that Go could not read or run on, held back by the Phase A rule (09 s2.2, s2.3).
+- **Order:** starts only when Phase A is closed, and by default comes before P20, because it closes known security gaps (the VAPID key in clear, the key without a KDF). If P20 already started during the window, the page group in progress is released first, then P21. The two never share a release, so a fault has one possible cause.
+- **Tasks, each its own migration or command and its own release step:** (1) table rebuilds for the foreign-key actions of DEF-02..04, with the policy of OQ-29; `foreign_keys` is switched off outside the transaction, because the pragma does nothing inside one; (2) unique index on `lower(email)` (DEF-39), after a duplicate census; (3) `reseal` of plugin tokens and TOTP secrets to the envelope `nk1`, and sealing of the VAPID private key in the same step (09 s7.2, 11 s2 rows 10 and 11); (4) Argon2id in `nt_crypto` and password re-hash at the next successful login, with both formats verified (OQ-36, 11 s4.2).
+- **Backup:** the closing `export-go` snapshot of P19 exists; a new verified backup is taken before each of tasks 1 to 3 and before the release of task 4 (11 s6.1), and `NUTREEK_SECRET_KEY` is confirmed as saved apart from it.
+- **Dependencies:** P19 (Phase A closed, MS-9); OQ-29, OQ-36. **Deliverables:** migrations, `reseal`, updated `axioms.lock` if it changes, report per step.
+- **Gates, first on a copy of the real file, then on the file:** `integrity_check` is `ok` and `foreign_key_check` returns 0 rows (violations that Phase A only reported are resolved first, 09 s11); row counts and checksums of the rebuilt tables are unchanged, and so are their indexes and triggers; 0 duplicate emails before the index; every sealed value that opened before opens after, 0 failures; a push to an existing subscription and a login with an old bcrypt hash work.
+- **Acceptance tests:** MG-11; MG-13 for the new migrations; restore drill from the backup of each step.
+- **Risks:** RK-08, RK-33, RK-34. Rollback is tier R3 (09 s15.2): newest backup and fix forward; going back to Go loses the writes since sign-off. **Done:** all gates green and owner sign-off (MS-11); re-hash goes on as users log in. **Size:** M.
 
 ## 7. What can be shown when
 

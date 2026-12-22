@@ -23,7 +23,7 @@ Reasons, in order of weight:
 5. **Rollback.** Staying on the same engine and a Go-compatible schema is what makes a rollback to the Go app possible (section 15).
 6. **Turso considered, rejected.** The Rust SQLite successor (v0.8.4, pre-1.0) shares the file format and a partial C API, but has no FTS5 (Tantivy instead), a stub backup API, partial `auto_vacuum`, and `BEGIN CONCURRENT` MVCC that a single-writer app does not need. Revisit only after a spike proves FTS rebuild and file-copy backup.
 
-Cost accepted: all DB behaviour is axiom territory (a false foreign-function contract voids every guarantee, 03 section 1.8). Mitigations are in `11-security-and-reliability.md` section 5.
+Cost accepted: all DB behaviour is axiom territory (a false foreign-function contract voids every guarantee, 03 section 1.8). Mitigations are in `11-security-and-reliability.md` section 3.
 
 ### 1.1 Build and runtime requirements for the SQLite FFI
 
@@ -56,18 +56,18 @@ Cost accepted: all DB behaviour is axiom territory (a false foreign-function con
 | Phase | Duration | Constraint | Allowed |
 |---|---|---|---|
 | **A: compat window** | From cutover until the owner closes it (proposal: 30 days of normal use, Q-M-01) | The new database must stay convertible to a database the pinned Go app can run on (`export-go`, section 3.3) | Only what the Phase A schema rule (2.3) allows. Ordinary use of the app writes rows in the formats Go reads. Security fixes that do not change stored formats. A separate session table next to Go's `sessions`. |
-| **B: forward only** | After sign-off | A final `export-go` snapshot is kept; no further Go compatibility | Re-seal secrets with a KDF and versioned envelope (DEF-29), seal VAPID private key (DEF-28), re-hash bcrypt to a memory-hard hash on login, new FK actions and CHECKs (table rebuilds), a case-insensitive unique index on the email as a safety net (DEF-39), drop legacy columns. |
+| **B: forward only** (roadmap phase P21) | After sign-off | A final `export-go` snapshot is kept; no further Go compatibility | Re-seal secrets with a KDF and versioned envelope (DEF-29), seal VAPID private key (DEF-28), re-hash bcrypt to a memory-hard hash on login, new FK actions and CHECKs (table rebuilds), a case-insensitive unique index on the email as a safety net (DEF-39), drop legacy columns. |
 
 ### 2.3 The Phase A schema rule (the only definition of "additive")
 
 Every other document (04, 05, 10, 11, 12, 14) cites this rule; none restates it differently.
 
 1. **Allowed:** new tables; new nullable or constant-default columns; new **non-unique** indexes.
-2. **Not allowed on or referencing a Go table:** new foreign keys, new unique indexes, new triggers, new CHECKs, table rebuilds, renames, drops, changed FK actions. Any of these could make a Go statement fail or change its effect. A new table that belongs to a user or a list holds a plain `user_id` or `list_id` column **without** `REFERENCES`; application code deletes its rows in the same transaction that deletes the parent, and the nightly check reports orphans. Constraints *inside and between* new tables are free.
+2. **Not allowed on or referencing a Go table:** new foreign keys, new unique indexes, new triggers, new CHECKs, table rebuilds, renames, drops, changed FK actions. Any of these could make a Go statement fail or change its effect. A new table that belongs to a user or a list holds a plain `user_id` or `list_id` column **without** `REFERENCES`; application code deletes its rows in the same transaction that deletes the parent, and the weekly check (`11` section 6.3) reports orphans. Constraints *inside and between* new tables are free.
 3. **No existing value is rewritten** (M5). A migration may fill only columns and tables that it created.
-4. **One version table, `schema_meta`**, owned by the new app. `goose_db_version` is read once, before the first migration, and must be exactly 57; it is never written.
+4. **One version table, `schema_meta`**, owned by the new app. `goose_db_version` is read once, before the first migration, and must be exactly 57; it is never written. The latest tagged Go release (v3.0.0) stops at 0051, so a file from a release is first brought to 57 by the pinned Go image (15.1 step 2a), never by the new app.
 5. **Foreign-key rebuild DDL (DEF-02..04) is Phase B only.** Until then the same rules live in application code.
-6. **Go is restarted only on the pre-migration backup or on an `export-go` file**, never on the live migrated file. The test that starts the pinned Go image on a migrated *copy* (`10` section 8, MG-15) is evidence that this rule holds, not a supported rollback path.
+6. **Go is restarted only on the pre-migration backup or on an `export-go` file**, never on the live migrated file. The test that starts the pinned Go image on a migrated *copy* (`10` section 9, MG-15) is evidence that this rule holds, not a supported rollback path.
 
 ## 3. Import path
 
@@ -84,9 +84,9 @@ Every other document (04, 05, 10, 11, 12, 14) cites this rule; none restates it 
 **In-place plan** (replaces the fresh-file steps of sections 3.2 and 12-15 where they differ; dry-run step D4 reads "`migrate` a copy of the backup in place"):
 
 1. Same file, same engine: the new app opens the Go app's database file; SQLite is the pinned C amalgamation (1.1) linked into the same binary and image, no extra container.
-2. **Mandatory backup before the first start** (section 13): Go stopped, then `VACUUM INTO` and/or a file copy with the app stopped, SHA-256, `integrity_check`, manifest. The new app and `nutreek-migrate migrate` refuse to apply the first migration unless the manifest exists and the file hash still matches it.
+2. **Mandatory backup before the first start** (section 13): Go stopped, then `VACUUM INTO` and/or a file copy with the app stopped, SHA-256, `integrity_check`, manifest. The new app and `nutreek-migrate migrate` refuse to apply the first migration unless the manifest exists and the file hash still matches it. The hash is compared **only while `schema_meta` is absent**: the first migration changes the file, so its transaction also creates `schema_meta` and stores the manifest id and the source hash there. A kill before that commit leaves a file without `schema_meta` whose hash still matches; after it, a rerun compares the manifest with the stored id and hash, not with the file.
 3. **Forward-only additive schema migrations** (`schema_meta`, numbered, each in a transaction, automatic `VACUUM INTO` backup before each): exactly what the Phase A schema rule (2.3) allows, and no existing value rewritten. The DEF-02..04 fixes of 3.3 wait for Phase B; `goose_db_version` rows, `auto_vacuum` and journal mode are left as they are (to be confirmed by dry run D7). Refuse to start on a higher schema version than the binary knows.
-4. **Compatibility window (Phase A)**: the Go app can be restored from the backup at any time; the pre-migration backup is kept at least until the window is closed by the owner and is never deleted by a boot, a later migration or the retention job (`11` section 7); `export-go` (3.3) carries post-cutover writes back to Go (R2).
+4. **Compatibility window (Phase A)**: the Go app can be restored from the backup at any time; the pre-migration backup is kept at least until the window is closed by the owner and is never deleted by a boot, a later migration or the retention job (`11` section 6.1); `export-go` (3.3) carries post-cutover writes back to Go (R2).
 5. Checks kept: `inspect` (integrity_check, foreign_key_check, drift check), the stored-format census (6.2) before the first migration, gates V-01..V-20 comparing the backup with the migrated file (section 12, column "In place").
 6. New subcommands: `backup` (verified backup and manifest) and `migrate` (in place, after the backup check). `import` stays for the fallback.
 7. **Switch to the fallback (Option E)** if the census or a dry run shows that a needed fix requires table rebuilds, that Go cannot run on a migrated copy, or that additive migrations are not enough.
@@ -98,13 +98,13 @@ Every other document (04, 05, 10, 11, 12, 14) cites this rule; none restates it 
 
 | Subcommand | Effect | Writes |
 |---|---|---|
-| `inspect <db>` | schema drift check against the expected schema at 0057, `integrity_check`, `foreign_key_check`, timestamp census (6.2), counts, sealed-value readability (needs the key), writes `inspect-report.json` | nothing but the report |
+| `inspect <db>` | schema drift check against the expected schema at 0057, `integrity_check`, `foreign_key_check`, the actual goose version, timestamp census (6.2), counts, sealed-value readability (needs the key), writes `inspect-report.json` | nothing but the report |
 | `backup <db> --to <dir>` | verified backup (section 13) and `backup-manifest.json` with the hash of the source file | new files only |
-| `migrate <db> --manifest <file>` | **decided path**: refuses without a manifest, on a hash mismatch, on `goose_db_version` other than 57 (first run) or on a higher `schema_meta`; applies the pending migrations, each in its own transaction, then runs the "In place" gates | the given file, only as rule 2.3 allows |
+| `migrate <db> --manifest <file>` | **decided path**: refuses without a manifest or on a higher `schema_meta`. First run (no `schema_meta`): also refuses if the file hash differs from the manifest or `goose_db_version` is not 57. Later runs: refuses if the manifest id or source hash differs from the one stored in `schema_meta`; applies the pending migrations, each in its own transaction, then runs the "In place" gates | the given file, only as rule 2.3 allows |
 | `import --from <backup-copy> --to <new-db> [--secret-key-env]` | fallback: creates target schema (no seed data), copies in one transaction, runs all validations, writes `import-report.json` | new file only; refuses to overwrite |
 | `verify --source <backup-copy> --target <new-db>` | re-runs the comparison (counts, checksums, section 12) without importing | report only |
 | `export-go --from <new-db> --to <file>` | Phase A only. Produces a database the pinned Go app opens (section 3.3) | new file only |
-| `restore <backup> --to <path>` | integrity-check, then copy with a pre-restore snapshot of the current file | see `11` section 7 |
+| `restore <backup> --to <path>` | integrity-check, then copy with a pre-restore snapshot of the current file | see `11` section 6.1 |
 
 Properties: runs without network; exits non-zero on any failed gate; never logs secret values (only counts and row ids); all output has no personal data beyond ids and table names.
 
@@ -113,7 +113,7 @@ Properties: runs without network; exits non-zero on any failed gate; never logs 
 - The new app owns one version table (`schema_meta`, plus forward-only numbered migrations, each in a transaction, automatic `VACUUM INTO` backup before applying any migration, refuse to start on a DB with a higher version than the binary understands).
 - Baseline v1 = the Go schema at 0057, same table and column names, same types, same CHECKs, **plus** additions within rule 2.3. A fresh install starts from the same 0057 schema snapshot, not from an own variant. Seed rows (11 workout activities, 14 allergen tags, 5 features, 1 `off_sync_state`) are part of a separate *fresh-install seed step*. The seed step never runs on an existing file. For imports the seed tables are copied from the source because live values are the truth (`features` and `workout_activities` are editable at runtime, database.md 4).
 - Fixes to FK actions (DEF-02 `ingredients.created_by` -> SET NULL, DEF-03, DEF-04) change DDL and need table rebuilds, so they are **not** applied in Phase A: the in-place plan (3.1) allows only additive forward-only migrations after the mandatory backup, and Go must stay restorable from that backup. They wait for Phase B (or the Option E fallback); until then the same rules are enforced in application code. The data stays valid under both.
-- `export-go` output: Go schema at 0057 verbatim, `goose_db_version` rows 1..57 as in the source (kept in a side table and re-emitted), empty `sessions`, `push_subscriptions`, `notification_log` and `password_resets` as they are in the live file, sealed secrets converted back to the legacy envelope (identity in Phase A, because re-sealing is deferred), bcrypt hashes unchanged, `passkeys.credential` JSON unchanged (raw column kept, section 9), `instance_settings` as copied. Anything new-only is dropped. A CI round-trip test proves it (section 12.4 and `10` section 8).
+- `export-go` output: Go schema at 0057 verbatim, `goose_db_version` rows 1..57 as in the source (kept in a side table and re-emitted), empty `sessions`, `push_subscriptions`, `notification_log` and `password_resets` as they are in the live file, sealed secrets converted back to the legacy envelope (identity in Phase A, because re-sealing is deferred), bcrypt hashes unchanged, `passkeys.credential` JSON unchanged (raw column kept, section 9), `instance_settings` as copied. Anything new-only is dropped. A CI round-trip test proves it (section 12.4 and `10` section 9, MG-04).
 - All 57 migrations are plain SQL (no Go-function migration exists), so they can be replayed. The importer's table list and DDL snapshot are generated by replaying the 57 migrations in an in-memory database (the same method the audit used), not typed by hand.
 
 ## 4. Table disposition
@@ -136,7 +136,7 @@ Legend for the import column: **V** = verbatim copy (ids and values preserved), 
 |  | `sessions` | keep, unused (the new app has its own table, section 8) | X | section 8 |
 | Catalogue | `ingredients`, `ingredient_categories`, `ingredient_user_categories`, `allergen_tags`, `ingredient_allergens` | keep | V (+N timestamps) | `ingredients.category_id` copied but non-authoritative (DEF-25) |
 |  | `store_plugins`, `ingredient_store_products` | keep | V + S | `token_sealed` readable check |
-|  | `off_products`, `off_products_fts`, `off_sync_state` | keep, index included; `off_products_staging` stays the staging table of the nightly swap | R | section 10; `off_products_staging` X |
+|  | `off_products`, `off_products_fts`, `off_sync_state` | keep, index included; `off_products_staging` stays the staging table of the OFF bootstrap | R | section 10; `off_products_staging` X |
 | Recipes, planning | `recipes`, `recipe_ingredients`, `recipe_photos` (BLOBs), `meal_templates`, `meal_template_slots`, `weekly_plans`, `meals`, `meal_items`, `meal_item_customizations`, `meal_cheat_items`, `meal_time_defaults`, `nutritionist_*` (4), `household_*` (3) | keep | V (+N timestamps) | photo blobs and `etag` verbatim. `shopping_list_shares.person_id = 0` sentinel kept |
 | Shopping | `shopping_lists`, `shopping_list_items`, `shopping_user_items`, `shopping_list_merges`, `shopping_list_order`, `shopping_similar_dismissed`, `shopping_list_shares` | keep | V | `row_key` strings `i<id>`/`u<id>` stay valid because ids are preserved (section 5) |
 | Tracking | `weight_logs`, `water_logs`, `workout_activities` (live rows incl. custom), `workout_logs` | keep | V | `kcal_burned` is a snapshot, never recomputed (database.md 7.6) |
@@ -191,7 +191,7 @@ FROM subscriptions_expires_at_view_placeholder  -- replaced by the real table/co
 GROUP BY 1,2,3 ORDER BY n DESC;
 ```
 
-Output: `census.json` (column -> shapes -> counts, first and last example). The importer's accepted-layout list is generated from the census and checked in; a shape not in the list aborts the import (M4). This turns U-29 into data.
+Output: `census.json` (the goose version the live file really had, before the pinned Go image touched the copy; then column -> shapes -> counts, first and last example). The importer's accepted-layout list is generated from the census and checked in; a shape not in the list aborts the import (M4). This turns U-29 into data.
 
 ### 6.3 Failure policy
 
@@ -237,7 +237,7 @@ The key is **not in the database and not in any backup**. Losing it loses every 
 
 **Decision: every session starts again in the new app. Do not convert.** The `sessions.data` blobs are Go gob encodings holding `user_id`, the password stamp, MFA-pending and ceremony state (U-02, U-14); converting them would mean implementing gob decoding for no benefit, and the stamp semantics change in the new design. Effect: every user logs in once after cutover (deviation DV-10 in `10`). Pending MFA, SSO and passkey ceremonies in flight are lost (all have 5-10 minute lifetimes).
 
-- The new app uses its own session table (hashed token, plain `user_id` column **without** a foreign key, rule 2.3; DEF-27 is fixed because application code deletes a user's sessions in the transaction that deletes the user or changes the password), not named `sessions`, so a table-name clash never confuses `export-go`. Go's `sessions` rows stay in the file, are never read, and expire by themselves; `export-go` empties them. Lifetimes stay as in Go: 30 days absolute, 7 days idle.
+- The new app uses its own session table (hashed token, plain `user_id` column **without** a foreign key, rule 2.3; DEF-27 is fixed because application code deletes **all** sessions of a user in the transaction that deletes the user, and the user's **other** sessions in the transaction that changes the password: the current one goes on with the new fingerprint, as in Go), not named `sessions`, so a table-name clash never confuses `export-go`. Go's `sessions` rows stay in the file, are never read, and expire by themselves; `export-go` empties them. Lifetimes stay as in Go: 30 days absolute, 7 days idle.
 - User-visible: one login per device; "remember" cookies are gone. The owner is told in the cutover notice. The Go cookie name `nutreek_session` may be reused: an old cookie simply fails lookup, no error page (parity test).
 - `password stamp` (F-007): the new session stores a fingerprint of the password hash, same effect, new bytes.
 
@@ -266,7 +266,7 @@ In place, `off_products`, `off_products_fts`, its triggers and `off_sync_state` 
   INSERT INTO off_products_fts(off_products_fts) VALUES('integrity-check');
   ```
 - Copy `rowid` explicitly for `off_products` (the external-content FTS maps by rowid; `barcode` is the PK but the FTS content_rowid is the implicit rowid). Verified by golden search queries (section 12.3).
-- The table is replaced by the nightly swap with `PRAGMA incremental_vacuum` in chunks; the new DB sets `auto_vacuum=INCREMENTAL` at creation (before any table exists), so no startup `VACUUM` is needed.
+- A bootstrap updates the table in chunks (`11` section 6.2) and then runs `PRAGMA incremental_vacuum` in chunks; the new DB sets `auto_vacuum=INCREMENTAL` at creation (before any table exists), so no startup `VACUUM` is needed.
 - Duration is dominated by `rebuild`; measured in the dry run (U-new: not measured by any audit).
 
 ## 11. Pre-existing damage, schema drift, content hazards
@@ -290,7 +290,7 @@ Run in `inspect` against the backup copy:
 
 The import target is built with FK enforcement on and ends with `PRAGMA foreign_key_check` returning zero rows. The importer does **not** disable FK checks to get past problems.
 
-Deletion-policy defects (DEF-02..05) are about future deletes, not about existing rows; the new schema's FK actions (Q-M-03) are tested in `10` section 8 with a seeded DB, and the plan for `ingredients.created_by` follows the owner's decision (null-out vs system user vs keep as shared catalogue).
+Deletion-policy defects (DEF-02..05) are about future deletes, not about existing rows; the new schema's FK actions (Q-M-03) are tested in `10` section 9 (MG-11) with a seeded DB, and the plan for `ingredients.created_by` follows the owner's decision (null-out vs system user vs keep as shared catalogue).
 
 ## 12. Validation
 
@@ -340,7 +340,7 @@ Structural equality does not prove the app reads the data the same way. After it
 3. Record SHA-256 of every file; store backup files with mode 0600 on storage that is not the application volume, plus one off-box copy (a procedure for the owner; the tool never uploads anything).
 4. **Verify the backup**: open read-only, `integrity_check`, compare row counts with the live DB read just before stop, store counts in `backup-manifest.json`.
 5. Save the **environment file and `NUTREEK_SECRET_KEY` separately** (password manager or offline), because backups do not contain them. Without the key the backup's TOTP secrets and plugin tokens are unreadable.
-6. Keep the Go image digest and compose file that produced the DB (rollback needs the exact binary).
+6. Keep the digest and compose file of the pinned 57-level Go image (15.1 step 2a): rollback needs that exact binary. The image of an older release must not be started on a file at 57.
 7. `auto_vacuum` state of a `VACUUM INTO` copy is not confirmed by the audit (database.md 7.19): check `PRAGMA auto_vacuum` on the copy; the in-place file keeps its state and the importer sets its own, but it matters if the Go app is restarted on the copy during a rollback.
 8. **Retention:** this backup is not part of the rotating backups. It is kept, read-only, at least until Phase A is closed by the owner, then archived (Q-M-01). No boot, migration or prune job deletes it.
 
@@ -350,7 +350,7 @@ Repeat until two consecutive runs are green and identical in their reports (igno
 
 | Step | Action | Output |
 |---|---|---|
-| D1 | Obtain a backup of the **real** DB (section 13) onto a workstation or CI machine that may hold personal data. Never commit it, never upload it to shared CI | backup + manifest |
+| D1 | Obtain a backup of the **real** DB (section 13) onto a workstation or CI machine that may hold personal data. Never commit it, never upload it to shared CI. If its goose version is below 57, note the version, start the pinned 57-level Go image once on the copy (as 15.1 step 2a), stop it, and take the manifest again | backup at 57 + manifest |
 | D2 | `inspect` (integrity, FK check, drift, census, sealed readability with the real key) | `inspect-report.json`, `census.json` |
 | D3 | Fix findings by owner decision (section 11 table). Repairs are scripts applied to the **copy**; each script is reviewed and kept with the report | repaired copy + script |
 | D4 | Migrate a copy of the step 3 backup in place (same-file plan, s3.1); `import` into a new file only as the Option E fallback | migrated copy + `migrate-report.json` |
@@ -361,7 +361,7 @@ Repeat until two consecutive runs are green and identical in their reports (igno
 | D9 | Failure injection once: kill `migrate` at random points; disk full; missing or wrong manifest. The backup is untouched (checksum compare), the file is either at the old or at a complete new version, restore from the backup succeeds, rerun succeeds. Same for `import` if the fallback is used | chaos report |
 | D10 | Repeat from D1 with a fresh backup shortly before the real cutover (data changes daily) | final report |
 
-A synthetic fixture database (generated from the Go demo seed, extended with the nasties listed in `10` section 8: mixed timestamp shapes, FK violations, a hand-made case-duplicate email, non-Monday week, sealed secrets with a test key, passkey rows, big photos) is used in CI so these steps are tested without real data. Real-data dry runs stay local.
+A synthetic fixture database (generated from the Go demo seed, extended with the nasties listed in `10` section 9 (MG-02): mixed timestamp shapes, FK violations, a hand-made case-duplicate email, non-Monday week, sealed secrets with a test key, passkey rows, big photos) is used in CI so these steps are tested without real data. Real-data dry runs stay local.
 
 ## 15. Cutover runbook and rollback
 
@@ -371,6 +371,7 @@ A synthetic fixture database (generated from the Go demo seed, extended with the
 |---|---|---|
 | 1 | Last dry run (D10) green; owner signs the report | all V gates green |
 | 2 | Notice to users: planned window, one re-login. Push notifications keep working (subscriptions and VAPID keys stay); only the Option E fallback needs a notice to turn them on again | |
+| 2a | Bring the file to goose version 57. Read `goose_db_version`; if it is below 57 (v3.0.0 stops at 0051), stop the running Go app, take a verified copy of the data directory first (section 13 steps 1 to 4, own manifest; it covers rule M1 for this step), then start the **pinned 57-level Go image** (by digest, built from the oracle commit) once on the real file: goose applies the missing migrations at start. If the check fails, put the copy back and start the old image again | goose version is 57, `/healthz` ok, one login works |
 | 3 | Stop Go; backup + verify (section 13) | backup manifest equals live counts |
 | 4 | In-place path (decided 2026-12-20): `migrate` the real file (forward-only additive migrations, 3.1) + `verify` against the backup. Fallback: `import` + `verify` into a fresh file | all gates green |
 | 5 | Start the new stack (app plus `nt-tls`/`nt-native` helper services under the supervisor) on the **same database file** (migrated in place; fallback: the fresh target file) **with the same env contract** (variables in `http-ui.md` 5.1; `NUTREEK_SESSION_KEY` accepted, see `11`) on the same volume path layout and file name. The step 3 backup and the Go image digest take the role of "the original" in step 8 | `/healthz` ok, boot log shows no unreadable sealed values |
@@ -384,7 +385,7 @@ Reminders: the Go notifier has a 2-minute window and no catch-up (DEF-31), so re
 
 | Tier | Situation | Action | Data loss |
 |---|---|---|---|
-| R0 | Gates fail before step 5 | nothing changed; restart Go | none |
+| R0 | Gates fail before step 5 | restore the step 3 backup if `migrate` had started; restart the pinned 57-level Go image | none |
 | R1 | New app fails in steps 5-6 or soon after, with no writes the owner cares about | stop new app; restore the step 3 backup (`restore`, section 13) as the DB file and start Go on it (fallback path: start Go on the pristine original) | writes made on the new app |
 | R2 | Problem found in Phase A after real writes | `export-go` from the live file (after a backup of it), verify, start Go on the exported file; everyone logs in again | none (round trip tested) |
 | R3 | Phase B has started | restore the newest new-format backup, fix forward. Going back to Go means the Phase A closing snapshot (`export-go` made at sign-off), losing later writes | writes since sign-off |

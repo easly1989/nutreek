@@ -4,7 +4,7 @@ Status: draft, needs owner review. Deduplicated from documents 03-11 and from th
 
 Conventions
 - Id `OQ-nn`. Type: **[D]** decision for the owner, **[E]** experiment or fact-finding that must come first, **[D+E]** both (the experiment feeds the decision).
-- "Blocks" uses the phase ids of `12-implementation-roadmap.md` (P01 specs ... P19 cutover, P20 redesign). A question blocks the **start** of the named phase unless stated.
+- "Blocks" uses the phase ids of `12-implementation-roadmap.md` (P01 specs ... P19 cutover, P20 redesign, P21 Phase B). A question blocks the **start** of the named phase unless stated.
 - Older ids in the source column: `Q-M-nn` (doc 09), `Q-S-nn` (doc 11), `D-17(n)` (doc 04), `S-n` spikes (docs 03, 04), `S-Tn` (doc 10), `DEF-nn`/`U-nn` (audit 01), "07 Qn" (doc 07 section 9).
 - The recommendation is a proposal, not a decision. Where I have no basis for one, it says so.
 
@@ -50,14 +50,14 @@ Conventions
 | OQ-26 | [D] Reminder catch-up window and mail retry (DEF-31) | none (parity); small bounded retry | Bounded retry, same window | P13 | 11 Q-S-11; 09 s15.1 |
 | OQ-27 | [D+E] Session invalidation at cutover if the SCS payload is unreadable (S18) | one forced re-login; translate sessions | One forced re-login, announced (DV-10); Go's rows stay in the file, unread | P14, P19 | 04 D-09, D-17(4), s10(1); 09 s8 |
 | OQ-28 | [D] Policy for Go defects found by the audit (`parseYield` negative servings, semver `v1.-2.3`, merge-cycle bound, `Ratio == 1`, DEF-15, DEF-18, DEF-19) | replicate; fix as labelled deviation | Replicate except crashes; list each defect with a signed decision | P06 | 04 D-17(6); 05 s8.1; 10 DV-12 |
-| OQ-29 | [D] Deletion and FK policy (DEF-02..05: users with local ingredients, templates in use, recipes in nutritionist plans, public recipe delete) | per Q-M-03 default (SET NULL, explicit errors) | Take the Q-M-03 defaults: in Phase A only as application code (no foreign-key DDL, 09 s2.3), as foreign keys in Phase B | P07, P14 | 09 Q-M-03; 10 DV-04, DV-05 |
+| OQ-29 | [D] Deletion and FK policy (DEF-02..05: users with local ingredients, templates in use, recipes in nutritionist plans, public recipe delete) | per Q-M-03 default (SET NULL, explicit errors) | Take the Q-M-03 defaults: in Phase A only as application code (no foreign-key DDL, 09 s2.3), as foreign keys in Phase B | P07, P14, P21 | 09 Q-M-03; 10 DV-04, DV-05 |
 | OQ-30 | [D] Read-side effects (DEF-16, DEF-17: reports create empty plan rows) | keep in Phase A; remove | Keep for parity, remove after the decision (DV-09) | P08 | 10 DV-09 |
 | OQ-31 | [D] When to tighten the CSP and add HSTS (DV-03) | at cutover; after parity as a labelled change | **Not in Phase A: the CSP stays exactly Go's and there is no HSTS.** Afterwards as a labelled change, once the inline handlers and scripts listed in 11 s2.2 are converted | after P19 | 11 s2.2; 10 DV-03, F-014 |
 | OQ-32 | [D] Equalise login timing for unknown emails (DEF-07, DV-02) | yes; parity | Yes | P10 | 10 DV-02 |
 | OQ-33 | [D] Email validation: `net/mail` compatibility or a stricter validator | exact vector parity; stricter rules | Parity on the vector list | P10 | 10 s13, F-005 |
 | OQ-34 | [D+E] Planner generator: must picks equal Go's exactly (seeded RNG R-12), or only satisfy invariants (U-38) | bit-exact picks; invariants only | Bit-exact if S3 shows the RNG port is cheap, otherwise invariants | P06 | 10 F-024 row; 04 D-12 area, nt_domain; 05 s3.3 |
 | OQ-35 | [D] Waiver rule for P2 features at cutover (for example passkeys if unused) | all 50 must reach parity; written waiver with the feature hidden and Go reachable | Written waiver only for features the census shows unused | P18 | 10 s3.1; 09 Q-M-04; 04 s5 |
-| OQ-36 | [D] Hash and KDF policy for Phase B (Argon2id appears in doc 10 FX-crypto; doc 04 says argon2 is not introduced) | bcrypt only until Phase B; memory-hard hash later | **DECIDED 2026-12-21:** bcrypt only in Phase A; Argon2id in Phase B only (doc 04 D-05, doc 10 FX-crypto, doc 11) | P10 (Phase B) | 04 D-05; 09 s2.2; 10 FX-crypto |
+| OQ-36 | [D] Hash and KDF policy for Phase B (Argon2id appears in doc 10 FX-crypto; doc 04 says argon2 is not introduced) | bcrypt only until Phase B; memory-hard hash later | **DECIDED 2026-12-21:** bcrypt only in Phase A; Argon2id in Phase B only (doc 04 D-05, doc 10 FX-crypto, doc 11) | P21 | 04 D-05; 09 s2.2; 10 FX-crypto |
 
 ## D. Data migration (doc 09 section 16)
 

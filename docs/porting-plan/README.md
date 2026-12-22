@@ -28,7 +28,7 @@ Status of every document below: **draft, needs review**. Nothing described here 
 | `09-data-migration.md` | Same SQLite file used in place via FFI (decided 2026-12-20): mandatory backup, forward-only migrations under the one Phase A rule (s2.3), compat window; `nutreek-migrate`, gates, cutover runbook, rollback tiers R0-R3; fresh-file import (Option E) kept as fallback only | here | draft, patched for D-18 and for the 2026-12-20 in-place decision |
 | `10-testing-and-parity.md` | Test classes, oracle freeze, differential and DOM comparison, FX suites (including FX-helper), deviation register, definition of done | here | draft, patched for D-18 |
 | `11-security-and-reliability.md` | Threat model, hardening, secrets, backups, crash recovery, supply chain, updates, security questions | here | draft, patched for D-18 |
-| `12-implementation-roadmap.md` | Phases P00-P20 (P13a = outbound base before auth, P20 = redesign after cutover), showcase PoC (MS-0), dependency graph, sizes, mapping to M0-M7 | here | draft, new |
+| `12-implementation-roadmap.md` | Phases P00-P21 (P13a = outbound base before auth, P20 = redesign after cutover, P21 = Phase B data hardening, by default before P20), showcase PoC (MS-0), dependency graph, sizes, mapping to M0-M7 | here | draft, new |
 | `13-risk-register.md` | 50 risks (technical, functional, project) with mitigation and owner decision flag | here | draft, new |
 | `14-open-questions.md` | 56 deduplicated decisions and experiments, with options, recommendation and blocked phase | here | draft, new |
 
