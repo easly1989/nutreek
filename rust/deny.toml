@@ -1,0 +1,12 @@
+# cargo deny check: known vulnerabilities, licences compatible with AGPL-3.0, crates.io only.
+[licenses]
+allow = ["AGPL-3.0-only", "Apache-2.0", "BSD-3-Clause", "MIT", "Unicode-3.0", "Zlib"]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

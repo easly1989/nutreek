@@ -1,0 +1,26 @@
+<div id="water-widget-{{ day.date }}" class="max-lg:border-t max-lg:border-border max-lg:pt-3 lg:card lg:px-4 lg:py-3 flex flex-col gap-2.5">
+  <div class="flex items-baseline justify-between gap-2">
+    <h3 class="font-semibold">{{ self.t("week.water") }}</h3>
+    <span class="tabular-nums"><strong class="{% if day.water.reached() %}text-accent{% endif %}">{{ self.liters(day.water.ml) }}</strong><span class="text-muted"> / {{ self.liters(day.water.target_ml) }}</span></span>
+  </div>
+  <span class="block h-1.5 rounded-full bg-track overflow-hidden" aria-hidden="true">
+    <span class="block h-full rounded-full bg-accent transition-all duration-300" style="width:{{ day.water.pct() }}%"></span>
+  </span>
+  <div class="flex items-center gap-1.5">
+    {% for ml in [200, 250, 500] %}
+    <form method="post" action="/water" hx-post="/water" hx-target="#water-widget-{{ day.date }}" hx-swap="outerHTML">
+      <input type="hidden" name="csrf_token" value="">
+      <input type="hidden" name="date" value="{{ day.date }}">
+      <input type="hidden" name="amount_ml" value="{{ ml }}">
+      <button class="btn-secondary h-8 px-2.5 text-[12.5px]">+{{ ml }} ml</button>
+    </form>
+    {% endfor %}
+    <form method="post" action="/water/delete-last" hx-post="/water/delete-last" hx-target="#water-widget-{{ day.date }}" hx-swap="outerHTML" class="ml-auto">
+      <input type="hidden" name="csrf_token" value="">
+      <input type="hidden" name="date" value="{{ day.date }}">
+      <button class="btn-ghost btn-icon h-8 text-muted" title="{{ self.t("week.water_undo") }}" aria-label="{{ self.t("week.water_undo") }}">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg>
+      </button>
+    </form>
+  </div>
+</div>

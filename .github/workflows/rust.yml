@@ -1,0 +1,91 @@
+name: Rust
+
+# The Rust rewrite (docs/porting-plan). Uploads nothing.
+on:
+  push:
+    branches: [main, feat/rust-rewrite]
+    paths: &paths
+      - rust/**
+      - internal/**
+      - web/tailwind/**
+      - oracle/samples/**
+      - perf/gen/**
+      - go.mod
+      - go.sum
+      - .dockerignore
+      - .github/workflows/rust.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-latest }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the toolchain of rust-toolchain.toml
+        run: rustup toolchain install
+
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.3
+      - run: cargo deny --locked check
+
+  # The image against the pinned Go oracle (oracle/README.md) on synthetic databases.
+  compare:
+    name: Compare with Go (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-latest }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      ORACLE: ghcr.io/easly1989/nutreek@sha256:f35648bdb6da0e4a0bc7a7727fce8d40a892ce2ac829dc05af80dd63d0347d44
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # On arm64 Go may fuse a multiplication and an addition: only the amd64 image is the oracle.
+      - uses: docker/setup-qemu-action@v4
+        if: matrix.arch == 'arm64'
+        with:
+          platforms: amd64
+
+      - name: Build the Rust image
+        uses: docker/build-push-action@v7
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false # the .dockerbuild record counts against the account's artifact quota
+        with:
+          context: .
+          file: rust/Dockerfile
+          push: false
+          load: true
+          tags: nutreek-rust:ci
+
+      - run: docker pull --platform linux/amd64 "$ORACLE"
+      - run: python3 rust/compare.py --go-image "$ORACLE" --rust-image nutreek-rust:ci

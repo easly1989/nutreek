@@ -1,0 +1,409 @@
+#!/usr/bin/env python3
+"""Compares the Today page of the Rust walking skeleton with the Go app's (P04a).
+
+    python3 rust/compare.py                                       # builds both from this tree
+    python3 rust/compare.py --go-image <image> --rust-image <image>
+
+Both apps read their own copy of a synthetic database made by perf/gen. Every day of the last
+13 weeks is requested from both, and the two pages must be the same: every element, attribute,
+script and text, so every number too. Then a second time with an Italian and an English user and
+with what perf/gen does not write (macro targets, no targets, reminders, variations, skipped rows,
+names with HTML in them, a week across two years). /healthz and /static must answer the same, and the file the Rust app
+read must not change. Exit status 1 on any difference.
+
+Response headers are not compared, except Content-Type; for /static not even that one when Go runs
+on Windows, which takes the type of .js from the registry.
+
+Only the standard library. Needs Go, and cargo or Docker. Everything it writes is in a temporary
+directory outside the repository; passwords and keys are random and never printed.
+"""
+
+import argparse
+import datetime as dt
+import hashlib
+import html.parser
+import http.cookiejar
+import os
+import re
+import secrets
+import shutil
+import socket
+import sqlite3
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+STATIC = REPO / "internal/web/static"
+EXE = ".exe" if os.name == "nt" else ""
+WEEKS = 13
+CROSS_YEAR = "2025-12-29"  # the Monday of a week across two years
+
+VARIED = f"""
+INSERT OR IGNORE INTO weekly_plans (user_id, week_start) SELECT id, '{CROSS_YEAR}' FROM users;
+INSERT INTO meals (weekly_plan_id, day_of_week, name, start_time)
+    SELECT id, 0, 'Cross-year', '12:00' FROM weekly_plans WHERE week_start = '{CROSS_YEAR}';
+INSERT INTO meal_items (meal_id, ingredient_id, quantity)
+    SELECT id, (SELECT min(id) FROM ingredients), 150 FROM meals WHERE name = 'Cross-year';
+UPDATE users SET target_kcal = 1500, target_protein = 120.5, target_carbs = 90, target_fat = 60,
+    workouts_in_goal = 1, keep_awake = 1, water_target_ml = 1750,
+    display_name = 'è <b>"Lù" & ''co''</b> + {{{{.Name}}}}' WHERE locale = 'it';
+UPDATE users SET target_kcal = NULL, water_target_ml = 0, display_name = 'ßam' WHERE locale = 'en';
+UPDATE recipes SET name = name || ' <i>&"''`' WHERE id % 3 = 0;
+UPDATE meals SET start_time = NULL, end_time = NULL WHERE id % 5 = 0;
+INSERT INTO meals (weekly_plan_id, day_of_week, name, sort_order, start_time, is_reminder, note)
+    SELECT id, 1, 'Vitamina <D>', 9, '08:00', 1, 'a & b' FROM weekly_plans;
+INSERT INTO meals (weekly_plan_id, day_of_week, name, sort_order, is_reminder)
+    SELECT id, 2, 'Pill', 9, 1 FROM weekly_plans;
+DELETE FROM meals WHERE day_of_week = 3 AND weekly_plan_id % 2 = 0;
+INSERT INTO meals (weekly_plan_id, day_of_week, name, is_reminder)
+    SELECT id, 3, 'Only a reminder', 1 FROM weekly_plans WHERE id % 4 = 0;
+INSERT INTO meal_cheat_items (meal_id, recipe_id, quantity, sort_order)
+    SELECT m.id, (SELECT min(id) FROM recipes WHERE user_id = p.user_id), 1.5, 9
+    FROM meals m JOIN weekly_plans p ON p.id = m.weekly_plan_id WHERE m.id % 11 = 0 AND NOT m.is_reminder;
+UPDATE meal_items SET owner_skip = 1 WHERE id % 7 = 0;
+UPDATE meal_items SET quantity = quantity + 0.125 WHERE id % 4 = 0;
+INSERT INTO meal_item_customizations (meal_item_id, ingredient_id, quantity, sort_order)
+    SELECT m.id, i.id, 12.5 * (1 + i.id % 5), -i.id FROM meal_items m
+    JOIN recipe_ingredients r ON r.recipe_id = m.recipe_id JOIN ingredients i ON i.id = r.ingredient_id
+    WHERE m.id % 3 = 0 GROUP BY m.id, i.id;
+INSERT INTO workout_activities (id, name, kcal_per_hour, user_id)
+    SELECT 9000 + id, 'Own <sport>', 333, id FROM users;
+INSERT INTO workout_logs (user_id, activity_id, logged_at, duration_minutes, kcal_burned, at_time)
+    SELECT p.user_id, 9000 + p.user_id, date(substr(p.week_start, 1, 10), '+1 day'), 35, 194.3,
+    CASE WHEN p.id % 2 THEN '18:05' END FROM weekly_plans p;
+INSERT INTO workout_logs (user_id, activity_id, logged_at, duration_minutes, kcal_burned, at_time)
+    SELECT p.user_id, (SELECT min(id) FROM workout_activities WHERE code IS NOT NULL),
+    date(substr(p.week_start, 1, 10), '+1 day'), 50, 301.7, '07:10' FROM weekly_plans p;
+"""
+
+# What the varied pages must contain (regular expressions), or the comparison would prove less than it says.
+SEEN = {
+    "a reminder": "border-dashed border-border\" data-id",
+    "a cheat": "/cheat/clear",
+    "a cheat with a recipe": r"<li (?:(?!<li ).)*/recipes/(?:(?!<li ).)*/meal-cheat-items/",
+    "a variation": r'text-\[12px\] text-accent"',
+    "a skipped row": 'class="hh-q">—<',
+    "macro bars": 'rounded-full bg-prot"',
+    "a goal exceeded": r"var\(--danger\)",
+    "no goals": 'href="/profile"',
+    "two workouts on a day": r"/allenamento/\d+/edit.*/allenamento/\d+/edit",
+    "a day with only reminders": r'^(?!.*<article class="border-t ).*<article class="[^"]*border-dashed',
+    "a week across two years": r"<title>[^<]*2025[^<]*2026",
+    "an empty day": "px-4 py-6 text-center text-muted",
+}
+
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "wbr"}
+
+
+def fail(message):
+    raise SystemExit(f"compare: {message}")
+
+
+class Page(html.parser.HTMLParser):
+    """The page as a list of tags and texts; runs of white space count as one space."""
+
+    def __init__(self, text, images):
+        super().__init__(convert_charrefs=True)
+        self.images = images
+        self.tokens = []
+        self.feed(text)
+        self.close()
+
+    def attribute(self, name, value):
+        value = " ".join((value or "").split())
+        # Two images are built from two trees: the fingerprint of /static may differ.
+        if self.images and name in ("src", "href"):
+            value = re.sub(r"\?v=[0-9a-f]{12}$", "?v=", value)
+        if name == "data-csrf" or (self.images and name == "data-build"):
+            value = ""
+        return name, value
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(self.attribute(*a) for a in attrs)
+        if attrs.get("name") == "csrf_token":
+            attrs["value"] = ""
+        self.tokens.append(f"<{tag} {sorted(attrs.items())}>")
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag not in VOID:
+            self.handle_endtag(tag)
+
+    def handle_endtag(self, tag):
+        self.tokens.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        text = re.sub(r"\s+", " ", data)
+        if self.tokens and self.tokens[-1].startswith("'"):
+            text = re.sub(r"\s+", " ", self.tokens.pop()[1:] + text)
+        self.tokens.append("'" + text)
+
+
+def get(opener, url):
+    """Status, content type and body; an error status is an answer too."""
+    try:
+        with opener.open(url, timeout=30) as r:
+            return r.status, r.headers.get("Content-Type"), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("Content-Type"), e.read()
+
+
+class Server:
+    """One of the two apps, as a process or as a container, on a loopback port."""
+
+    def __init__(self, name, target, image, data, env):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        self.base = f"http://127.0.0.1:{port}"
+        self.container = None
+        self.log = open(data.parent / f"{name}-{port}.log", "w+b")
+        if image:
+            self.container = f"nutreek-compare-{name}-{port}"
+            command = ["docker", "run", "--rm", "--name", self.container]
+            if name == "go":  # the oracle is amd64, whatever this machine is
+                command += ["--platform", "linux/amd64"]
+            command += ["-p", f"127.0.0.1:{port}:8080", "-v", f"{data}:/data"]
+            command += [x for key in env for x in ("-e", key)] + [target]
+            env = {**os.environ, **env}
+        else:
+            command = [str(target)]
+            env = {**os.environ, "TZ": "UTC", **env, "NUTREEK_ADDR": f"127.0.0.1:{port}"}
+            env["NUTREEK_DB_PATH"] = str(data / "nutreek.db")
+            if os.name == "nt":  # Go reads the zone of Windows, not TZ
+                del env["TZ"]
+        self.process = subprocess.Popen(command, env=env, cwd=data, stdout=self.log, stderr=self.log)
+        for _ in range(240):
+            try:
+                urllib.request.urlopen(self.base + "/healthz", timeout=2).close()
+                return
+            except OSError:
+                if self.process.poll() is not None:
+                    break
+                time.sleep(0.25)
+        self.stop()
+        self.log.seek(0)
+        fail(f"{name} did not start:\n{self.log.read().decode(errors='replace')}")
+
+    def memory(self):
+        if self.container:
+            command = ["docker", "stats", "--no-stream", "--format", "{{.MemUsage}}", self.container]
+            return subprocess.check_output(command, text=True).strip()
+        status = Path(f"/proc/{self.process.pid}/status")
+        return re.search(r"VmRSS:\s*(.*)", status.read_text())[1] if status.exists() else "not measured"
+
+    def stop(self):
+        if self.container:
+            subprocess.run(["docker", "stop", self.container], capture_output=True)
+        else:
+            self.process.terminate()
+        self.process.wait(30)
+
+
+def sign_in(base, email, password):
+    """Signs in to the Go app as oracle/smoke/smoke.sh does."""
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    page = get(opener, base + "/login")[2].decode()
+    token = html.unescape(re.search(r'name="csrf_token" value="([^"]*)"', page)[1])
+    form = urllib.parse.urlencode({"csrf_token": token, "email": email, "password": password})
+    request = urllib.request.Request(base + "/login", form.encode(), {"Origin": base})
+    with opener.open(request, timeout=30) as r:
+        if r.url != base + "/":
+            fail(f"the sign-in of {email} ended on {r.url}")
+    get(opener, base + "/")  # this one may carry a message shown once
+    return opener
+
+
+def differences(path, go, rust, images):
+    """Compares one page; prints the first tokens that differ."""
+    if go[:2] != rust[:2]:
+        print(f"DIFFERENT {path}: Go {go[:2]}, Rust {rust[:2]} {rust[2][:200]!r}")
+        return 1
+    a, b = (Page(x[2].decode(), images).tokens for x in (go, rust))
+    if a == b:
+        return 0
+    i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    print(f"DIFFERENT {path}, token {i}:\n  Go   {a[max(0, i - 2):i + 3]}\n  Rust {b[max(0, i - 2):i + 3]}")
+    return 1
+
+
+def compare_static(go, rust, plain, images):
+    bad = count = 0
+    for file in sorted(f for f in STATIC.rglob("*") if f.is_file()):
+        path = file.relative_to(STATIC).as_posix()
+        if images and path == "css/tailwind.css":
+            # Generated by each image's build, from its own tree: only check that Rust has one.
+            status, kind, body = get(plain, f"{rust.base}/static/{path}")
+            if status != 200 or not kind.startswith("text/css") or len(body) < 10_000:
+                print(f"BAD /static/{path} from Rust: {status}, {kind}, {len(body)} bytes")
+                bad += 1
+            continue
+        count += 1
+        a, b = (get(plain, f"{s.base}/static/{path}") for s in (go, rust))
+        if os.name == "nt" and not images:  # Go takes the type of .js from the registry of Windows
+            a, b = (a[0], a[2]), (b[0], b[2])
+        if a != b:
+            print(f"DIFFERENT /static/{path}: Go {a[:-1]}, Rust {b[:-1]}, same bytes: {a[-1] == b[-1]}")
+            bad += 1
+    print(f"{count} static files compared")
+    return bad
+
+
+def p50(opener, url):
+    times = []
+    for _ in range(200):
+        start = time.perf_counter()
+        get(opener, url)
+        times.append((time.perf_counter() - start) * 1000)
+    return f"{statistics.median(times):.2f} ms"
+
+
+def compare_dataset(name, source, logins, today, work, args):
+    """The number of differences on one database."""
+    images = bool(args.go_image)
+    copies = {}
+    for app in ("go", "rust"):
+        copies[app] = work / f"{name}-{app}"
+        copies[app].mkdir()
+        shutil.copy(source, copies[app] / "nutreek.db")
+        if images:  # the containers do not run as this user
+            copies[app].chmod(0o777)
+            (copies[app] / "nutreek.db").chmod(0o666)
+    rust_file = copies["rust"] / "nutreek.db"
+    before = hashlib.sha256(rust_file.read_bytes()).hexdigest()
+
+    monday = today - dt.timedelta(days=today.weekday())
+    first = monday - dt.timedelta(weeks=WEEKS - 1)
+    days = [first + dt.timedelta(days=i) for i in range(7 * WEEKS)]
+    paths = ["/"] + [f"/?start={d - dt.timedelta(days=d.weekday())}&day={d}" for d in days]
+    paths += [f"/?start={first + dt.timedelta(days=3)}", "/?start=nonsense&day=2020-01-01",
+              f"/?start=%20{first}&day=%20{first + dt.timedelta(days=2)}",  # only start is trimmed
+              f"/?start={first}&start={monday}&day={first}&day={monday}"]  # the first one counts
+    if name == "varied":
+        paths.append(f"/?start={CROSS_YEAR}")
+
+    plain = urllib.request.build_opener()
+    bad = articles = 0
+    seen = set()
+    go = Server("go", args.go_image or args.go_binary, images, copies["go"], {
+        "NUTREEK_ENV": "dev",  # cookies without Secure: this is plain HTTP
+        "NUTREEK_SESSION_KEY": secrets.token_hex(32),
+        "NUTREEK_OFF_SYNC_ENABLED": "false",
+        "NUTREEK_RECONCILE_ENABLED": "false",
+        "NUTREEK_UPDATE_CHECK": "false",
+    })
+    try:
+        for user_id, email, password in logins:
+            browser = sign_in(go.base, email, password)
+            rust = Server("rust", args.rust_image or args.rust_binary, images, copies["rust"],
+                          {"NUTREEK_USER_ID": str(user_id)})
+            try:
+                for path in paths:
+                    a, b = get(browser, go.base + path), get(plain, rust.base + path)
+                    bad += differences(f"{name}, user {user_id}, {path}", a, b, images)
+                    text = b[2].decode()
+                    articles += text.count("<article")
+                    seen |= {what for what, mark in SEEN.items() if re.search(mark, text, re.S)}
+                a, b = (get(plain, s.base + "/healthz") for s in (go, rust))
+                if a != b:
+                    print(f"DIFFERENT /healthz: Go {a}, Rust {b}")
+                    bad += 1
+                if name == "plain" and user_id == logins[0][0]:
+                    bad += compare_static(go, rust, plain, images)
+                    print(f"GET / p50 of 200: Go {p50(browser, go.base + '/')}, Rust {p50(plain, rust.base + '/')}")
+                    print(f"memory after that: Go {go.memory()}, Rust {rust.memory()}")
+            finally:
+                rust.stop()
+    finally:
+        go.stop()
+
+    if hashlib.sha256(rust_file.read_bytes()).hexdigest() != before:
+        print(f"DIFFERENT {name}: the Rust app's database file changed")
+        bad += 1
+    wal = copies["rust"] / "nutreek.db-wal"  # where a write would go first
+    if wal.exists() and wal.stat().st_size:
+        print(f"DIFFERENT {name}: the Rust app wrote {wal.stat().st_size} bytes to the WAL")
+        bad += 1
+    if name == "varied" and seen != set(SEEN):
+        fail(f"the varied pages never show {sorted(set(SEEN) - seen)}")
+    print(f"{name}: {len(paths) * len(logins)} pages and {articles} meals compared, {bad} differences,"
+          f" sha256 of the file read {before[:16]}")
+    return bad
+
+
+def the_day():
+    """Today for both apps. Containers and Linux processes run in UTC."""
+    return dt.date.today() if os.name == "nt" else dt.datetime.now(dt.timezone.utc).date()
+
+
+def generate(file, today, *options):
+    """A synthetic database at `file`; returns (id, email, password) of its users."""
+    users = file.with_suffix(".tsv")
+    subprocess.run(["go", "run", "./perf/gen", "--seed", "1", "--profile", "small", *options,
+                    "--now", str(today), "--out", str(file), "--secrets", str(users)],
+                   cwd=REPO, check=True)
+    db = sqlite3.connect(file)
+    ids = dict(db.execute("SELECT email, id FROM users"))
+    db.close()
+    logins = [line.split("\t") for line in users.read_text().splitlines()]
+    return [(ids[email], email, password) for email, password in logins]
+
+
+def run(args, work):
+    today = the_day()
+    plain, varied = work / "plain.db", work / "varied.db"
+    logins = {plain: generate(plain, today), varied: generate(varied, today, "--users", "2")}
+    db = sqlite3.connect(varied)
+    db.executescript(VARIED)
+    db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    db.close()
+    bad = sum(compare_dataset(file.stem, file, users, today, work, args) for file, users in logins.items())
+    return bad, today == the_day()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--go-image")
+    parser.add_argument("--rust-image")
+    args = parser.parse_args()
+    if bool(args.go_image) != bool(args.rust_image):
+        parser.error("give both images or none")
+    sys.stdout.reconfigure(encoding="utf-8")
+
+    with tempfile.TemporaryDirectory(prefix="nutreek-compare-", ignore_cleanup_errors=True) as tmp:
+        tmp = Path(tmp)
+        if args.go_image:
+            for image in (args.go_image, args.rust_image):
+                size = subprocess.check_output(
+                    ["docker", "image", "inspect", "-f", "{{.Size}}", image], text=True)
+                print(f"{image}: {int(size) / 1e6:.1f} MB")
+        else:
+            args.go_binary = tmp / f"nutreek-go{EXE}"
+            subprocess.run(["go", "build", "-o", str(args.go_binary), "./cmd/nutreek"], cwd=REPO, check=True)
+            subprocess.run(["cargo", "build", "--release", "--locked"], cwd=REPO / "rust", check=True)
+            target = Path(os.environ.get("CARGO_TARGET_DIR", REPO / "rust/target"))
+            args.rust_binary = target / f"release/nutreek{EXE}"
+            print(f"binaries: Go {args.go_binary.stat().st_size / 1e6:.1f} MB,"
+                  f" Rust {args.rust_binary.stat().st_size / 1e6:.1f} MB")
+        for attempt in ("first", "second"):
+            work = tmp / attempt
+            work.mkdir()
+            bad, same_day = run(args, work)
+            if same_day:
+                break
+            print("midnight passed during the run: repeating it")
+    if bad:
+        fail(f"{bad} differences")
+    print("compare: Go and Rust are the same")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,57 @@
+{% import "ui.html" as ui %}
+{% let macros = item.macros() %}{% let customized = item.is_customized() %}{% let scaled = item.scaled_ingredients() %}
+<li class="item-grid group grid gap-x-2.5 max-sm:data-[hh-s]:gap-x-1 gap-y-1.5 items-center min-h-[44px] py-0.5 border-t border-border first:border-t-0" data-id="{{ item.id }}">
+  <div class="col-start-1 min-w-0 flex items-start gap-1"{% if !cheat %} title="{{ self.t("common.protein_short") }} {{ self.num(macros.protein) }} g · {{ self.t("common.carbs_short") }} {{ self.num(macros.carbs) }} g · {{ self.t("common.fat_short") }} {{ self.num(macros.fat) }} g"{% endif %}>
+    {% if !cheat %}<span data-item-grip class="relative max-lg:hidden grid w-4 h-6 -ml-4 place-items-center text-muted cursor-grab touch-none [@media(hover:hover)]:opacity-0 group-hover:opacity-100 before:content-[''] before:absolute before:-top-2 before:-bottom-2 before:-left-1 before:-right-1" aria-hidden="true"><svg class="w-3.5 h-3.5" fill="currentColor" aria-hidden="true"><use href="#i-grip"/></svg></span>{% endif %}
+    <div class="min-w-0 {% if struck %}line-through text-muted{% endif %}">
+      {% if let Some(recipe) = item.recipe() %}
+        <span class="block"><a href="/recipes/{{ recipe.id }}" class="font-medium hover:underline" title="{{ self.t("week.open_recipe") }}">{{ recipe.name }}</a>
+        {% if customized %}<span class="text-[12px] text-accent" title="{{ self.t("week.customized_title") }}">{{ self.t("week.customized") }}</span>{% endif %}</span>
+        {% if !scaled.is_empty() %}
+        <span class="block text-[12.5px] text-muted line-clamp-2">{% for (ingredient, quantity) in scaled %}{% if !loop.first %}, {% endif %}{{ ingredient.name }} {{ self.num(quantity) }} {{ ingredient.unit }}{% endfor %}</span>
+        {% endif %}
+      {% else if let Some(ingredient) = item.ingredient() %}
+        <span class="block">{{ ingredient.name }}</span>
+      {% endif %}
+    </div>
+  </div>
+  {%- if !cheat && !customized %}
+  <button type="button" hx-get="/meal-items/{{ item.id }}/people?start={{ week_start }}" hx-target="#modal-host" hx-swap="innerHTML"{% if let Some(grams) = item.piece_grams() %} title="{{ self.num(grams) }} g"{% endif %}
+          class="group/q col-start-2 justify-self-end inline-flex items-center gap-1 h-8 px-1.5 -mr-1.5 rounded-lg border border-dashed border-transparent text-muted tabular-nums whitespace-nowrap hover:border-border hover:text-text focus-visible:border-border {% if struck %}line-through{% endif %}">
+    <span class="sr-only">{{ self.t1("picker.qty.change", "Name", item.name()) }}</span>
+    <span class="hh-q">{% if item.owner_skip %}—{% else %}{{ self.quantity(item) }}{% endif %}</span>
+    <svg class="w-3.5 h-3.5 shrink-0 opacity-0 group-hover/q:opacity-100 group-focus-visible/q:opacity-100 [@media(hover:none)]:hidden" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-edit"/></svg>
+  </button>
+  {%- else %}
+  <span class="col-start-2 text-right text-muted tabular-nums whitespace-nowrap {% if struck %}line-through{% endif %}"{% if let Some(grams) = item.piece_grams() %} title="{{ self.num(grams) }} g"{% endif %}>{% if item.owner_skip %}—{% else %}{{ self.quantity(item) }}{% endif %}</span>
+  {%- endif %}
+  <span class="item-kcal text-right tabular-nums {% if cheat %}text-danger{% endif %} {% if struck %}line-through text-muted{% endif %}">{{ self.num(macros.kcal) }}</span>
+  {% if cheat %}
+  <form method="post" action="/meal-cheat-items/{{ item.id }}/delete?start={{ week_start }}"
+        hx-post="/meal-cheat-items/{{ item.id }}/delete?start={{ week_start }}" hx-target="closest section[data-day]" hx-swap="outerHTML" class="item-actions">
+    <input type="hidden" name="csrf_token" value="">
+    <button class="icon-action hover:text-danger" title="{{ self.t("week.delete") }}" aria-label="{{ self.t1("week.delete_named", "Name", item.name()) }}">{% call ui::icon("i-trash") %}{% endcall %}</button>
+  </form>
+  {% else %}
+  <div class="item-actions relative">
+    <button type="button" class="icon-action" data-popover="move-menu-{{ item.id }}" aria-expanded="false" aria-controls="move-menu-{{ item.id }}"
+            hx-get="/meal-items/{{ item.id }}/move?start={{ week_start }}" hx-target="#move-targets-{{ item.id }}" hx-swap="innerHTML" hx-trigger="click once"
+            title="{{ self.t("week.item_actions") }}" aria-label="{{ self.t1("week.item_actions_named", "Name", item.name()) }}">{% call ui::icon("i-dots") %}{% endcall %}</button>
+    <div id="move-menu-{{ item.id }}" class="menu-panel hidden absolute right-0 top-full mt-1 w-60 z-20 p-1.5 flex flex-col">
+      {% if item.recipe().is_some() && !struck %}
+      <button type="button" hx-get="/meal-items/{{ item.id }}/customize?start={{ week_start }}" hx-target="#modal-host" hx-swap="innerHTML" data-menu-close class="nav-link w-full">{{ self.t("week.customize") }}</button>
+      {% endif %}
+      {% if item.ingredient().is_some() && !struck %}
+      <button type="button" hx-get="/meal-items/{{ item.id }}/replace?start={{ week_start }}" hx-target="#modal-host" hx-swap="innerHTML" data-menu-close class="nav-link w-full">{{ self.t("replace.button") }}</button>
+      {% endif %}
+      <div id="move-targets-{{ item.id }}"><p class="px-3 py-2 text-muted animate-pulse">{{ self.t("picker.loading") }}</p></div>
+      <hr class="my-1 border-border">
+      <form method="post" action="/meal-items/{{ item.id }}/delete?start={{ week_start }}"
+            hx-post="/meal-items/{{ item.id }}/delete?start={{ week_start }}" hx-target="closest section[data-day]" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="">
+        <button class="nav-link w-full text-danger" aria-label="{{ self.t1("week.delete_named", "Name", item.name()) }}">{% call ui::icon("i-trash") %}{% endcall %}{{ self.t("week.delete") }}</button>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+</li>

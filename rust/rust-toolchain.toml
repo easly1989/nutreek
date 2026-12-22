@@ -1,0 +1,4 @@
+# The Dockerfile's base image names the same version.
+[toolchain]
+channel = "1.99.1"
+components = ["rustfmt", "clippy"]

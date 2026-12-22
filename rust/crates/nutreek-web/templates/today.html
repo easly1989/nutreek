@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}{{ self.title() }} — Nutreek{% endblock %}
+{% block page_width %}max-w-6xl 2xl:max-w-[1560px]{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-4 lg:gap-[18px]">
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div class="min-w-0">
+      <h1 class="text-[20px] lg:text-[22px] leading-tight font-bold">{{ self.title() }}</h1>
+<p id="week-totals" class="mt-0.5 text-muted"
+   title="{{ self.week_total_title() }}">
+  {%- if planned_days > 0 %}{{ self.week_summary() }}
+  {%- else %}{{ self.t("week.no_meals_planned") }}{% endif -%}
+</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <div id="week-nav" class="inline-flex rounded-[10px] border border-border bg-surface overflow-hidden">
+        <a href="/?start={{ prev_week }}" class="w-9 h-9 grid place-items-center hover:bg-surface-2" aria-label="{{ self.t("week.prev") }}" title="{{ self.t("week.prev") }}">{% call ui::icon("i-chevron-left") %}{% endcall %}</a>
+        <a href="/" class="h-9 px-3 grid place-items-center border-x border-border text-[13px] font-semibold hover:bg-surface-2">{{ self.t("week.today") }}</a>
+        <a href="/?start={{ next_week }}" class="w-9 h-9 grid place-items-center hover:bg-surface-2" aria-label="{{ self.t("week.next") }}" title="{{ self.t("week.next") }}">{% call ui::icon("i-chevron-right") %}{% endcall %}</a>
+      </div>
+      <a href="/shopping-list?week={{ week_start }}" class="btn-secondary hidden sm:inline-flex">{{ self.t("week.shopping_list") }}</a>
+      <div class="relative">
+        <button type="button" class="btn-secondary btn-icon" data-popover="week-menu" aria-expanded="false" aria-controls="week-menu" aria-label="{{ self.t("week.more_actions") }}" title="{{ self.t("week.more_actions") }}">{% call ui::icon("i-dots") %}{% endcall %}</button>
+        <div id="week-menu" class="menu-panel hidden absolute right-0 top-full mt-2 w-[290px] z-40 p-1.5 flex flex-col">
+          <form method="post" action="/week/reset" data-confirm="{{ self.t("week.reset_confirm") }}">
+            <input type="hidden" name="csrf_token" value="">
+            <input type="hidden" name="start" value="{{ week_start }}">
+            <button class="nav-link w-full text-danger">{{ self.t("week.reset") }}</button>
+          </form>
+          <a href="/week/{{ week_start }}/export" class="nav-link">{{ self.t("week.export_csv") }}</a>
+          <form method="post" action="/week/{{ week_start }}/import" enctype="multipart/form-data"
+                class="mt-1 pt-2 px-2.5 pb-1 border-t border-border flex flex-col gap-2">
+            <input type="hidden" name="csrf_token" value="">
+            <label for="csv-file" class="font-semibold">{{ self.t("week.import_csv") }}</label>
+            <input id="csv-file" type="file" name="csv_file" accept=".csv" required
+                   class="text-[12.5px] text-muted file:mr-2 file:h-8 file:px-2.5 file:rounded-lg file:border file:border-border file:bg-surface file:text-text file:font-semibold">
+            <button type="submit" class="btn-secondary self-start">{{ self.t("week.import") }}</button>
+          </form>
+        </div>
+      </div>
+      <button type="button" class="btn-primary" data-add-day hx-get="/week/add?start={{ week_start }}" hx-target="#modal-host" hx-swap="innerHTML" aria-haspopup="dialog">{% call ui::icon("i-plus") %}{% endcall %}{{ self.t("week.add") }}</button>
+    </div>
+  </header>
+  <div id="timeline-pills" role="tablist" aria-label="{{ self.t("week.days") }}" class="grid grid-cols-7 gap-1 sm:gap-1.5">
+    {% for day in days %}
+    {% include "day_pill.html" %}
+    {% endfor %}
+  </div>
+  <div id="day-panel" role="tabpanel" aria-labelledby="pill-{{ self.selected().date }}" tabindex="-1" class="focus:outline-none">
+    {% let day = self.selected() %}{% include "day_card.html" %}
+  </div>
+</div>
+{# Go takes data-one for an event handler ("on...") and writes a script string, quotes included: kept. -#}
+<p data-week-sync hidden role="status" data-one="{{ self.js(self.t("shopping.sync_one")) }}" data-many="{{ self.t("shopping.sync_many") }}" data-auth="{{ self.t("shopping.sync_auth") }}" data-rejected="{{ self.t("week.queue_rejected") }}" class="no-print fixed z-30 left-1/2 -translate-x-1/2 bottom-[calc(8.25rem+env(safe-area-inset-bottom,0px))] lg:bottom-6 max-w-[calc(100vw-2rem)] rounded-full bg-[#1f2328] text-white px-4 py-2 text-[12.5px] shadow-lg"></p>
+<script src="{{ self.asset("js/day_tabs.js") }}" defer></script>
+<script src="{{ self.asset("js/day_swipe.js") }}" defer></script>
+{% endblock %}

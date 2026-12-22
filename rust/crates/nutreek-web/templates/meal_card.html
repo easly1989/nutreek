@@ -1,0 +1,69 @@
+{% import "ui.html" as ui %}
+{% let has_cheats = !meal.cheats.is_empty() %}{% let total = meal.macros() %}
+{%- if meal.is_reminder %}
+<article class="flex items-center gap-2 min-h-[44px] pl-2 pr-1.5 py-1 rounded-xl border-[1.5px] border-dashed border-border" data-id="{{ meal.id }}">
+  <span class="w-7 h-7 shrink-0 grid place-items-center rounded-lg bg-surface-2 text-muted" aria-hidden="true">{% call ui::icon_sm("i-bell") %}{% endcall %}</span>
+  <div class="min-w-0 grow"><b class="block font-semibold">{{ meal.name }}</b>{% if !meal.note.is_empty() %}<span class="block text-[12px] text-muted">{{ meal.note }}</span>{% endif %}</div>
+  {% include "meal_time_pill.html" %}
+  <span class="chip hidden sm:inline-flex">{{ self.t("meal_times.reminder_tag") }}</span>
+  <form method="post" action="/meals/{{ meal.id }}/delete?start={{ week_start }}" hx-post="/meals/{{ meal.id }}/delete?start={{ week_start }}" hx-target="closest section[data-day]" hx-swap="outerHTML">
+    <input type="hidden" name="csrf_token" value="">
+    <button class="icon-action hover:text-danger" title="{{ self.t("week.delete") }}" aria-label="{{ self.t1("meal_times.delete_named", "Name", meal.name) }}">{% call ui::icon("i-trash") %}{% endcall %}</button>
+  </form>
+</article>
+{%- else %}
+<article class="border-t border-border first:border-t-0 pt-2.5 pb-1 first:pt-0" data-id="{{ meal.id }}">
+  <header class="flex items-start gap-2">
+    <div class="min-w-0 flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 py-1">
+      {% include "meal_time_pill.html" %}
+      <h3 class="text-[15px] font-bold leading-6 {% if has_cheats %}text-danger{% endif %}">{{ meal.name }}</h3>
+      {% if has_cheats %}<span class="chip bg-danger-soft text-danger">{{ self.t("week.cheat") }}</span>{% endif %}
+    </div>
+    <span class="shrink-0 font-bold tabular-nums leading-6 py-1">{{ self.num(total.kcal) }} kcal</span>
+    <div class="relative shrink-0">
+      <button type="button" class="icon-action" data-popover="meal-menu-{{ meal.id }}" aria-expanded="false" aria-controls="meal-menu-{{ meal.id }}" aria-label="{{ self.t1("week.meal_actions", "Name", meal.name) }}">{% call ui::icon("i-dots") %}{% endcall %}</button>
+      <div id="meal-menu-{{ meal.id }}" class="menu-panel hidden absolute right-0 top-full mt-1 w-56 z-20 p-1.5 flex flex-col">
+        <a href="/meals/{{ meal.id }}/items/new?cheat=1&start={{ week_start }}" class="nav-link"
+           hx-get="/meals/{{ meal.id }}/items/new?cheat=1&start={{ week_start }}" hx-target="#modal-host" hx-swap="innerHTML">{% call ui::icon("i-plus") %}{% endcall %}{{ self.t("week.log_cheat") }}</a>
+        <form method="post" action="/meals/{{ meal.id }}/delete?start={{ week_start }}"
+              hx-post="/meals/{{ meal.id }}/delete?start={{ week_start }}" hx-target="closest section[data-day]" hx-swap="outerHTML"
+              hx-confirm="{{ self.t1("week.delete_meal_confirm", "Name", meal.name) }}">
+          <input type="hidden" name="csrf_token" value="">
+          <button class="nav-link w-full text-danger">{% call ui::icon("i-trash") %}{% endcall %}{{ self.t("week.delete_meal") }}</button>
+        </form>
+      </div>
+    </div>
+  </header>
+  <p class="mb-0.5 flex gap-3 text-[12.5px] text-muted tabular-nums">
+    <span title="{{ self.t("common.protein") }}"><b class="text-prot font-semibold">{{ self.t("common.protein_short") }}</b> {{ self.num(total.protein) }} g</span>
+    <span title="{{ self.t("common.carbs") }}"><b class="text-carb font-semibold">{{ self.t("common.carbs_short") }}</b> {{ self.num(total.carbs) }} g</span>
+    <span title="{{ self.t("common.fat") }}"><b class="text-fat font-semibold">{{ self.t("common.fat_short") }}</b> {{ self.num(total.fat) }} g</span>
+  </p>
+  <ul class="{% if has_cheats %}opacity-60{% endif %}" data-sortable="items" data-sortable-handle="[data-item-grip]"
+      data-csrf=""
+      data-sort-url="/meals/{{ meal.id }}/items/reorder?start={{ week_start }}">
+    {% for item in meal.items %}{% let struck = has_cheats %}{% let cheat = false %}{% include "meal_item.html" %}{% endfor %}
+  </ul>
+  {% if has_cheats %}
+  <div class="mt-2 mb-1 pl-3 border-l-2 border-danger">
+    <div class="flex items-center justify-between gap-2 min-h-[32px]">
+      <span class="text-[12.5px] font-semibold text-danger">{{ self.t("week.eaten_instead") }}</span>
+      <form method="post" action="/meals/{{ meal.id }}/cheat/clear?start={{ week_start }}"
+            hx-post="/meals/{{ meal.id }}/cheat/clear?start={{ week_start }}" hx-target="closest section[data-day]" hx-swap="outerHTML"
+            hx-confirm="{{ self.t("week.cheat_clear_confirm") }}">
+        <input type="hidden" name="csrf_token" value="">
+        <button class="text-[12.5px] font-semibold text-muted hover:text-danger">{{ self.t("week.cheat_clear") }}</button>
+      </form>
+    </div>
+    <ul>
+      {% for item in meal.cheats %}{% let struck = false %}{% let cheat = true %}{% include "meal_item.html" %}{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+  <a href="/meals/{{ meal.id }}/items/new?start={{ week_start }}"
+     hx-get="/meals/{{ meal.id }}/items/new?start={{ week_start }}" hx-target="#modal-host" hx-swap="innerHTML"
+     class="flex items-center gap-1.5 min-h-[40px] text-accent font-semibold text-[13px] hover:underline">
+    {% call ui::icon("i-plus") %}{% endcall %}{{ self.t("week.add_food") }}
+  </a>
+</article>
+{%- endif %}
