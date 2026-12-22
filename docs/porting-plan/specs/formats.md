@@ -172,5 +172,5 @@ These files are kept as they are; the server must agree with them.
 
 ## Open points
 
-1. Owner: `NaN` and `Inf` typed in a form (section 4): refuse everywhere? Proposal in profile-tdee.md.
+1. Decided: DV-15 (`NaN` and `Inf` typed in a form, section 4, are refused).
 2. The four-digit grouping of `toLocaleString` comes from the locale data of browsers; read, not run.

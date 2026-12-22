@@ -37,7 +37,7 @@ Every failure: 422, page again with the typed text, first failure wins, in this 
 | 11 | only if kcal target > 0 | kcal < 800; then `protein*4 > kcal`; then `fat*9 > kcal`; then, with all three present, `protein*4 + carbs*4 + fat*9 > kcal*1.10` |
 | 12 | protein | > 400 |
 
-- Float parsing (`:291-320`): all commas become dots, then Go `ParseFloat`: exponents and hexadecimal floats are accepted. `NaN` and `Inf` pass every comparison that does not catch them. Run: NaN weight and kcal -> 303, stored as NULL; `Inf` carbs without a kcal target -> stored as +Inf. DV-15 covers only rows read from the DB: a form that accepts `Inf` would write a row the port then refuses to read (Open points).
+- Float parsing (`:291-320`): all commas become dots, then Go `ParseFloat`: exponents and hexadecimal floats are accepted. `NaN` and `Inf` pass every comparison that does not catch them. Run: NaN weight and kcal -> 303, stored as NULL; `Inf` carbs without a kcal target -> stored as +Inf. DV-15 refuses them at input.
 - After the checks BMI and BMR are recomputed, or set to NULL when data is missing.
 - The form is refilled by `formatOptFloat` (`:94-99`): integer, or one decimal with a **dot**. Re-saving an untouched form rounds a stored 72.35 to one decimal. Quirk, replicate.
 
@@ -133,4 +133,4 @@ Quirks:
 ## Open points
 
 1. Runtime: accepting `NaN` as TDEE was read, not run.
-2. Owner: non-finite numbers typed in a form (`NaN`, `Inf`): the ingredient forms answer 422-style errors, the profile, weight, workout-activity, nutrition-plan and CSV-import paths let them through (formats.md, section 4). Proposal: refuse them everywhere at input with the field's own message, as an extension of DV-15.
+2. Decided: DV-15 (non-finite numbers typed in a form are refused at input; formats.md, section 4).

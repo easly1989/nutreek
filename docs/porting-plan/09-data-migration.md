@@ -1,41 +1,43 @@
-# 09 - Data migration (Go/SQLite -> Rattle/AnTT/SQLite)
+# 09 - Data migration (Go/SQLite -> Rust/SQLite)
 
 Status: design proposal. Nothing here was executed: no real Nutreek database was opened by any audit (01, database.md section 8), so every format statement marked **(unverified)** must be confirmed by the census step in section 6.2 before the importer is written.
 
-Inputs: `01-current-state-audit.md` (DEF-xx, U-xx), `02-feature-inventory.md`, `audit/database.md` (schema after migration 0057, 56 tables, 57 goose migrations), `audit/http-ui.md` (sessions, config), `audit/domain.md` (R-23, R-27, R-30), `03-rattle-feasibility.md`.
+Inputs: `01-current-state-audit.md` (DEF-xx, U-xx), `02-feature-inventory.md`, `audit/database.md` (schema after migration 0057, 56 tables, 57 goose migrations), `audit/http-ui.md` (sessions, config), `audit/domain.md` (R-23, R-27, R-30), `15-decision-rust.md`.
 
-Architecture assumption (from the project brief): one Rattle process with SQLite in-process through FFI, TLS/crypto/image helpers as sibling services started by the container supervisor (Rattle cannot spawn processes; doc 04 D-18), a reverse proxy in front. `03` recommends a different option (Option C, Go shell kept); this document set follows the brief. Almost everything below holds for Option C too, because the data stays in the same SQLite file in that case and sections 3 and 15 collapse to "no import".
+Architecture assumption (`15`): one Rust process with SQLite in-process through `rusqlite` (bundled SQLite), no helper services. A reverse proxy in front is optional, as with the Go app. What this document says about a crate is to confirm in P04.
 
-**Owner decision of 2026-12-20 (14 OQ-40, OQ-41; 13 RK-39): SQLite stays and the new app opens the SAME database file as the Go app (doc 04 D-02 stands).** The pinned C amalgamation is linked in-process through FFI into the same binary and image (no extra container). No embedded alternative database exists for Rattle today (no DB driver in std, `03` rows 2, 3), so SQLite via FFI is the only in-image option. The plan is therefore **in place**: mandatory backup before first start, forward-only additive schema migrations, a compatibility window in which the Go app can still be restored from the backup, plus the integrity checks and the stored-format census of section 6.2. The fresh-file import (Option E) is kept only as a documented fallback; wherever sections 2-3 and 12-15 below say "fresh file", "import" or "target file", that text describes the fallback, and section 3.1 (in-place plan) describes the decided path (in the in-place path the "target" is the migrated copy in dry runs and the real file at cutover). Tables that differ between the two paths (section 4, section 12.1) have one column for each.
+**Owner decision of 2026-12-20 (14 OQ-40, OQ-41; 13 RK-39): SQLite stays and the new app opens the SAME database file as the Go app (doc 04 D-02 stands).** SQLite is compiled into the same binary by `rusqlite` (no extra container). The plan is therefore **in place**: mandatory backup before first start, forward-only additive schema migrations, a compatibility window in which the Go app can still be restored from the backup, plus the integrity checks and the stored-format census of section 6.2. The fresh-file import (Option E) is kept only as a documented fallback; wherever sections 2-3 and 12-15 below say "fresh file", "import" or "target file", that text describes the fallback, and section 3.1 (in-place plan) describes the decided path (in the in-place path the "target" is the migrated copy in dry runs and the real file at cutover). Tables that differ between the two paths (section 4, section 12.1) have one column for each.
 
 Conventions: **Q-M-nn** = open question for the owner. **Phase A / Phase B** are defined in 2.2. "Go oracle" = the Go application pinned at a fixed commit/image digest, per `10-testing-and-parity.md`.
 
 ## 1. Decision: keep SQLite
 
-**Decision: keep SQLite (single file, WAL), accessed through FFI to the C amalgamation. No move to a client/server database.**
+**Decision: keep SQLite (single file, WAL), accessed through `rusqlite` with its bundled SQLite. No move to a client/server database.**
 
 Reasons, in order of weight:
 
 1. **The schema is written in SQLite dialect and the audits found no portable subset.** upsert (`ON CONFLICT DO UPDATE`), `RETURNING`, `COLLATE NOCASE` (ASCII-only, part of two unique indexes), partial unique indexes (one active nutritionist plan, builtin store plugin, builtin reminder), an expression index `(COALESCE(user_id,0), name)`, `GLOB` CHECKs, FTS5 with `unicode61 remove_diacritics 2`, `VACUUM INTO` (database.md 5, 7.12-7.13). Another engine means rewriting every statement and silently changing uniqueness semantics (NOCASE is ASCII-only; Unicode-aware engines would treat accented recipe names differently). Staying on SQLite makes the **same engine the oracle**: identical collation, identical float storage, identical FTS tokenizer.
 2. **Float fidelity.** Quantities and macros are REAL (IEEE double). Copying doubles inside SQLite is bit-exact; a DECIMAL engine is not (DEF-23, database.md 7.16).
-3. **Deployment shape.** One container, one volume, data size small apart from `off_products` (about 250k rows, a derived cache). A second service adds TLS to a database server, credentials, a second container and a second backup path, and Rattle has no DB driver or TLS in std (03 rows 2, 3). SQLite needs one C library and no network.
-4. **Smallest FFI surface.** One C file with a small, stable C API. The Rattle-side wrapper (opaque connection and statement handles, owned row decoders) is where the verification effort goes; the axioms are the C signatures (03 row 3, spike S6).
+3. **Deployment shape.** One container, one volume, data size small apart from `off_products` (about 250k rows, a derived cache). A second service adds TLS to a database server, credentials, a second container and a second backup path. SQLite needs one C library and no network.
+4. **Small unsafe surface.** The C API is reached only through `rusqlite`; `nutreek-store` holds the SQL and the row decoders and needs no `unsafe` of its own.
 5. **Rollback.** Staying on the same engine and a Go-compatible schema is what makes a rollback to the Go app possible (section 15).
 6. **Turso considered, rejected.** The Rust SQLite successor (v0.8.4, pre-1.0) shares the file format and a partial C API, but has no FTS5 (Tantivy instead), a stub backup API, partial `auto_vacuum`, and `BEGIN CONCURRENT` MVCC that a single-writer app does not need. Revisit only after a spike proves FTS rebuild and file-copy backup.
 
-Cost accepted: all DB behaviour is axiom territory (a false foreign-function contract voids every guarantee, 03 section 1.8). Mitigations are in `11-security-and-reliability.md` section 3.
+Cost accepted: SQLite is C code inside the app process, so Rust does not stop a memory error there. Mitigations are in `11-security-and-reliability.md` sections 2.1 and 8.2.
 
-### 1.1 Build and runtime requirements for the SQLite FFI
+### 1.1 Build and runtime requirements for SQLite
+
+That the SQLite bundled with `rusqlite` meets the build rows below, or can be built to meet them, is to confirm in P04.
 
 | Requirement | Why |
 |---|---|
-| SQLite >= 3.35, pinned by version and source hash in the build | `RETURNING` (password reset `Consume`, upserts) |
+| SQLite >= 3.35, pinned through `Cargo.lock` (crate version and checksum) | `RETURNING` (password reset `Consume`, upserts) |
 | Compiled with FTS5 and the `unicode61` tokenizer; `remove_diacritics 2` needs >= 3.27 | `off_products_fts` (database.md 2.2) |
 | Built-in `NOCASE` collation unchanged (no ICU replacement) | uniqueness parity for recipe names, meal-time names |
-| `foreign_keys=ON` set **on every connection by the wrapper**, asserted by a test | cascades only happen with it (database.md 1) |
+| `foreign_keys=ON` set **on every connection by `nutreek-store`**, asserted by a test | cascades only happen with it (database.md 1) |
 | WAL, `busy_timeout`, `synchronous=NORMAL` as today; `BEGIN IMMEDIATE` for write transactions | parity with the DSN in `buildDSN`; `synchronous` stays configurable (Q-M-07) |
 | One serialised writer connection plus a small pool of reader connections | removes the unbounded Go pool and the theoretical "database is locked" (DEF-37) |
-| `--foreign-stack` raised above the 100 KiB default | SQLite stack use on large statements (03 section 1.8) |
+| SQLite calls run on blocking threads, never on the `tokio` worker threads | a slow query must not stall other requests |
 | No `VACUUM` at startup | migration 0036 showed the cost (needs ~2x disk, slow) |
 | `SQLITE_DQS=0` and `SQLITE_OMIT_LOAD_EXTENSION` | no double-quoted string literals, no extension loading from SQL |
 
@@ -83,7 +85,7 @@ Every other document (04, 05, 10, 11, 12, 14) cites this rule; none restates it 
 
 **In-place plan** (replaces the fresh-file steps of sections 3.2 and 12-15 where they differ; dry-run step D4 reads "`migrate` a copy of the backup in place"):
 
-1. Same file, same engine: the new app opens the Go app's database file; SQLite is the pinned C amalgamation (1.1) linked into the same binary and image, no extra container.
+1. Same file, same engine: the new app opens the Go app's database file; SQLite is the pinned bundled version (1.1) linked into the same binary and image, no extra container.
 2. **Mandatory backup before the first start** (section 13): Go stopped, then `VACUUM INTO` and/or a file copy with the app stopped, SHA-256, `integrity_check`, manifest. The new app and `nutreek-migrate migrate` refuse to apply the first migration unless the manifest exists and the file hash still matches it (a database the app has just created on a fresh install is exempt: it gets `schema_meta` without a manifest). The hash is compared **only while `schema_meta` is absent**: the first migration changes the file, so its transaction also creates `schema_meta` and stores the manifest id and the source hash there. A kill before that commit leaves a file without `schema_meta` whose hash still matches; after it, a rerun compares the manifest with the stored id and hash, not with the file.
 3. **Forward-only additive schema migrations** (`schema_meta`, numbered, each in a transaction, automatic `VACUUM INTO` backup before each): exactly what the Phase A schema rule (2.3) allows, and no existing value rewritten. The DEF-02..04 fixes of 3.3 wait for Phase B; `goose_db_version` rows, `auto_vacuum` and journal mode are left as they are (to be confirmed by dry run D7). Refuse to start on a higher schema version than the binary knows.
 4. **Compatibility window (Phase A)**: the Go app can be restored from the backup at any time; the pre-migration backup is kept at least until the window is closed by the owner and is never deleted by a boot, a later migration or the retention job (`11` section 6.1); `export-go` (3.3) carries post-cutover writes back to Go (R2).
@@ -92,7 +94,7 @@ Every other document (04, 05, 10, 11, 12, 14) cites this rule; none restates it 
 7. **Switch to the fallback (Option E)** if the census or a dry run shows that a needed fix requires table rebuilds, that Go cannot run on a migrated copy, or that additive migrations are not enough.
 8. **What the users notice in place:** one new login per device (section 8). Push subscriptions and the VAPID keys stay, so nobody re-subscribes; API tokens, passkeys, authenticator apps and linked OIDC accounts keep working.
 
-**Fallback (Option E).** Same engine, so the importer uses `ATTACH DATABASE <source> AS src` (read-only, opened with `mode=ro` on the backup copy) and `INSERT INTO main.t (...) SELECT ... FROM src.t` statements in dependency order. Copying inside SQLite keeps doubles and blobs bit-exact (M5); only columns listed in sections 6-9 pass through Rattle code.
+**Fallback (Option E).** Same engine, so the importer uses `ATTACH DATABASE <source> AS src` (read-only, opened with `mode=ro` on the backup copy) and `INSERT INTO main.t (...) SELECT ... FROM src.t` statements in dependency order. Copying inside SQLite keeps doubles and blobs bit-exact (M5); only columns listed in sections 6-9 pass through Rust code.
 
 ### 3.2 Tool design: `nutreek-migrate` (same binary, subcommands)
 
@@ -218,7 +220,7 @@ The key is **not in the database and not in any backup**. Losing it loses every 
 ### 7.2 Procedure
 
 1. `NUTREEK_SECRET_KEY` is passed to the migration tool through the environment (or a `*_FILE` path); never as an argument, never printed.
-2. **Test vector first.** Using the Go oracle (a tiny Go test program in the oracle repo), seal fixed plaintexts with a fixed key and commit the resulting vectors (key and plaintexts are test values). The Rattle `open_legacy` must open them, including a tampered one (must fail) and a wrong-key one (must fail). This settles U-03 before any real data is touched.
+2. **Test vector first.** Using the Go oracle (a tiny Go test program in the oracle repo), seal fixed plaintexts with a fixed key and commit the resulting vectors (key and plaintexts are test values). The Rust `open_legacy` (`aes-gcm`) must open them, including a tampered one (must fail) and a wrong-key one (must fail). This settles U-03 before any real data is touched.
 3. `inspect` opens **every** sealed value in memory and reports counts: `opened`, `failed`, `empty`. It prints only row ids of failures.
 4. In place the sealed values stay untouched; `import` copies them **verbatim** (no re-seal at cutover, M6). The new app reads the legacy envelope and keeps writing it in Phase A, so `export-go` is an identity for these columns.
 5. Failure rules:
@@ -230,7 +232,7 @@ The key is **not in the database and not in any backup**. Losing it loses every 
 | Key shorter than 16 characters | abort (Go refuses the same) |
 | No sealed rows and no key | proceed; the new app starts with the same "authenticator app and stores disabled" behaviour as Go |
 
-6. **Phase B re-seal** (`reseal` subcommand, after the window): new envelope `nk1` = version byte, KDF salt id, nonce, ciphertext, with a memory-hard KDF over the passphrase, per-purpose subkeys and AAD binding (`purpose`, `table`, `row id`). Old `v0` values remain readable for as long as any exist. Re-seal is transactional per row and idempotent. VAPID private key is sealed in the same step. Details and threat reasoning: `11` section 4.
+6. **Phase B re-seal** (`reseal` subcommand, after the window): new envelope `nk1` = version byte, KDF salt id, nonce, ciphertext, with a memory-hard KDF over the passphrase, per-purpose subkeys and AAD binding (`purpose`, `table`, `row id`). Old `v0` values remain readable for as long as any exist. Re-seal is transactional per row and idempotent. VAPID private key is sealed in the same step. Details and threat reasoning: `11` section 2, rows 10 and 11, and section 4.1.
 7. The key is also checked against a **canary**: at the first start the new app writes a freshly sealed random value to one of its own tables (not to a Go table), so that a later start with a wrong key fails loudly instead of failing per user.
 
 ## 8. Sessions
@@ -249,7 +251,7 @@ The key is **not in the database and not in any backup**. Losing it loses every 
 | `api_tokens.token_hash` (SHA-256 hex of `nutreek_` + 32 hex bytes) | verbatim; new app hashes presented tokens identically | tokens keep working, no re-issue. The importer verifies the hash is 64 hex characters for every row |
 | `user_identities` | verbatim | `(issuer, subject)` is library-independent. OIDC issuer string must match the configured issuer exactly or links silently stop matching: pre-flight check compares `DISTINCT issuer` with `NUTREEK_OIDC_ISSUER` and warns |
 | `recovery_codes`, `user_2fa.email_code_*` | verbatim (salt + hash scheme and `HashCode` must be reproduced bit-exactly, vector-tested against Go) | |
-| `passkeys` | `credential_id`, `user_handle` (BLOB) and `sign_count` verbatim; raw `credential` JSON kept untouched in the same column and parsed when read (public key, algorithm, AAGUID, transports). Accepted algorithms are the full set Go registers: ES256/384/512, RS256/384/512, PS256/384/512, EdDSA | The JSON shape is "the Go webauthn library's serialization" (believed to be its credential struct, **unverified**): obtain real rows from a test instance and write parser fixtures before relying on it. A row that does not parse keeps its raw JSON, is listed in the report as needing a new registration, and the user can log in by password. Counts of flagged rows are an import gate for the owner's own passkeys (Q-M-04). **RP ID and origin must be identical to the Go deployment** (host of `NUTREEK_BASE_URL`): pre-flight check, because a changed host invalidates every passkey |
+| `passkeys` | `credential_id`, `user_handle` (BLOB) and `sign_count` verbatim; raw `credential` JSON kept untouched in the same column and parsed when read (public key, algorithm, AAGUID, transports). Accepted algorithms are the full set Go registers: ES256/384/512, RS256/384/512, PS256/384/512, EdDSA. Whether `webauthn-rs` can use these rows and accepts the whole set is to confirm in P04. Passkeys registered in Phase A are written in the JSON shape Go reads (2.2) | The JSON shape is "the Go webauthn library's serialization" (believed to be its credential struct, **unverified**): obtain real rows from a test instance and write parser fixtures before relying on it. A row that does not parse keeps its raw JSON, is listed in the report as needing a new registration, and the user can log in by password. Counts of flagged rows are an import gate for the owner's own passkeys (Q-M-04). **RP ID and origin must be identical to the Go deployment** (host of `NUTREEK_BASE_URL`): pre-flight check, because a changed host invalidates every passkey |
 
 Cryptographic verification test for passkeys: replay a recorded real assertion (from a virtual authenticator registered against the Go app) against the new verifier with the imported row. Sign-count monotonicity behaviour (`Touch`) is part of the vector set.
 
@@ -374,7 +376,7 @@ A synthetic fixture database (generated from the Go demo seed, extended with the
 | 2a | Bring the file to goose version 57. Read `goose_db_version`; if it is below 57 (v3.0.0 stops at 0051), stop the running Go app, take a verified copy of the data directory first (section 13 steps 1 to 4, own manifest; it covers rule M1 for this step), then start the **pinned 57-level Go image** (by digest, built from the oracle commit) once on the real file: goose applies the missing migrations at start. If the check fails, put the copy back and start the old image again | goose version is 57, `/healthz` ok, one login works |
 | 3 | Stop Go; backup + verify (section 13) | backup manifest equals live counts |
 | 4 | In-place path (decided 2026-12-20): `migrate` the real file (forward-only additive migrations, 3.1) + `verify` against the backup. Fallback: `import` + `verify` into a fresh file | all gates green |
-| 5 | Start the new stack (app plus `nt-tls`/`nt-native` helper services under the supervisor) on the **same database file** (migrated in place; fallback: the fresh target file) **with the same env contract** (variables in `http-ui.md` 5.1; `NUTREEK_SESSION_KEY` accepted, see `11`) on the same volume path layout and file name. The step 3 backup and the Go image digest take the role of "the original" in step 8 | `/healthz` ok, boot log shows no unreadable sealed values |
+| 5 | Start the new app on the **same database file** (migrated in place; fallback: the fresh target file) **with the same env contract** (variables in `http-ui.md` 5.1; `NUTREEK_SESSION_KEY` accepted, see `11`) on the same volume path layout and file name. The step 3 backup and the Go image digest take the role of "the original" in step 8 | `/healthz` ok, boot log shows no unreadable sealed values |
 | 6 | Smoke script (read-only, then one scripted login with the owner account in a controlled way, then logout) | green |
 | 7 | Open to users. Watch the error log and the integrity-check report (and the `import-report` quarantine list only if the Option E fallback was used) | |
 | 8 | Keep the step 3 backup and the Go image digest, untouched and read-only, for the whole window | |
@@ -406,6 +408,6 @@ Plan, not tested: no component of this runbook has been exercised yet. D1-D10 ar
 | Q-M-06 | Can the production DB contain demo tables or `@demo.invalid` users? (audit says no) | abort if both appear |
 | Q-M-07 | `synchronous=NORMAL` (parity) or FULL (no committed-transaction loss on power failure) | NORMAL, configurable |
 | Q-M-08 | Is a Go release newer than the audited one running in production (schema drift)? | drift check decides |
-| Q-M-09 | Deployment architecture (ARM hosts?) `03` assumes x86-64 only | ANSWERED 2026-12-20 (OQ-01, OQ-02): x86-64 only; the owner runs no ARM host and the Go arm64 image is not needed |
+| Q-M-09 | Deployment architecture (ARM hosts?) | ANSWERED 2026-12-22 (`15`, reverses OQ-01): `linux/amd64` and `linux/arm64`, as the Go image today. The database file is the same on both |
 
 Unverified assumptions this document depends on: envelope of `user_2fa.totp_secret` (U-03), text format of Go-written timestamps (U-29), shape of `passkeys.credential` JSON, whether `PRAGMA foreign_key_check` is clean in production (U-31), `auto_vacuum` retained by `VACUUM INTO` (database.md 7.19). Each has a step above that turns it into a fact before the real cutover.

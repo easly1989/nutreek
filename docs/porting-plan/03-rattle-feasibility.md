@@ -1,5 +1,7 @@
 # 03 - Rattle / AnTT feasibility for rewriting Nutreek
 
+> **Historical study, superseded by [15-decision-rust.md](15-decision-rust.md) (2026-12-22):** the rewrite is in Rust and uses no part of Rattle or AnTT. The text below is kept as it was.
+
 **STATUS: complete assessment from the public repository `github.com/anthropics/rattle`, commit `3237c1496bb7566637d2bacf51c67d8c984d4e56` ("Initial release", 2026-12-17). Read only: no compiler was built or run.**
 
 ## 0. Provenance and conventions

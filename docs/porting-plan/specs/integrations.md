@@ -160,7 +160,7 @@ The page form uses servings only when > 0, else `1` (`app/recipes_handlers.go:27
 5. Thumbnail 160x160 from the centred square of the **resized** picture.
 6. JPEG quality 82. Bytes depend on Go's encoder: compare decoded pixels with a tolerance, never bytes.
 
-EXIF orientation is dropped today; OQ-24 decided to apply it: the order must be decode, rotate, fit. Metadata is always removed.
+EXIF orientation is dropped today; OQ-24 recommends applying it (open, not decided). If the owner accepts, the order must be decode, rotate, fit. Metadata is always removed.
 
 HTTP: body limit 10 MiB + 64 KiB applied before the CSRF check; too large 413, bad picture 422; script calls get text and 204. The tag is the first 8 bytes of the photo's SHA-256 in hex (`db/recipe_photos.go:21-27`), shared by the thumbnail; `?v=<tag>` -> cached 1 year, immutable; else private, no-cache.
 
@@ -203,7 +203,7 @@ The first two purge steps are the working model for DV-04: outside the demo, del
 | Action | Result |
 |---|---|
 | Recipe used in a nutrition plan | CHECK error -> 500 (`SET NULL` breaks "exactly one") |
-| Recipe used in a **cheat meal** | foreign key error -> 500. **Not named by DV-05** |
+| Recipe used in a **cheat meal** | foreign key error -> 500. DV-05 now refuses it with a message |
 | Recipe used in a planned meal | works; the rows disappear from the week |
 | Template applied to a week | foreign key error -> 500 |
 | User with own ingredients | foreign key error -> 500 |
@@ -226,6 +226,6 @@ All stop with the process; none is saved.
 
 ## Open points
 
-1. Owner: DV-05 should also name "recipe used in a cheat meal".
-2. Owner: one address guard for the three outbound paths (stricter for recipe import): needs a DV id.
+1. Decided: DV-05 names "recipe used in a cheat meal".
+2. Decided: DV-17, one address guard for the three outbound paths.
 3. Runtime: real store plugins, a real mail server and the real dump were not contacted.

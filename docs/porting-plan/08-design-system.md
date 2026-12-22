@@ -17,7 +17,7 @@ Scope: the system is **direction-agnostic**: one token schema, three value sets 
 
 ### 2.1 Architecture
 
-Three layers, all CSS custom properties (so Rattle, SSR HTML and the PWA shell consume the same file):
+Three layers, all CSS custom properties (so the server-rendered HTML and the PWA shell consume the same file):
 
 - **Primitive** `--nk-p-<hue>-<step>` (palette steps, never used directly in components).
 - **Semantic** `--nk-color-<role>` (what components use): `bg`, `surface`, `surface-2`, `text`, `text-muted`, `border`, `border-strong`, `accent`, `accent-fg`, `accent-soft`, `danger`, `warn`, `ok`, `focus`, `track`, and macro roles `macro-p`, `macro-c`, `macro-f`.
@@ -277,7 +277,7 @@ Switch: 52x32 track with text label on the left and state word "Attivo/Disattivo
 
 ### 4.16 Charts
 
-Library: hand-rolled SVG (as `charts.js` today) or a small Rattle component; no canvas (a11y, theming via CSS variables). Types: **line** (weight, TDEE, with optional 7-day moving average as dashed second series), **bar** (weekly kcal, with target line), **stacked bar** (macro split), **small multiples/sparklines** in stat tiles. Palette: macro roles for P/C/F, `accent` for primary series, `text-muted` for reference/target lines, series distinguished additionally by dash pattern or marker shape. Grid lines `border`; axis labels >= 12 px `text-muted`; y-axis starts at zero for bars, not for weight. A11y: `role="img"` + `aria-label` summary, visible text summary above, "Mostra tabella" toggle with the same data in a `<table>`, pointer and keyboard (arrow keys move through points) show a value card pinned under the chart. Empty: dashed baseline with "Nessun dato" text. Loading: skeleton block of same height.
+Library: hand-rolled SVG (as `charts.js` today) or SVG rendered by the server; no canvas (a11y, theming via CSS variables). Types: **line** (weight, TDEE, with optional 7-day moving average as dashed second series), **bar** (weekly kcal, with target line), **stacked bar** (macro split), **small multiples/sparklines** in stat tiles. Palette: macro roles for P/C/F, `accent` for primary series, `text-muted` for reference/target lines, series distinguished additionally by dash pattern or marker shape. Grid lines `border`; axis labels >= 12 px `text-muted`; y-axis starts at zero for bars, not for weight. A11y: `role="img"` + `aria-label` summary, visible text summary above, "Mostra tabella" toggle with the same data in a `<table>`, pointer and keyboard (arrow keys move through points) show a value card pinned under the chart. Empty: dashed baseline with "Nessun dato" text. Loading: skeleton block of same height.
 
 ### 4.17 Navigation components
 
@@ -325,7 +325,7 @@ On desktop the same action is one labelled button (icon + short label) in the si
 
 - **CSS**: prefix `nk-`, BEM-lite: block `nk-card`, element `nk-card__title`, modifier `nk-card--summary`; states by attributes, not extra classes: `[aria-pressed]`, `[aria-selected]`, `[aria-current]`, `[aria-expanded]`, `[aria-busy]`, `[data-state="open|closed|loading|error"]`. No utility soup in markup for components; utilities limited to layout helpers (`nk-stack`, `nk-cluster`, `nk-grid`, `nk-sr-only`).
 - **Tokens**: `--nk-<category>-<role>[-<variant>]`: `--nk-color-accent`, `--nk-space-4`, `--nk-radius-md`, `--nk-fs-h2`, `--nk-dur-base`. Macro roles are `macro-p|c|f` (not "protein/carbs/fat" in code identifiers shown to users; labels P, C, G in Italian: **P**roteine, **C**arboidrati, **G**rassi; English UI P/C/F; the token names stay language-neutral).
-- **Components in Rattle**: PascalCase `FoodRow`, `MealCard`, props mirror the BEM block; files `components/<area>/<name>`; one story/fixture per state.
+- **Components in `askama`**: one template or macro per component, parameters mirror the BEM block; files `components/<area>/<name>`; one story/fixture per state.
 - **i18n keys**: `<area>.<screen>.<element>` (`oggi.summary.remaining`), no sentence concatenation, plurals via ICU/catalog rules, units are separate keys (`unit.g`, `unit.kcal`).
 - **Icons**: `i-<name>` kebab-case, matching Lucide names where possible.
 - **Test ids**: `data-testid="<component>-<part>"`; accessibility queries (role, name) preferred in tests.
@@ -333,8 +333,8 @@ On desktop the same action is one labelled button (icon + short label) in the si
 
 ## 6. Implementation notes
 
-- Delivery: plain CSS custom properties + small component CSS, no CSS-in-JS and no runtime framework requirement; works with SSR and with Rattle. Tailwind (v3 today) is not required; if the team keeps it, the config maps the semantic names exactly as the current `tailwind.config.js` does (`bg-surface`, `text-muted`, `ring-accent`).
-- Strict CSP is possible: no inline styles; dynamic values (ring percentage) use `style` via CSS custom properties set through the CSSOM or `<progress>`-like attributes with `attr()` fallbacks; decide in 03/04.
+- Delivery: plain CSS custom properties + small component CSS, no CSS-in-JS and no runtime framework requirement; works with the `askama` templates. Tailwind (v3 today) is not required; if the team keeps it, the config maps the semantic names exactly as the current `tailwind.config.js` does (`bg-surface`, `text-muted`, `ring-accent`).
+- Strict CSP is possible: no inline styles; dynamic values (ring percentage) use `style` via CSS custom properties set through the CSSOM or `<progress>`-like attributes with `attr()` fallbacks; decide with the CSP change after cutover (`14` OQ-31).
 - Fonts: at most one variable font file per direction (woff2, latin subset, `font-display: swap`, preload), 40 KB budget.
 - Performance budgets: CSS <= 40 KB gz, JS shell <= 60 KB gz excluding scanner WASM (loaded on demand), LCP < 2.5 s on mid phone over 4G, INP < 200 ms.
 - Dark mode: tokens only; images (landing screenshots) use `<picture>` with `prefers-color-scheme`; user photos are not dimmed.
