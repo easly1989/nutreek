@@ -97,6 +97,11 @@ func (s *Service) Purge(ctx context.Context, all bool) (int, error) {
 		if _, err := tx.ExecContext(ctx, `UPDATE ingredients SET created_by = NULL WHERE created_by IN (`+in+`)`, users...); err != nil {
 			return 0, fmt.Errorf("demo purge: ingredients: %w", err)
 		}
+		// Plans go first: were another user's recipe deleted before the plan
+		// using it, the SET NULL on its items would break their CHECK.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM nutritionist_plans WHERE user_id IN (`+in+`)`, users...); err != nil {
+			return 0, fmt.Errorf("demo purge: nutrition plans: %w", err)
+		}
 		// One statement, so rows that point at each other across the cascade
 		// (a week and its template) go together.
 		if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id IN (`+in+`)`, users...); err != nil {
