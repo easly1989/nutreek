@@ -1,0 +1,39 @@
+--- a/time/time.go
++++ b/time/time.go
+@@ -91,6 +91,7 @@
+ package time
+ 
+ import (
++	"syscall"
+ 	"errors"
+ 	"math/bits"
+ 	_ "unsafe" // for go:linkname
+@@ -1343,9 +1344,28 @@
+ // x/tools uses a linkname of time.Now in its tests. No harm done.
+ //go:linkname Now
+ 
++// fakeShift moves the wall clock so that the process starts at NUTREEK_FAKE_NOW (Unix
++// seconds) and runs on from there; 0 when unset. Oracle builds only.
++var fakeShift = func() int64 {
++	s, _ := syscall.Getenv("NUTREEK_FAKE_NOW")
++	var at int64
++	for _, c := range []byte(s) {
++		if c < '0' || c > '9' {
++			panic("NUTREEK_FAKE_NOW: want Unix seconds")
++		}
++		at = at*10 + int64(c-'0')
++	}
++	if s == "" {
++		return 0
++	}
++	sec, _, _ := runtimeNow()
++	return at - sec
++}()
++
+ // Now returns the current local time.
+ func Now() Time {
+ 	sec, nsec, mono := runtimeNow()
++	sec += fakeShift
+ 	if mono == 0 {
+ 		return Time{uint64(nsec), sec + unixToInternal, Local}
+ 	}

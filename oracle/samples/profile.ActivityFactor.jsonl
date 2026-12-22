@@ -1,0 +1,7 @@
+{"err":null,"fn":"profile.ActivityFactor","in":{"code":"sedentary"},"out":"0x3ff3333333333333"}
+{"err":null,"fn":"profile.ActivityFactor","in":{"code":"light"},"out":"0x3ff6000000000000"}
+{"err":null,"fn":"profile.ActivityFactor","in":{"code":"moderate"},"out":"0x3ff8cccccccccccd"}
+{"err":null,"fn":"profile.ActivityFactor","in":{"code":"active"},"out":"0x3ffb99999999999a"}
+{"err":null,"fn":"profile.ActivityFactor","in":{"code":"athlete"},"out":"0x3ffe666666666666"}
+{"err":null,"fn":"profile.ActivityFactor","in":{"code":""},"out":"0x3ff6666666666666"}
+{"err":null,"fn":"profile.ActivityFactor","in":{"code":"Active"},"out":"0x3ff6666666666666"}

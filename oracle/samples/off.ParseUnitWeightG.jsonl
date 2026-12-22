@@ -1,0 +1,29 @@
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":""},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"150 g"},"out":"0x4062c00000000000"}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"200g"},"out":"0x4069000000000000"}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":" 150 G "},"out":"0x4062c00000000000"}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"6 × 25 g"},"out":"0x4039000000000000"}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"6x 30g"},"out":"0x403e000000000000"}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"6 X 25 g"},"out":"0x4039000000000000"}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"1,5 g"},"out":"0x3ff8000000000000"}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"1.5 g"},"out":"0x3ff8000000000000"}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"0 g"},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"-5 g"},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"1 L"},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"1 kg"},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"150 gr"},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"150 ml"},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"1e3 g"},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"2 x 3 x 4 g"},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"150 g e"},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999 g"},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"4 x 471,5 g"},"out":"0x407d780000000000"}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"x 1703,5ml"},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"4 x 1586.  g"},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"4×1000.25 g"},"out":"0x408f420000000000"}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"x 1914,5 gr"},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"4 x 935  gr"},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"4×1306.25 g"},"out":"0x4094690000000000"}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"4×100. ml"},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"4 x 921,5"},"out":null}
+{"err":null,"fn":"off.ParseUnitWeightG","in":{"quantity":"x 1587.gr"},"out":null}

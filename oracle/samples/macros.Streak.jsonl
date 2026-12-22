@@ -1,0 +1,13 @@
+{"err":null,"fn":"macros.Streak","in":{"scores":[],"threshold":"0x4054000000000000"},"out":0}
+{"err":null,"fn":"macros.Streak","in":{"scores":["0x4059000000000000","0x4054000000000000","0x4053fffffffeed1f","0x4054000000000000"],"threshold":"0x4054000000000000"},"out":1}
+{"err":null,"fn":"macros.Streak","in":{"scores":["0x7ff8000000000001","0x7ff8000000000001"],"threshold":"0x4054000000000000"},"out":2}
+{"err":null,"fn":"macros.Streak","in":{"scores":["0x4057896dab5342b1","0x4051d9999999999a","0x4056a00000000000","0x40510a0b914b4c9d","0x4053f33333333333","0x40565c64f060e73a","0x405608f726eefda3","0x4058533333333333","0x4053b9999999999a","0x40558f73a91024a4"],"threshold":"0x4057ee27ff285f85"},"out":0}
+{"err":null,"fn":"macros.Streak","in":{"scores":["0x405538925eda7f95","0x40564ecba2ed8627"],"threshold":"0x4052a9a40233d40d"},"out":2}
+{"err":null,"fn":"macros.Streak","in":{"scores":["0x404e7cf5eec1bbda","0x40588fdb21fb8b38","0x4058800000000000","0x4052000000000000","0x4058a66666666666"],"threshold":"0x4052d9999999999a"},"out":1}
+{"err":null,"fn":"macros.Streak","in":{"scores":["0x4057400000000000"],"threshold":"0x4057c00000000000"},"out":0}
+{"err":null,"fn":"macros.Streak","in":{"scores":["0x4057dd3068e72948","0x4050466666666666","0x4057dc3a17866c3c","0x405470a31d923f06","0x40558b53ce0e10f5","0x404ee66666666666","0x4057c4a4baa75b0d"],"threshold":"0x4058400000000000"},"out":0}
+{"err":null,"fn":"macros.Streak","in":{"scores":["0x404f8ccccccccccd","0x4058d33333333333","0x4057a7ac92cb02af","0xbff0000000000000"],"threshold":"0x4051000000000000"},"out":0}
+{"err":null,"fn":"macros.Streak","in":{"scores":["0x4058011f6bc357ce","0x4059000000000000","0x4051c00000000000","0x4053000000000000","0x4050133333333333","0x7ff8000000000001","0x405019dbe5ff7605","0x40577244dc547938","0x40524ccccccccccd","0x4058df3faef6b2bf","0x40534068f382ddd6"],"threshold":"0x4056800000000000"},"out":0}
+{"err":null,"fn":"macros.Streak","in":{"scores":["0x404e800000000000","0x404f666666666666","0x4054000000000000","0x0000000000000000","0x4054400000000000","0x4052000000000000"],"threshold":"0x4054800000000000"},"out":0}
+{"err":null,"fn":"macros.Streak","in":{"scores":["0x4054400000000000","0x4054723cb51cfa63","0x4053cccccccccccd","0x4052a66666666666","0x404f50256186bae5","0x4051accccccccccd","0x4050400000000000"],"threshold":"0x4053e66666666666"},"out":0}
+{"err":null,"fn":"macros.Streak","in":{"scores":["0x4058666666666666","0x40505f9f3a5a5e38","0x7ff8000000000001","0x405027e80ab91325","0x404e666666666666","0x4052f9772b7bef6d","0x4053f497e1a5363c","0x4050d9999999999a","0x4057400000000000"],"threshold":"0x4053466666666666"},"out":1}

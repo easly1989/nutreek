@@ -244,9 +244,9 @@ Canonical DB dump = a fixed list of named queries (one per table group) returnin
 ## 5. Unit and golden-vector tests: generation
 
 ```
-oracle repo (Go): cmd/gen-vectors  --seed S --out vectors/<suite>.jsonl
-   line: {"fn":"macros.Totals","in":{...},"out":{"kcal_bits":"0x40...","protein_bits":"..."},"err":null}
-new repo: test runner reads vectors, calls the Rattle function, compares bits
+this repo (Go): go run ./oracle/gen  --seed S --out <dir>      one <function>.jsonl each
+   line: {"err":null,"fn":"macros.ForMeal","in":{...},"out":{"Kcal":"0x40...","Protein":"0x..."}}
+new app: test runner reads vectors, calls the Rattle function, compares bits
 ```
 
 - Generated inputs: hand-written edge lists first (zero, negative, subnormal, NaN rejected, 1e-9 epsilon boundaries, empty strings, maximum lengths, multi-byte names), then seeded random up to a size limit; vectors checked into the repo (size budget: 50 MB total, otherwise regenerate in CI from a pinned oracle commit).

@@ -1,0 +1,22 @@
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":""},"out":{"code":"","ok":false}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":" "},"out":{"code":"","ok":false}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"96385074"},"out":{"code":"96385074","ok":true}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"4006381333931"},"out":{"code":"4006381333931","ok":true}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"036000291452"},"out":{"code":"0036000291452","ok":true}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"4006381333932"},"out":{"code":"","ok":false}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"40063813339"},"out":{"code":"","ok":false}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"400638133393a"},"out":{"code":"","ok":false}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":" 4006 3813\t33931\n"},"out":{"code":"4006381333931","ok":true}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"00000000"},"out":{"code":"00000000","ok":true}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"0000000000000"},"out":{"code":"0000000000000","ok":true}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"１２３４５６７０"},"out":{"code":"","ok":false}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"52111331632020"},"out":{"code":"","ok":false}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"521655033217"},"out":{"code":"0521655033217","ok":true}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"679428600880"},"out":{"code":"0679428600880","ok":true}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"5276790"},"out":{"code":"","ok":false}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"990626778431"},"out":{"code":"0990626778431","ok":true}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"99655945376235"},"out":{"code":"","ok":false}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"66009672"},"out":{"code":"66009672","ok":true}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"3623435"},"out":{"code":"","ok":false}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"869315861979"},"out":{"code":"0869315861979","ok":true}}
+{"err":null,"fn":"off.NormalizeBarcode","in":{"input":"80808985"},"out":{"code":"80808985","ok":true}}
