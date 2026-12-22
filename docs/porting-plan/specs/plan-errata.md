@@ -20,6 +20,7 @@ Statements of the plan documents that the code at `3ed29a0` contradicts, or that
 | 17 | 09 s6.2 | one query per column, generated from `PRAGMA table_info` | a static `.sql` file cannot do that; the columns are written out as of migration 0057 | census.sql |
 | 18 | 06 s3.3 | the small profile has a few coach links | it has one user and a link needs two, so it has none | `perf/gen` |
 | 19 | 06 s3.5 | a report records the dataset seed and hash | password salts are random, so the file hash does not follow from the seed; it has to be taken per produced file | `perf/gen` |
+| 20 | 09 s7.2 | every `store_plugins.token_sealed` is a sealed value | the rows of built-in stores (`builtin://…`) hold the literal text `builtin`, which must not be opened | `internal/db/stores.go`, `AddBuiltin` |
 
 ## Defects missing from the DEF list
 
