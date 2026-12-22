@@ -242,7 +242,7 @@ Each phase lists goals, tasks, dependencies, deliverables, acceptance tests, ris
 
 | Check | How | Feeds | If it fails |
 |---|---|---|---|
-| 1. Passkeys stored by `go-webauthn` work with `webauthn-rs` | credentials made on a Go test instance with a virtual authenticator, converted, then used to sign in; also the signature algorithms Go accepts | P10 | another library, or users register the passkey again (a deviation, owner) |
+| 1. Passkeys stored by `go-webauthn` work with `passkey-auth` (first tried: `webauthn-rs`, three algorithms of ten) | credentials made on a Go test instance with a virtual authenticator, converted, then used to sign in; also the signature algorithms Go accepts | P10 | another library, or users register the passkey again (a deviation, owner) |
 | 2. `askama` reproduces the DOM | the Today page of P04a through the Structural comparison of `10` s2.4; also values inside attributes, URLs and inline scripts, which Go escapes by context | P11 | another template engine |
 | 3. Floating point equals the oracle | all numeric vectors of `oracle/gen`, bit for bit | P06 | a deviation per function, signed |
 | 4. Go's random sequence | port of the generator in `specs/planner-adherence.md`, against the seeded planner vectors | P06 | OQ-34: invariants only |
@@ -291,7 +291,7 @@ Each phase lists goals, tasks, dependencies, deliverables, acceptance tests, ris
 
 ### P10 Authentication and sessions
 - **Goals:** every identity feature of F-005..F-013 and F-042, F-043.
-- **Tasks:** register, login, logout, session lifecycle, password change invalidation, password reset and recovery mail, TOTP, email code, recovery codes, CSRF, rate limit, API tokens, then passkeys (`webauthn-rs`) and OIDC (`openidconnect`: state, nonce, PKCE); decisions OQ-18, OQ-20..23, OQ-32, OQ-33, OQ-59.
+- **Tasks:** register, login, logout, session lifecycle, password change invalidation, password reset and recovery mail, TOTP, email code, recovery codes, CSRF, rate limit, API tokens, then passkeys (`passkey-auth`, after the source review of `spikes/passkeys.md`) and OIDC (`openidconnect`: state, nonce, PKCE); decisions OQ-18, OQ-20..23, OQ-32, OQ-33, OQ-59.
 - **Dependencies:** P04b (checks 1, 6), P05, P07, P09; P13a for the mails and the OIDC requests. **Deliverables:** auth modules, auth test matrix (10 s6).
 - **Acceptance tests:** SC-auth suite; timing ratio test; fixation test; passkey virtual-authenticator E2E; mock IdP matrix; Go-made hashes, tokens, passkeys and sealed values accepted (MG-token, MG-05).
 - **Risks:** RK-08, RK-32, RK-33, RK-37. **Done:** sessions and CSRF done for MS-4; the rest for MS-6/MS-7; external review scheduled (P17). **Size:** L.

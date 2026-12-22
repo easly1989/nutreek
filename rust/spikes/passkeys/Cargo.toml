@@ -1,0 +1,21 @@
+# P04b check 1: docs/porting-plan/spikes/passkeys.md. Standalone: not a member of rust/Cargo.toml.
+[workspace]
+
+[package]
+name = "spike-passkeys"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99"
+license = "AGPL-3.0-only"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+passkey-auth = { version = "=0.3.2", features = ["es384", "es512", "rs384", "rs512", "rsa-pss"] }
+serde_cbor_2 = "0.13"
+serde_json = "1.0.157"
+webauthn-rs = { version = "=0.6.3", features = ["conditional-ui"] }
+webauthn-rs-core = "=0.6.3"
+
+[dev-dependencies]
+rusqlite = { version = "0.44.0", features = ["bundled"] }

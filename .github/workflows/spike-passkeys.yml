@@ -1,0 +1,64 @@
+name: Spike passkeys
+
+# P04b check 1 (docs/porting-plan/spikes/passkeys.md): passkeys of the Go app in Rust, tested
+# inside a static musl binary. Uploads nothing.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &paths
+      - rust/spikes/passkeys/**
+      - rust/rust-toolchain.toml
+      - internal/app/passkey*
+      # the helpers of its test
+      - internal/app/testhelper_test.go
+      - internal/app/demo_test.go
+      - internal/app/recovery_test.go
+      - internal/app/twofactor_test.go
+      - internal/db/passkeys.go
+      - go.mod
+      - go.sum
+      - .github/workflows/spike-passkeys.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  passkeys:
+    name: Passkeys (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, os: ubuntu-latest }
+          - { arch: aarch64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash # with pipefail
+        working-directory: rust/spikes/passkeys
+    env:
+      TARGET: ${{ matrix.arch }}-unknown-linux-musl
+      CC: musl-gcc
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # rust/rust-toolchain.toml applies here too. musl-tools: the C compiler for the SQLite of
+      # the test; the passkey libraries need none.
+      - run: rustup toolchain install && rustup target add "$TARGET"
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
+
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --release --locked --target "$TARGET" -- --nocapture
+
+      - name: The test binary is static
+        run: file target/"$TARGET"/release/deps/passkeys-* | tee /dev/stderr | grep -Eq 'static-pie linked|statically linked'

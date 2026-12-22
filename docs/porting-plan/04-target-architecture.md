@@ -57,7 +57,7 @@ Guarded destinations (the last three rows) never go through a proxy set in the e
 |---|---|
 | Passwords | `bcrypt`, cost 12, existing `$2a$` and `$2b$` hashes; new hashes must be readable by Go. Verifying more than 72 bytes uses the first 72, as Go does; setting one is refused at registration and reset, as Go; on a password change see OQ-59 (P04) |
 | Authenticator app | `totp-rs` or equivalent: SHA-1, 6 digits, 30 s, steps -1/0/+1, and the matched step must be available for the single-use check (P04) |
-| Passkeys | `webauthn-rs`, reading the credentials stored by `go-webauthn` (P04) |
+| Passkeys | `passkey-auth`, reading the credentials stored by `go-webauthn` (P04) |
 | Single sign-on | `openidconnect`; the token algorithm must be one the provider advertises (RS256 when it advertises none), never just the token's own `alg`; `none` and HMAC are refused |
 | Signature algorithms | the ten that Go accepts, for passkeys and for SSO: ES256, ES384, ES512, RS256, RS384, RS512, PS256, PS384, PS512, EdDSA. Fewer would lock out existing passkeys or providers (P04) |
 | Web Push | `web-push`: VAPID (ES256) with the stored key pair, RFC 8291 encryption (P04) |
@@ -272,7 +272,7 @@ A check without a `15` item names the phase that runs it.
 | S7 | The egress module works with the HTTP client, `openidconnect`, `web-push` and `lettre`, checked address included | 6 |
 | S8 | Stored formats: bcrypt (also over 72 bytes), sealed secrets, TOTP steps, VAPID key pair | 6 for VAPID; the rest - (P05, P10) |
 | S11 | `axum` against chi: routing, 404, 405, `HEAD`, duplicate `Vary`; read, write and idle timeouts; gzip; a panic answers 500 | - (P04b) |
-| S13 | Passkeys stored by `go-webauthn` work in `webauthn-rs`; the ten algorithms for passkeys and SSO | 1, 6 |
+| S13 | Passkeys stored by `go-webauthn` work in `passkey-auth`; the ten algorithms for passkeys and SSO | 1, 6 |
 | S15 | Shutdown: 10 s drain, no acknowledged write lost | - (P09) |
 | S16 | Zone database; daylight-saving behaviour equal to Go's `time.Date` | - (P04b) |
 | S17 | Baseline schema built by goose from the 57 migrations | - (P07) |
