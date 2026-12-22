@@ -129,7 +129,7 @@
         <script>
           (function(){
             var el=document.getElementById('flash-msg');
-            if(el) setTimeout(function(){ el.style.transition='opacity 0.5s'; el.style.opacity='0'; setTimeout(function(){ if(el.parentNode) el.remove(); },500); },4000);
+            if(el) setTimeout(function(){ el.style.transition='opacity 0.5s'; el.style.opacity='0'; setTimeout(function(){ if(el.parentNode) el.remove(); },500); }, Math.max(4000, el.textContent.length*60)); // a long message stays longer
           })();
         </script>
       {{end}}

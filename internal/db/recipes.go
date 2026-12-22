@@ -132,6 +132,57 @@ func (r *Recipes) Delete(ctx context.Context, id, userID int64) error {
 	return nil
 }
 
+// RecipeHold is a place that keeps a recipe from being deleted: a meal eaten instead of
+// the plan, or a nutrition plan. Deleting would break their rows.
+type RecipeHold struct {
+	Recipe string
+	Day    string // the cheat meal's date, YYYY-MM-DD; "" for a nutrition plan
+	Plan   string // the nutrition plan's name, may be ""
+	Other  bool   // another account's: its date and name are not given away
+}
+
+// Holds lists what still uses the recipes among ids that belong to userID.
+func (r *Recipes) Holds(ctx context.Context, ids []int64, userID int64) ([]RecipeHold, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	in := strings.TrimRight(strings.Repeat("?,", len(ids)), ",")
+	args := []any{userID}
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT rc.name, CASE WHEN wp.user_id = rc.user_id THEN date(wp.week_start, '+' || m.day_of_week || ' days') ELSE '' END,
+		       '', wp.user_id != rc.user_id
+		FROM meal_cheat_items c
+		JOIN recipes rc ON rc.id = c.recipe_id
+		JOIN meals m ON m.id = c.meal_id
+		JOIN weekly_plans wp ON wp.id = m.weekly_plan_id
+		WHERE rc.user_id = ? AND rc.id IN (`+in+`)
+		UNION
+		SELECT rc.name, '', CASE WHEN np.user_id = rc.user_id THEN COALESCE(np.name, '') ELSE '' END, np.user_id != rc.user_id
+		FROM nutritionist_meal_items i
+		JOIN recipes rc ON rc.id = i.recipe_id
+		JOIN nutritionist_meal_variations v ON v.id = i.variation_id
+		JOIN nutritionist_meal_types t ON t.id = v.meal_type_id
+		JOIN nutritionist_plans np ON np.id = t.plan_id
+		WHERE rc.user_id = ? AND rc.id IN (`+in+`)
+		ORDER BY 1, 4, 2, 3`, append(args, args...)...)
+	if err != nil {
+		return nil, fmt.Errorf("recipe holds: %w", err)
+	}
+	defer rows.Close()
+	var out []RecipeHold
+	for rows.Next() {
+		var h RecipeHold
+		if err := rows.Scan(&h.Recipe, &h.Day, &h.Plan, &h.Other); err != nil {
+			return nil, fmt.Errorf("scan recipe hold: %w", err)
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
 // notFoundOrForbidden tells 404 from 403 when an UPDATE/DELETE touches no rows.
 func (r *Recipes) notFoundOrForbidden(ctx context.Context, id, userID int64) error {
 	var owner int64

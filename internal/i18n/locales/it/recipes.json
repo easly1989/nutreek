@@ -148,6 +148,11 @@
     "one": "Rimosse {{.Count}} voce nei piani settimanali.",
     "other": "Rimosse {{.Count}} voci nei piani settimanali."
   },
+  "recipes.flash.delete_held": "Nessuna eliminazione, ancora in uso: {{.List}}. Prima rimuovila da lì.",
+  "recipes.flash.held_cheat": "sgarro in data {{.Date}}",
+  "recipes.flash.held_plan": "piano nutrizionale “{{.Name}}”",
+  "recipes.flash.held_plan_unnamed": "piano nutrizionale",
+  "recipes.flash.held_other": "un altro account",
   "recipes.flash.duplicated": "Ricetta duplicata. Modifica gli ingredienti per personalizzarla.",
   "recipes.row.in_plan": "nel piano",
   "recipes.row.public": "pubblica",
