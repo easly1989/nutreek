@@ -1,6 +1,6 @@
 # 01 - Current-state audit (Nutreek, Go implementation)
 
-Status: synthesis of three raw audits; no source code was re-audited. Only one spot-check was made (route registrations for export/import in `internal/app/router.go`, to settle a contradiction, see section 12).
+Status: synthesis of three raw audits; the source code was not re-audited as a whole. A later review checked some points against the code (move uses, reminders, week CSV, drag and drop, nutritionist routes, user export, client scripts, `shopping_seen`, health check, file counts).
 Raw inputs (detail lives there, not here):
 
 - [audit/http-ui.md](audit/http-ui.md) - routes, middleware, auth, UI, config, CI (F-HTTP-01..43).
@@ -15,7 +15,7 @@ Companion: [02-feature-inventory.md](02-feature-inventory.md). Section numbers c
 |---|---|---|
 | Language / module | Go (go.mod declares 1.27.2), module `github.com/amon2126/nutreek` | http-ui header; domain 1 |
 | HTTP | chi router, `html/template` embedded in the binary; 237 route registrations (extracted mechanically) | http-ui header, section 1 |
-| Front end | Server-rendered pages + HTMX-style attributes (fragments are the unit of interaction), 29 first-party JS files, no bundler; vendored htmx, SortableJS, Shepherd (tour), ZXing WASM barcode ponyfill | http-ui 4.3, 4.4 |
+| Front end | Server-rendered pages + HTMX-style attributes (fragments are the unit of interaction), 36 first-party JS files in `static/js`, no bundler; vendored htmx, SortableJS, Shepherd (tour), ZXing WASM barcode ponyfill | http-ui 4.3, 4.4 |
 | CSS | Tailwind **v3.4.17**, pinned, generated at build time (not committed) | http-ui 5.3 |
 | Database | SQLite via `modernc.org/sqlite` (pure Go, no cgo), plain `database/sql`, hand-written SQL, goose migrations (57) | database 1 |
 | Sessions | `alexedwards/scs/v2` with `sqlite3store`; 30 days absolute, 7 days idle; cookie `nutreek_session` (HttpOnly, Lax, Secure in prod) | http-ui 2.2 |
@@ -35,7 +35,7 @@ Layering (domain audit 1): `domain` (types) <- `macros`, `tdee`, `profile` <- `p
 |---|---|
 | `cmd/nutreek` | boot, CLI flags (`-healthcheck`, `-version`, demo seed flags), demo build hooks |
 | `cmd/i18ncheck` | catalog checker used by CI |
-| `internal/app` | router (`router.go`), ~100 handler files, middleware, rate limiting, features/gating, PWA handlers |
+| `internal/app` | router (`router.go`), 44 `*_handlers.go` files, middleware, rate limiting, features/gating, PWA handlers |
 | `internal/web` | renderer, embedded templates (pages, partials, layouts) and static assets, PWA helpers |
 | `internal/config` | env parsing and validation (about 40 variables) |
 | `internal/auth`, `mfa`, `sso` | password hashing, TOTP/email/recovery codes, OIDC |
@@ -125,7 +125,7 @@ Severity = impact if left as is in the port; confidence = how sure the audits we
 | DEF-11 | Rate limits in memory, reset on restart; proxy in sibling container without TRUSTED_PROXIES = one bucket; login counter never reset on success | http-ui 2.4, 5.3 | Medium | High |
 | DEF-12 | Server has only ReadHeaderTimeout (10 s) | http-ui 5.2 | Low | High |
 | DEF-13 | Premium gating fail-open (DB error, unknown key); undocumented | domain R-20, 6.9; http-ui 3.8 | Medium | High; intent unknown |
-| DEF-14 | Single-instance assumptions (60 s feature cache, in-process limits and syncer mutex, one SQLite file) | domain 3; http-ui 3.8; database 1 | Medium | High |
+| DEF-14 | Single-instance assumptions (60 s feature cache, in-process limits and syncer mutex, one SQLite file). The `cid` memory that makes a repeated shopping add harmless is also an in-process map: 24 h TTL, 5000 entries shared by all users, lost on restart, and cleared entirely when it is full of entries that are all still recent | domain 3; http-ui 3.8; database 1; internal/app/shopping_seen.go | Medium | High |
 | DEF-15 | Shopping list ignores recipe customizations (macros honour them); meals with cheats add nothing to the list | domain R-14, F-DOM-10, 6.4 | Medium | High (code); intent unknown |
 | DEF-16 | Shopping `Generate` mutates data (creates plan rows, rewrites on auto merge, drops "some" reductions, non-deterministic sort order) | domain F-DOM-10, 6.5 | Medium | Medium-High |
 | DEF-17 | Adaptive TDEE report creates empty plan rows on read | domain F-DOM-05 | Low | High |
@@ -149,7 +149,7 @@ Severity = impact if left as is in the port; confidence = how sure the audits we
 | DEF-35 | Test gaps: API v1, water/workout handlers, admin endpoints, `service`, `domain`, `WorkoutKcal`, gating truth table | http-ui F-HTTP-23/35/36; domain 6.1 | Medium | High (by name search) |
 | DEF-36 | Index gaps (`ingredients.created_by`, `shopping_user_items.shopping_list_id`, LIKE search full scan) | database 2.7 | Low | High (static, not profiled) |
 | DEF-37 | No pool limits with WAL + immediate tx + 5 s busy timeout: possible "database is locked" | database 1, 8.11 | Low | Low (theoretical) |
-| DEF-38 | User export is incomplete although labelled GDPR export; not a migration basis | database 1, 7.20; router.go:323 | Medium | High |
+| DEF-38 | User export is incomplete although labelled GDPR export; not a migration basis. Its recipe list is the visible list, not the owned one: it includes other users' public recipes in the user's catalogue and leaves out the user's own drafts | database 1, 7.20; router.go:323; settings_handlers.go:210, db/recipes.go:227-236 | Medium | High |
 | DEF-39 | `users.email` UNIQUE is case-sensitive; owner check is case-insensitive; `GetByEmail` not read | database 2.1; http-ui 3.1 | Low | Medium |
 | DEF-40 | Ingredient catalogue shared by all users on normal installs; cross-user references exist | database 2.2, 4, 7.2 | Medium | High (code); intent unknown |
 | DEF-41 | `micronutrients` feature flag seeded but never checked | http-ui 3.8, 7 | Low | High |
@@ -163,7 +163,7 @@ Severity = impact if left as is in the port; confidence = how sure the audits we
 - **Table names:** http-ui `two_factor` = DB `user_2fa`; http-ui "photos/customizations/cheats/templates" = `recipe_photos`, `meal_item_customizations`, `meal_cheat_items`, `meal_templates`; domain `recipe_items` = `recipe_ingredients`; domain "sent-keys" = `notification_log`.
 - **API token hash:** http-ui could not confirm; database (migration 0026 notes) says SHA-256 hex.
 - **Day index:** database could not confirm 0 = Monday for `meals.day_of_week`; domain states day 0 = Monday.
-- **Unresolved:** `shopping_seen` (U-30).
+- **`shopping_seen`:** not a table but an in-memory map in `internal/app/shopping_seen.go` (U-30, closed; see DEF-14).
 
 ## 13. Unverified points (merged)
 
@@ -177,7 +177,7 @@ Tags: H = http-ui, D = domain, B = database. Items are deduplicated; where audit
 | U-04 | H | `requireAPIToken` / `requireFeature` JSON-branch code |
 | U-05 | H | `HX-Trigger` / `HX-Retarget` use per handler (about 27 matches not tabulated) |
 | U-06 | H | Whether a missing `tailwind.css` breaks `go build` |
-| U-07 | H | `/healthz` success body and test coverage |
+| U-07 | H | `/healthz` test coverage (the response is known: 200 `ok`, or 503 `db down` when the DB ping fails) |
 | U-08 | H | Env var count (40 vs 41 doc lines vs unconfirmed 46); no doc-vs-code diff |
 | U-09 | H | Browser caching of `/static` (no app headers) |
 | U-10 | H | Not every handler body read; per-user scoping verified for a sample only (recipes, ingredients, coach) |
@@ -200,7 +200,7 @@ Tags: H = http-ui, D = domain, B = database. Items are deduplicated; where audit
 | U-27 | D | Docs not fully read (`CONTEXT.md`, `ARCHITECTURE.md` first 200 lines, `notifications.md`); no `docs/adr/` |
 | U-28 | B | Value sets/units of `users.sex`, `users.activity_level`, `sodium_per_100`; full `instance_settings` key list |
 | U-29 | B | Stored text format of Go `time.Time` parameters (`subscriptions.started_at`/`expires_at`); mixed formats possible |
-| U-30 | H,B | `shopping_seen` (cid idempotency) named by HTTP audit but absent from the 56 tables of the DB audit; probably in memory or named differently |
+| U-30 | H,B | Closed: `shopping_seen` (cid idempotency) is not a DB table. It is an in-memory map (`internal/app/shopping_seen.go`): 24 h TTL, 5000 entries, lost on restart, cleared entirely when full of recent entries (DEF-14) |
 | U-31 | B | Possible FK violations from table-rebuild migrations in production DBs: run `PRAGMA foreign_key_check` / `integrity_check` on a copy |
 | U-32 | B | The three deletion failures (user, recipe in nutritionist item, template in use) derived from DDL, not executed |
 | U-33 | B | Whether the shared ingredient catalogue is intended |

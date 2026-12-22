@@ -1,6 +1,6 @@
 # 02 - Feature inventory (deduplicated)
 
-Status: draft synthesized from the three raw audits; no code was re-audited. Companion: [01-current-state-audit.md](01-current-state-audit.md).
+Status: draft synthesized from the three raw audits; the code was not re-audited as a whole (a later review checked some entries against it, see 01). Companion: [01-current-state-audit.md](01-current-state-audit.md).
 Raw inputs: [audit/http-ui.md](audit/http-ui.md) (F-HTTP-01..43), [audit/domain.md](audit/domain.md) (F-DOM-01..24, rules R-xx), [audit/database.md](audit/database.md) (schema, cascades).
 
 ## How to read this file
@@ -78,11 +78,11 @@ Capabilities that exist in the raw audits without an own F-entry, and where they
 - **Sources:** F-HTTP-01
 - **Priority:** P0 | **Criticality:** Medium: main redesign target; inline scripts force CSP `unsafe-inline`.
 - **Description:** Shared signed-in layout: collapsible sidebar (Week, Shopping, Library, Progress), phone bottom tab bar, flash/error/offline toasts, modal hosts, icon sprite, update banner, demo band.
-- **Modules:** internal/web (render.go), internal/app (baseData), static/js sidebar/modal/theme/busy_bar/confirm
+- **Modules:** internal/web (render.go), internal/app (baseData), static/js sidebar/modal/theme/busy_bar/confirm/zoom/marquee/reset
 - **Routes / interfaces:** all page routes; `/tu` account hub
 - **Tables (R/W):** users (locale, tour_dismissed_at); session flash
 - **Business rules:** —
-- **Edge cases:** Sidebar state read in `<head>` from localStorage (no flash); htmx 429 -> rate-limit toast; send error -> offline toast; `hx-confirm` replaced by styled dialog; page = per-language x per-page template set.
+- **Edge cases:** Sidebar state read in `<head>` from localStorage (no flash); htmx 429 -> rate-limit toast; send error -> offline toast; `hx-confirm` replaced by styled dialog; page = per-language x per-page template set. Shared behaviours: a larger image preview on hover, pointer devices only (zoom.js); names too long for their box scroll back and forth, and with reduced motion are cut with an ellipsis, full text as tooltip (marquee.js, input.css); forms marked `data-reset-on-success` clear after a successful htmx save and put the focus back on their marked field (reset.js).
 - **Existing tests:** render_test.go, language_test.go
 - **New implementation:** TBD (pending 03/04)
 
@@ -90,11 +90,11 @@ Capabilities that exist in the raw audits without an own F-entry, and where they
 - **Sources:** F-HTTP-02
 - **Priority:** P0 | **Criticality:** Low
 - **Description:** Embedded static tree served under /static; 12-hex build fingerprint sent as `X-Nutreek-Build` and used as service-worker cache name.
-- **Modules:** internal/web (embed.go, pwa.go), router.go
-- **Routes / interfaces:** GET /static/*
+- **Modules:** internal/web (embed.go, pwa.go), router.go, static/js updates.js, layouts/base.html
+- **Routes / interfaces:** GET /static/*; `X-Nutreek-Build` header on every response
 - **Tables (R/W):** —
 - **Business rules:** —
-- **Edge cases:** No Cache-Control on /static; `tailwind.css` is generated, not committed (plain `go build` without Tailwind step serves no CSS; embed behaviour when missing unverified).
+- **Edge cases:** No Cache-Control on /static; `tailwind.css` is generated, not committed (plain `go build` without Tailwind step serves no CSS; embed behaviour when missing unverified). Every signed-in user gets a "new version, reload" notice when the `X-Nutreek-Build` of an htmx response differs from the build the page was rendered with; nothing reloads by itself, and "Later" hides it until the next page load.
 - **Existing tests:** pwa_test.go, dockerfile_test.go
 - **New implementation:** TBD (pending 03/04)
 
@@ -106,7 +106,7 @@ Capabilities that exist in the raw audits without an own F-entry, and where they
 - **Routes / interfaces:** GET /healthz; CLI `-healthcheck`
 - **Tables (R/W):** DB ping only
 - **Business rules:** —
-- **Edge cases:** 503 on ping failure; unauthenticated, not rate limited; success body text not read.
+- **Edge cases:** 200 with body `ok`; 503 with `db down` on ping failure; unauthenticated, not rate limited.
 - **Existing tests:** internal/app main_test.go (coverage of healthz unverified)
 - **New implementation:** TBD (pending 03/04)
 
@@ -305,12 +305,12 @@ Capabilities that exist in the raw audits without an own F-entry, and where they
 ### F-020 Weekly planner dashboard
 - **Sources:** F-HTTP-18
 - **Priority:** P0 | **Criticality:** High (largest handler file, hardest port)
-- **Description:** Main screen: week navigation, day tabs, meals and items per day, macro totals and bars, household columns, add menu, swipe between days.
+- **Description:** Main screen: week navigation, day tabs, meals and items per day, macro totals and bars, household columns, add menu, swipe between days. A day can also hold reminders: meals with no food (a supplement, a medicine) with a name, a start time, an optional end time and a note of up to 200 characters. Drag and drop (dnd.js, partials/day_card.html) reorders the items of one meal by their grip, shown on wide screens only; there is no arrow fallback, meals cannot be dragged and items cannot be dragged to another meal (the "Move to..." menu does that, F-023). Removing an item or a cheat, saving an item's quantities from its people dialog and moving an item answer at once and are queued in localStorage (week_queue.js): the row is hidden (delete, move to another day) or dimmed (quantity save, move to another meal), and the day is fetched again once the queue is empty.
 - **Modules:** internal/app (plan_handlers.go ~1250 lines, add_handlers.go, meal_time_handlers.go), static/js day_tabs/day_swipe/dnd/week_queue/household
 - **Routes / interfaces:** GET / (?start=), GET /days/{date}, POST /meals, /meals/reorder, /meals/{id}/delete|time|items*, /meal-items/{id}*, /week/add|meal|workout|reminder, POST /reminders
-- **Tables (R/W):** weekly_plans RW, meals RW, meal_items RW, meal_cheat_items R, household_* R, workout_logs R, water_logs R, reminders W
+- **Tables (R/W):** weekly_plans RW, meals RW, meal_items RW, meal_cheat_items R, household_* R, workout_logs R, water_logs R; reminders are `meals` rows (is_reminder = 1, note, start_time, end_time), not rows of the `reminders` table (that one belongs to push notifications, F-040)
 - **Business rules:** R-01, R-02, R-08b, R-18, R-38, R-39 (topic assignment)
-- **Edge cases:** 409 on reorder conflicts; `X-Week-Queue` -> 204; OOB pill swap; push-url on day change; POST returns re-rendered day card (fragment is the unit of interaction).
+- **Edge cases:** 409 on reorder conflicts; `X-Week-Queue` -> 204; OOB pill swap; push-url on day change; POST returns re-rendered day card (fragment is the unit of interaction); a quantity save that changes the unit or has an invalid number skips the queue; `POST /meals/reorder` exists but no template calls it.
 - **Existing tests:** plan_handlers_test.go, plan_select_test.go, plan_kcal_test.go, day_swipe_test.go, week_queue_test.go, meal_time_handlers_test.go
 - **New implementation:** TBD (pending 03/04)
 
@@ -353,12 +353,12 @@ Capabilities that exist in the raw audits without an own F-entry, and where they
 ### F-024 Weekly templates and plan generation
 - **Sources:** F-HTTP-21, F-DOM-08
 - **Priority:** P1 | **Criticality:** Medium
-- **Description:** Weekly templates with slots (apply, copy previous week, reset) and automatic week generation from the nutritionist plan [premium auto_plan].
-- **Modules:** internal/app (templates_handlers.go, plan_handlers.go, planner_handlers.go), internal/planner, internal/service (PlannerService)
+- **Description:** Weekly templates with slots (apply, copy previous week, reset) and automatic week generation from the nutritionist plan [premium auto_plan]. Slots are reordered within their day group by dragging the grip (dnd.js, pages/template_edit.html); there is no arrow fallback.
+- **Modules:** internal/app (templates_handlers.go, plan_handlers.go, planner_handlers.go), internal/planner, internal/service (PlannerService), static/js dnd.js
 - **Routes / interfaces:** /templates*, POST /week/apply-template|copy-previous|reset|generate
 - **Tables (R/W):** meal_templates RW, meal_template_slots RW, weekly_plans RW (template_id, source_plan_id), meals W, meal_items W; nutritionist_* R
 - **Business rules:** R-12, R-13
-- **Edge cases:** Greedy seeded generator (Go math/rand seeded with weekStart.Unix(), zone dependent); refuses when no kcal target, no variations or week not empty; plan creation and SetSourcePlan not shown atomic; deleting a used template likely fails (DEF-04); active template unique only in code.
+- **Edge cases:** Greedy seeded generator (Go math/rand seeded with weekStart.Unix(), zone dependent); refuses when no kcal target, no variations or week not empty; plan creation and SetSourcePlan not shown atomic; deleting a used template likely fails (DEF-04); active template unique only in code; the draggable slot list has no `data-csrf` and no enclosing form, so the reorder POST is likely refused by CSRF and the page reloads (static reading, not executed).
 - **Existing tests:** planner/generator_test.go (6), db/planner_db_test.go, plan_handlers_test.go (partial), require_feature_test.go; none for service
 - **New implementation:** TBD (pending 03/04)
 
@@ -367,7 +367,7 @@ Capabilities that exist in the raw audits without an own F-entry, and where they
 - **Priority:** P1 | **Criticality:** Medium
 - **Description:** Plan of meal types, variations and foods that feeds the generator; picker with live search.
 - **Modules:** internal/app (nutritionist_handlers.go), internal/db (nutritionist.go)
-- **Routes / interfaces:** /piano-nutrizionale, /nutrizionista/* (redirects to /piano-nutrizionale)
+- **Routes / interfaces:** /piano-nutrizionale (the page); GET /nutrizionista (only this one redirects to it); /nutrizionista/* are live editing endpoints (picker, meal types, variations, add-food dialog, items)
 - **Tables (R/W):** nutritionist_plans, nutritionist_meal_types, nutritionist_meal_variations, nutritionist_meal_items (RW)
 - **Business rules:** R-13, R-22 (effective plan)
 - **Edge cases:** One active plan per user (partial unique index); SET NULL FKs conflict with CHECK so recipes in plan items cannot be deleted (DEF-03); Italian default plan name stored on rows; Italian URL is contract.
@@ -389,10 +389,10 @@ Capabilities that exist in the raw audits without an own F-entry, and where they
 ### F-027 Shopping list
 - **Sources:** F-HTTP-24, F-DOM-10
 - **Priority:** P0 | **Criticality:** High (most complex client-server contract)
-- **Description:** List generated from 1-4 weeks of plans with ticking, ignoring, quantities, manual items, merge/undo, grouping, ordering, copy to another week, pre-shopping check, price lookup, progress card and offline queue.
-- **Modules:** internal/app (shopping_*.go, stores_handlers.go), internal/db (shopping*.go), internal/household, static/js shop_*.js, sheet/swipe/reorder/manual/precheck
+- **Description:** List generated from 1-4 weeks of plans with ticking, ignoring, quantities, manual items, merge/undo, grouping, ordering, copy to another week, pre-shopping check, price lookup, progress card and offline queue. Search filters the rows while typing and opens the sections that match; which sections are open is kept in sessionStorage (shop_sections.js). On touch screens a swipe right ignores or restores a row, and a swipe left deletes, hand-added items only (swipe.js). The list menu has a keep-screen-on item (awake.js; touch devices with the Wake Lock API). In the user's own order (custom grouping) rows are dragged by their grip (dnd.js, pages/shopping_list.html); "Reorder" shows up and down arrows as the fallback (reorder.js) and turns swipe off. The queue (shop_queue.js, localStorage) covers tick, ignore/restore, delete and edit of hand-added items, quantity and add; merge, copy, regenerate, pre-shopping check, grouping and reorder are not queued.
+- **Modules:** internal/app (shopping_*.go, stores_handlers.go), internal/db (shopping*.go), internal/household, static/js shop_*.js, sheet/swipe/reorder/manual/precheck/dnd/awake
 - **Routes / interfaces:** /shopping-list*, /shopping-list/{id}/*, /shopping-list/items/*, /shopping-list/user-items/*
-- **Tables (R/W):** shopping_lists, shopping_list_items, shopping_user_items, shopping_list_merges, shopping_list_order, shopping_similar_dismissed, shopping_list_shares (RW); weekly_plans/meals/meal_items (R, and rewritten on auto merge); cid idempotency store (shopping_seen; table not in DB schema, see U-30)
+- **Tables (R/W):** shopping_lists, shopping_list_items, shopping_user_items, shopping_list_merges, shopping_list_order, shopping_similar_dismissed, shopping_list_shares (RW); weekly_plans/meals/meal_items (R, and rewritten on auto merge); cid idempotency store (shopping_seen.go; in-memory map, not a table, see DEF-14)
 - **Business rules:** R-14, R-15, R-16, R-17, R-18
 - **Edge cases:** Client headers `X-Shop-Queue`, `X-Shop-Refresh`; cid idempotent for 1 day; merge-undo toast consumed once; meals with cheats skipped; precheck all-or-nothing; checked kept only if quantity unchanged (< 0.01); Generate creates plan rows, non-deterministic sort_order; row_key encodes ids ('i12','u7'); ~300 KB HTML.
 - **Existing tests:** shopping_*_test.go (app), db/shopping*_test.go, shop_progress_test.go, household_test.go, unit_weight_test.go
@@ -437,10 +437,10 @@ Capabilities that exist in the raw audits without an own F-entry, and where they
 ### F-031 Ingredients catalog, categories and OFF import
 - **Sources:** F-HTTP-26, F-DOM-24
 - **Priority:** P0 | **Criticality:** High
-- **Description:** Own and shared ingredients with per-user categories, allergens, search, barcode, OFF import, quick-create dialogs, name/brand normalisation and `off_aligned` flag.
-- **Modules:** internal/app (ingredients_handlers.go 1300+ lines, categories_handlers.go, quick_handlers.go), internal/db (ingredients.go, ingredient_normalize.go)
-- **Routes / interfaces:** /ingredients*, /quick/ingredient, /quick/recipe, POST /ingredients/off-import
-- **Tables (R/W):** ingredients RW, ingredient_categories, ingredient_user_categories, ingredient_allergens, allergen_tags (14 seeded), off_products R
+- **Description:** Own and shared ingredients with per-user categories, allergens, search, barcode, OFF import, quick-create dialogs, name/brand normalisation and `off_aligned` flag. "Move uses" repoints the user's own meals, cheat items, recipes, nutritionist plan and customizations from one ingredient to another. Rules: both ingredients visible to the user, different, with the same unit; rows counted in pieces (meal items, recipe ingredients, plan items) stay where they are when the two piece weights differ, and are reported; a row that would collide with an existing one stays; other users' data and the source ingredient are untouched.
+- **Modules:** internal/app (ingredients_handlers.go 1300+ lines, categories_handlers.go, quick_handlers.go), internal/db (ingredients.go, ingredient_normalize.go, ingredient_move.go)
+- **Routes / interfaces:** /ingredients*, /quick/ingredient, /quick/recipe, POST /ingredients/off-import, POST /ingredients/{id}/move
+- **Tables (R/W):** ingredients RW, ingredient_categories, ingredient_user_categories, ingredient_allergens, allergen_tags (14 seeded), off_products R; move uses W: meal_items, meal_cheat_items, recipe_ingredients, nutritionist_meal_items, meal_item_customizations
 - **Business rules:** R-28, R-32
 - **Edge cases:** Catalogue shared across all users on normal installs (intent unconfirmed); ALL-CAPS lowercased only if >= 4 letters and none lowercase; names capped at 200 runes; search 60/min/IP; `ingredients.category_id` is stale; no delete function (retire via superseded_by).
 - **Existing tests:** ingredient_*_test.go, quick_barcode_test.go, search_*_test.go, off_thumb_test.go, db/ingredient_normalize_test.go
@@ -512,9 +512,11 @@ Capabilities that exist in the raw audits without an own F-entry, and where they
 - **Description:** User data JSON download; per-week export and import of a plan.
 - **Modules:** internal/app (export_handlers.go, settings_handlers.go)
 - **Routes / interfaces:** GET /settings/export, GET /week/{start}/export, POST /week/{start}/import
-- **Tables (R/W):** users, weight_logs, water_logs, workout_logs, recipes (user export); plan tables (week export/import)
+- **Tables (R/W):** users, weight_logs, water_logs, workout_logs, recipes (user export); plan tables (week export/import; both create the week's `weekly_plans` row if missing, so export writes on read)
 - **Business rules:** —
-- **Edge cases:** User export is incomplete (profile, weight/water/workout logs, recipes only; router comment calls it GDPR export); week import format stability is part of parity; import validation not read in detail.
+- **Edge cases:** User export is incomplete (profile, weight/water/workout logs, recipes only; router comment calls it GDPR export). Its recipes are the visible ones: other users' public recipes in the user's catalogue are included, the user's own drafts are not (DEF-38). Week import format stability is part of parity.
+- **Week CSV (export):** comma separated; Italian header `giorno,pasto,tipo,nome,quantita,unita,kcal,proteine,carbs,grassi`, plus a last `ora` column only when the user shows meal times; days `Lunedi` to `Domenica` without accents; `tipo` is `ingrediente`, `ricetta` (unit `porzioni`) or `promemoria` (reminders, only with `ora`); quantity up to 2 decimals, nutrition with 1; a meal with cheats exports its cheat items instead of the planned ones.
+- **Week CSV (import):** multipart field `csv_file` (the 2 MB in the code is the in-memory buffer, not a size cap); only `ingrediente` rows are kept, so recipe rows are lost; the meal must already exist and match by day and name (case ignored, reminders excluded); the ingredient must match the name exactly, case ignored, among the first 5 search results; quantity > 0, comma or dot; a unit other than `pz` or `ml` becomes `g`; items are added to the existing ones (cheat rows come back as planned items); missing meals and ingredients are listed in the flash message, other bad rows are skipped silently.
 - **Existing tests:** export_handlers_test.go
 - **New implementation:** TBD (pending 03/04)
 
@@ -533,8 +535,8 @@ Capabilities that exist in the raw audits without an own F-entry, and where they
 ### F-039 Price stores (plugins) and price estimate
 - **Sources:** F-HTTP-32, F-DOM-16
 - **Priority:** P2 | **Criticality:** Medium
-- **Description:** Connect built-in or custom store plugins (URL templates + sealed token), order/enable/test, product search, availability, price estimate in whole packs for the shopping list.
-- **Modules:** internal/stores, internal/app (stores_handlers.go), internal/db (stores.go), internal/notify (SafeClient)
+- **Description:** Connect built-in or custom store plugins (URL templates + sealed token), order/enable/test, product search, availability, price estimate in whole packs for the shopping list. The search sources (the stores and OpenFoodFacts) are ordered by dragging their grip (dnd.js, pages/stores.html) or with the always visible up and down arrows (reorder.js).
+- **Modules:** internal/stores, internal/app (stores_handlers.go), internal/db (stores.go), internal/notify (SafeClient), static/js dnd.js/reorder.js
 - **Routes / interfaces:** /settings/stores*, POST /shopping-list/{id}/prices, /shopping-list/prices-notice
 - **Tables (R/W):** store_plugins RW (token sealed AES-GCM, key = SHA-256 of SECRET_KEY), ingredient_store_products RW, ingredients (import)
 - **Business rules:** R-24, R-25, R-26, R-27

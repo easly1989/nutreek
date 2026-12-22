@@ -8,7 +8,7 @@ Method note: the route table in §1 was extracted mechanically from `internal/ap
 
 Key facts at a glance:
 
-- Go 1.27.2 (`go.mod:3`), chi router, `html/template` embedded in the binary, HTMX 2-style attributes + 29 first-party JS files, Tailwind **v3.4.17** (pinned; never upgrade to v4), SQLite via `modernc.org/sqlite`, sessions with `alexedwards/scs/v2` + `sqlite3store`, CSRF with `justinas/nosurf`, WebAuthn via `go-webauthn`, OIDC via `coreos/go-oidc` + `golang.org/x/oauth2`.
+- Go 1.27.2 (`go.mod:3`), chi router, `html/template` embedded in the binary, HTMX 2-style attributes + 36 first-party JS files, Tailwind **v3.4.17** (pinned; never upgrade to v4), SQLite via `modernc.org/sqlite`, sessions with `alexedwards/scs/v2` + `sqlite3store`, CSRF with `justinas/nosurf`, WebAuthn via `go-webauthn`, OIDC via `coreos/go-oidc` + `golang.org/x/oauth2`.
 - Two build flavours: normal and `-tags demo` (public sandbox; removes login/register, admin/API, owner features — see §3.8 and `cmd/nutreek/demo_on.go`).
 - Several features are **conditionally mounted** (passkeys, 2FA, SMTP password reset, OIDC, update checker, demo). A port must reproduce the mount conditions, not just the paths.
 
@@ -754,7 +754,7 @@ Config validation interplay (config.go:204-219): SMTP host ⇒ needs BASE_URL an
 - **Routes:** GET / ?start=, GET /days/{date}, POST /meals, /meals/reorder, /meals/{id}/delete, /meals/{id}/time, /meals/{id}/items*, /meal-items/{id}*, /week/add|meal|workout|reminder, POST /reminders
 - **Templates:** pages/dashboard, partials/day_card, day_pill, add_chooser, reminder_form
 - **Code:** plan_handlers.go (≈1250 lines), add_handlers.go, meal_time_handlers.go, static/js/day_tabs.js, day_swipe.js, dnd.js, week_queue.js
-- **Data touched:** plans, meals, meal_items, reminders
+- **Data touched:** plans, meals (reminders are meals rows with is_reminder = 1), meal_items
 - **Edge cases:** 409 on reorder conflicts; X-Week-Queue → 204; OOB pill swap; push-url on day change.
 - **Tests:** plan_handlers_test.go, plan_select_test.go, plan_kcal_test.go, day_swipe_test.go, week_queue_test.go, meal_time_handlers_test.go
 - **Issues/criticisms:** Largest handler file; heavy fragment logic is the hardest piece to port.
