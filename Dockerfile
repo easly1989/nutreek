@@ -56,6 +56,7 @@ COPY --from=go-builder /out/nutreek /app/nutreek
 COPY --from=go-builder --chown=65532:65532 /out/data /data
 ENV NUTREEK_ADDR=:8080 \
     NUTREEK_DB_PATH=/data/nutreek.db \
+    NUTREEK_BACKUP_DIR=/data/backups \
     NUTREEK_ENV=prod
 EXPOSE 8080
 USER nonroot:nonroot

@@ -31,3 +31,17 @@ func TestDockerfileCopiesEveryTailwindContentFolder(t *testing.T) {
 		}
 	}
 }
+
+// The image works in /app, outside the volume: the default ./data/backups would put
+// the backups in the container, where recreating it deletes them.
+func TestDockerfileKeepsBackupsInTheVolume(t *testing.T) {
+	docker, err := os.ReadFile("../../Dockerfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, runtime, ok := strings.Cut(string(docker), "FROM gcr.io/distroless")
+	set := regexp.MustCompile(`(?m)^\s*(ENV\s+)?NUTREEK_BACKUP_DIR=/data/`)
+	if !ok || !strings.Contains(runtime, `VOLUME ["/data"]`) || !set.MatchString(runtime) {
+		t.Error("the runtime stage must set NUTREEK_BACKUP_DIR inside the /data volume")
+	}
+}
