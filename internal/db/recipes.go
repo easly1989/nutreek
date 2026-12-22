@@ -567,24 +567,66 @@ func (r *Recipes) Duplicate(ctx context.Context, srcID, userID int64, newName st
 	if err != nil {
 		return 0, fmt.Errorf("last insert id: %w", err)
 	}
-	for _, it := range src.Items {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, sort_order, quantity_unit)
-			VALUES (?, ?, ?, ?, ?)
-		`, newID, it.IngredientID, it.Quantity, it.SortOrder, it.QuantityUnit); err != nil {
-			return 0, fmt.Errorf("copy item: %w", err)
-		}
-	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO recipe_photos (recipe_id, photo, thumb, etag)
-		SELECT ?, photo, thumb, etag FROM recipe_photos WHERE recipe_id = ?
-	`, newID, srcID); err != nil {
-		return 0, fmt.Errorf("copy photo: %w", err)
+	if err := copyRecipeContents(ctx, tx, srcID, newID); err != nil {
+		return 0, err
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("commit duplicate: %w", err)
 	}
 	return newID, nil
+}
+
+// copyRecipeContents gives the recipe dstID the ingredients and the photo of srcID.
+func copyRecipeContents(ctx context.Context, tx *sql.Tx, srcID, dstID int64) error {
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, sort_order, quantity_unit)
+		SELECT ?, ingredient_id, quantity, sort_order, quantity_unit FROM recipe_ingredients WHERE recipe_id = ?
+	`, dstID, srcID); err != nil {
+		return fmt.Errorf("copy items: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO recipe_photos (recipe_id, photo, thumb, etag)
+		SELECT ?, photo, thumb, etag FROM recipe_photos WHERE recipe_id = ?
+	`, dstID, srcID); err != nil {
+		return fmt.Errorf("copy photo: %w", err)
+	}
+	return nil
+}
+
+// copyRecipeTo gives userID a private copy of the recipe srcID, adding " (2)",
+// " (3)", … to name when they already have it. A private source gives its name,
+// servings and ingredients only: userID never could read its description or photo.
+func copyRecipeTo(ctx context.Context, tx *sql.Tx, srcID, userID int64, name string) (int64, error) {
+	const nameMax = 200 // the app's MaxNameLen: a longer copy could not be saved again
+	newName := name
+	for n := 2; ; n++ {
+		res, err := tx.ExecContext(ctx, `
+			INSERT INTO recipes (user_id, name, description, servings, is_public, is_draft, created_at, updated_at)
+			SELECT ?, ?, CASE WHEN is_public = 1 THEN description END, servings, 0, is_draft, created_at, updated_at
+			FROM recipes WHERE id = ?
+		`, userID, newName, srcID)
+		if isUniqueRecipeNameErr(err) {
+			suffix := fmt.Sprintf(" (%d)", n)
+			base := []rune(name)
+			newName = string(base[:min(len(base), nameMax-len(suffix))]) + suffix
+			continue
+		}
+		if err != nil {
+			return 0, fmt.Errorf("copy recipe: %w", err)
+		}
+		newID, err := res.LastInsertId()
+		if err != nil {
+			return 0, fmt.Errorf("last insert id: %w", err)
+		}
+		if err := copyRecipeContents(ctx, tx, srcID, newID); err != nil {
+			return 0, err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM recipe_photos WHERE recipe_id = ?
+			AND (SELECT is_public FROM recipes WHERE id = ?) = 0`, newID, srcID); err != nil {
+			return 0, fmt.Errorf("drop private photo: %w", err)
+		}
+		return newID, nil
+	}
 }
 
 // BulkDelete deletes several of the user's recipes. It returns how many were

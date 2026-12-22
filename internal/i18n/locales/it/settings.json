@@ -67,7 +67,7 @@
   "settings.tokens.premium_note": "Creare token fa parte di Premium.",
   "settings.tokens.see_includes": "Scopri cosa include",
   "settings.delete.title": "Elimina account",
-  "settings.delete.desc": "Cancella per sempre piani, ricette, pesate e tutto il resto (GDPR art. 17).",
+  "settings.delete.desc": "Cancella per sempre i tuoi piani, ricette, pesate e tutto il resto (GDPR art. 17). Delle tue ricette usate nei pasti o nei piani di altri resta a loro una copia privata, e gli ingredienti che hai aggiunto restano nel catalogo comune senza il tuo nome.",
   "settings.delete.confirm": "Eliminare l'account e tutti i dati? Non si può annullare.",
   "settings.delete.password": "Conferma con la password",
   "settings.delete.submit": "Elimina account",
