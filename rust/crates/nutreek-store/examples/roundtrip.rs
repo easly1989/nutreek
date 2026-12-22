@@ -2,6 +2,8 @@
 //!
 //!     roundtrip write <file>    checks it, searches it, writes rows; prints the search results
 //!     roundtrip verify <file>   checks it again after the Go app has written to it
+//!     roundtrip probe <file>    for a copy of a real database: checks it, writes and removes one
+//!                               made-up product, checks it again; prints no data
 //!
 //! A panic is a failed check.
 
@@ -30,7 +32,7 @@ const SEARCHES: [&str; 14] = [
 fn main() -> rusqlite::Result<()> {
     let args: Vec<_> = std::env::args().collect();
     let [_, mode, file] = args.as_slice() else {
-        panic!("roundtrip write|verify <file>");
+        panic!("roundtrip write|verify|probe <file>");
     };
     let mut db = open(file)?;
     match mode.as_str() {
@@ -40,6 +42,10 @@ fn main() -> rusqlite::Result<()> {
             for q in SEARCHES {
                 println!("{q}\t{}", search(&db, q)?.join(" "));
             }
+        }
+        "probe" => {
+            check(&db)?;
+            probe(&mut db)?;
         }
         "verify" => {
             let ml: i64 = db.query_row(
@@ -109,6 +115,25 @@ fn search(db: &Connection, q: &str) -> rusqlite::Result<Vec<String>> {
     )?;
     let rows = stmt.query_map([words.collect::<Vec<_>>().join(" ")], |r| r.get(0))?;
     rows.collect()
+}
+
+/// An insert, an update and a delete through the triggers of the index, on a row of its own.
+fn probe(db: &mut Connection) -> rusqlite::Result<()> {
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    tx.execute(
+        "INSERT INTO off_products (barcode, product_name, has_full_nutrients, updated_at)
+         VALUES ('rust-probe', 'Zzrustprobe', 1, 1767571200)",
+        [],
+    )?;
+    assert_eq!(search(&tx, "zzrustprobe")?, ["rust-probe"]);
+    tx.execute(
+        "UPDATE off_products SET product_name = 'Zzrustrenamed' WHERE barcode = 'rust-probe'",
+        [],
+    )?;
+    assert_eq!(search(&tx, "zzrustrenamed")?, ["rust-probe"]);
+    tx.execute("DELETE FROM off_products WHERE barcode = 'rust-probe'", [])?;
+    assert!(search(&tx, "zzrustrenamed")?.is_empty());
+    tx.commit()
 }
 
 /// Rows in Go's formats: an insert, an update and a delete through the triggers of the index, and

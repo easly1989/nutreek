@@ -12,7 +12,7 @@
 - Candidates must reach the generator in Go's order: the shuffle moves positions, so another `ORDER BY` gives another plan.
 - The table of 607 numbers is copied from Go under its BSD licence (text in `go_rand_table.rs`). The binary and the image must carry that notice by the release (P18).
 
-## Decision for the owner
-OQ-34: keep exact equality (recommended: it is done and small), or test the invariants only.
+## Decision
+OQ-34, the owner, 2026-12-23: keep exact equality with Go.
 
 Only CI can prove the arm64 half. These notes were written on Windows, amd64, MSVC, without Docker.

@@ -1,6 +1,6 @@
 # Check 5: rusqlite on a database of the Go app
 
-**Verdict: yes, in both directions**, on a `perf/gen` file (57 migrations). The copy of a real file (OQ-02) is still to be tried: same command, other source.
+**Verdict: yes, in both directions**, on a `perf/gen` file (57 migrations). The copy of a real file (OQ-02) is still to be tried, with `cargo run -p nutreek-store --example roundtrip -- probe <copy>` from `rust/`.
 
 ## Evidence
 `python3 rust/roundtrip.py`:
