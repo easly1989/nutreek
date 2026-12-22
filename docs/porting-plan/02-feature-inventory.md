@@ -367,7 +367,7 @@ Capabilities that exist in the raw audits without an own F-entry, and where they
 - **Priority:** P1 | **Criticality:** Medium
 - **Description:** Plan of meal types, variations and foods that feeds the generator; picker with live search.
 - **Modules:** internal/app (nutritionist_handlers.go), internal/db (nutritionist.go)
-- **Routes / interfaces:** /piano-nutrizionale (the page); GET /nutrizionista (only this one redirects to it); /nutrizionista/* are live editing endpoints (picker, meal types, variations, add-food dialog, items)
+- **Routes / interfaces:** /piano-nutrizionale (the page); GET /nutrizionista is a plain 302 alias to it; the other /nutrizionista/* routes are live editing endpoints (picker, meal types, variations, add-food dialog, items), and their POSTs redirect back to the page after saving
 - **Tables (R/W):** nutritionist_plans, nutritionist_meal_types, nutritionist_meal_variations, nutritionist_meal_items (RW)
 - **Business rules:** R-13, R-22 (effective plan)
 - **Edge cases:** One active plan per user (partial unique index); SET NULL FKs conflict with CHECK so recipes in plan items cannot be deleted (DEF-03); Italian default plan name stored on rows; Italian URL is contract.
@@ -516,7 +516,7 @@ Capabilities that exist in the raw audits without an own F-entry, and where they
 - **Business rules:** —
 - **Edge cases:** User export is incomplete (profile, weight/water/workout logs, recipes only; router comment calls it GDPR export). Its recipes are the visible ones: other users' public recipes in the user's catalogue are included, the user's own drafts are not (DEF-38). Week import format stability is part of parity.
 - **Week CSV (export):** comma separated; Italian header `giorno,pasto,tipo,nome,quantita,unita,kcal,proteine,carbs,grassi`, plus a last `ora` column only when the user shows meal times; days `Lunedi` to `Domenica` without accents; `tipo` is `ingrediente`, `ricetta` (unit `porzioni`) or `promemoria` (reminders, only with `ora`); quantity up to 2 decimals, nutrition with 1; a meal with cheats exports its cheat items instead of the planned ones.
-- **Week CSV (import):** multipart field `csv_file` (the 2 MB in the code is the in-memory buffer, not a size cap); only `ingrediente` rows are kept, so recipe rows are lost; the meal must already exist and match by day and name (case ignored, reminders excluded); the ingredient must match the name exactly, case ignored, among the first 5 search results; quantity > 0, comma or dot; a unit other than `pz` or `ml` becomes `g`; items are added to the existing ones (cheat rows come back as planned items); missing meals and ingredients are listed in the flash message, other bad rows are skipped silently.
+- **Week CSV (import):** multipart field `csv_file` (the 2 MB in the code is the in-memory buffer, not a size cap); only `ingrediente` rows are kept, so recipe rows are lost; the meal must already exist and match by day and name (case ignored, reminders excluded); the ingredient must match the name exactly, case ignored, among the first 5 search results; quantity > 0, comma or dot; a unit other than `pz` or `ml` becomes `g`; items are added to the existing ones (cheat rows come back as planned items); missing meals and ingredients are listed in the flash message, other bad rows are skipped silently; a row with a different column count from the header, or malformed quoting, rejects the whole file.
 - **Existing tests:** export_handlers_test.go
 - **New implementation:** TBD (pending 03/04)
 
