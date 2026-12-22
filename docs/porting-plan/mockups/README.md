@@ -30,10 +30,11 @@ Not in the sample data, so placeholders: water amount, which Sara quantities are
 
 **[a-add-flow.html](a-add-flow.html)** - the single global [+] (docked in the phone bottom nav, primary "Aggiungi" button on desktop) is the only entry point for adding food; the per-meal "Aggiungi" and "Registra uno sgarro" buttons are removed from every meal card (also in `direction-a.html` and the household file). Same fictional people and foods as above. Specified in `../07-ux-ui-redesign.md` sections 3.4 and 5.1.
 
-0. Phone - Oggi: meal cards with only a "..." menu, opened on an empty Pranzo ("Aggiungi a Pranzo", "Aggiungi uno sgarro a Pranzo"), [+] highlighted.
+0. Phone - Oggi: meal cards with only a "..." menu, opened on Pranzo with all its actions: add, add a cheat, change the time, who eats or skips (Luca, Sara), delete the meal; [+] highlighted.
 1. Phone - sheet step 1: search field with barcode button, tabs Ingredienti / Ricette / Recenti, results with kcal per 100 g.
-2. Phone - sheet step 2: day chips (default Oggi), meal chips (Colazione, Spuntino mattina, Pranzo, Spuntino pomeriggio, Cena; preselected from the current time), quantity stepper with presets, per-person quantities (factor / custom / does not eat; only when the household has more than one person), "Sgarro" switch with a one-line explanation (counts in the day totals, excluded from the shopping list), confirm button "Aggiungi a Pranzo".
+2. Phone - sheet step 2: day chips (default Oggi), meal chips (Colazione, Spuntino mattina, Pranzo, Spuntino pomeriggio, Cena; preselected from the current time), quantity stepper with presets, per-person quantities (factor / custom / does not eat; only when the household has more than one person), "Sgarro" switch with a short explanation (eaten instead of the plan: only the cheat counts in the totals, the whole meal is left out of the shopping list), confirm button "Aggiungi a Pranzo".
 3. Phone - back on Oggi: new row highlighted, totals updated, toast with Annulla.
+   - 3b. Phone - Pranzo with a cheat: planned rows struck through, block "Mangiato al posto del piano", "Annulla sgarro", totals that count only the cheat.
 4. Desktop 1280 px - the same flow as a two-column dialog (search and results left, details right) over the day view; Invio adds, Esc closes.
 
 Long press on a meal card, or the meal's own "..." menu, still opens the same sheet with the meal preset (and Sgarro on for the sgarro entry), so no capability is lost and the server actions are unchanged. `direction-b.html` and `direction-c.html` (reference only) still show their original per-meal add buttons; only the names were anonymised.
@@ -49,7 +50,7 @@ Every other screen of the app, on the same tokens, frames and navigation as `dir
 | File | Screens | Covers |
 |---|---|---|
 | [a-food-recipes.html](a-food-recipes.html) | 14 phone, 3 desktop | ingredient search and detail, custom ingredient, barcode scanner, recipe library, detail, editor, import from URL |
-| [a-plan-shopping.html](a-plan-shopping.html) | 15 phone, 4 desktop | week view and menu, own and coach plan, plan generation, templates, shopping list, stores and prices |
+| [a-plan-shopping.html](a-plan-shopping.html) | 17 phone, 4 desktop | week view and menu, own and coach plan, plan generation, templates, shopping list (13b: pantry check with "Un po'" and quantity; 13c: own order), stores and prices |
 | [a-progress-profile.html](a-progress-profile.html) | 20 phone, 3 desktop | statistics and TDEE, weight, workouts, water, profile and goals, onboarding, tour, coach, premium gating |
 | [a-account-settings.html](a-account-settings.html) | 22 phone, 4 desktop | Tu hub, appearance and language, meals and times, notifications, data export and import, API tokens, security (password, TOTP, recovery codes, passkeys, SSO), account deletion, PWA install, update and offline banners |
 | [a-auth-admin.html](a-auth-admin.html) | 25 phone, 5 desktop | login, register, password reset, MFA challenge, SSO link, error pages, landing and demo, admin |

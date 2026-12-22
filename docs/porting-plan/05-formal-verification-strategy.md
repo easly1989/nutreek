@@ -48,7 +48,7 @@ Facts: macros are raw `float64` (`Ingredient{KcalPer100, ProteinPer100, ...} -> 
 |----------|------|-------|
 | Every function total, no panic, no overflow for **all** inputs (including NaN/Inf, because the Go code accepts them) | P | Float ops need no overflow proof; the dialect allows NaN. This is the cheap guarantee |
 | `Grams(q, unit, ing)`: for `unit in {g, ml}` returns `q`; for `pz` returns `q * unit_weight` iff `unit_weight > 0` (else the Go fallback; confirm with oracle) | P (shape) + T (values vs Go) | Piece rule R-02 edge: `pz` without unit weight |
-| Under the **decode precondition** `finite(x) && 0 <= x <= B` for stored nutrients and quantities: all Macros fields finite, `>= 0` | P | `B` = bounds enforced where values enter (HTTP validation / OFF plausibility: kcal <= 900, P+C+F <= 105 per 100 g; user-entered ranges to be read from the handlers: NYV). The decoder rejects non-finite stored values (DV-05) |
+| Under the **decode precondition** `finite(x) && 0 <= x <= B` for stored nutrients and quantities: all Macros fields finite, `>= 0` | P | `B` = bounds enforced where values enter (HTTP validation / OFF plausibility: kcal <= 900, P+C+F <= 105 per 100 g; user-entered ranges to be read from the handlers: NYV). The decoder rejects non-finite stored values (DV-15) |
 | Monotonic in quantity and each nutrient (IEEE multiplication/addition by non-negative operands is monotone) | P if the AnTT float theory exposes monotonic rounding, else T (property test) | Do not claim linearity: float is not linear; claim "within k ulp of real linear" only as T |
 | Macros sum over a meal equals Go bit-for-bit | T | Same operation order; differential vectors; order of recipe items fixed by id, document if Go order is DB order |
 | Workout kcal: result finite, `result * 10` integral (within the float model), `result >= 0` for non-negative inputs; `|result - kcalPerHour/60*minutes| <= 0.05 + eps` | P (bounds) with `round_half_away` theorem | Range of inputs from handler validation (NYV) |
@@ -91,7 +91,7 @@ Facts: macros are raw `float64` (`Ingredient{KcalPer100, ProteinPer100, ...} -> 
 | Property | Cat. | Notes |
 |----------|------|-------|
 | Weeks `w in 0..week_count-1`, `week_count` clamped to `[1,4]`, week start normalised to Monday (`MondayOf`) | P | Civil-date model in `nt_time` |
-| Per-ingredient total equals the multiset sum of contributions: each plan item, recipe item (scaled `Quantity/Servings`), household need contributes exactly once; cheat meals and owner-skipped items contribute zero; `Servings <= 0` contributes zero | P over a **ghost exact model** (contributions as exact rationals) + T on f64 | Float totals are order-dependent. Go adds in map-iteration order (random run to run); Rattle fixes a deterministic order (by ingredient id then insertion), DV-06. Statement of tolerance: `|total - exact| <= n * 2^-52 * sum|terms|`, proved if the float theory permits, else T |
+| Per-ingredient total equals the multiset sum of contributions: each plan item, recipe item (scaled `Quantity/Servings`), household need contributes exactly once; cheat meals and owner-skipped items contribute zero; `Servings <= 0` contributes zero | P over a **ghost exact model** (contributions as exact rationals) + T on f64 | Float totals are order-dependent. Go adds in map-iteration order (random run to run); Rattle fixes a deterministic order (by ingredient id then insertion), DV-16. Statement of tolerance: `|total - exact| <= n * 2^-52 * sum|terms|`, proved if the float theory permits, else T |
 | Conservation: `total == owner + sum(shares)` (household non-empty) | same split: structure P, float equality **not** claimed (the Go code does not guarantee it either); manual edits and merge-undo break it by design until next Generate (audit) | |
 | Idempotence: `Generate` twice on unchanged plans yields the same rows | P for the pure aggregation function (it is a function); T for the stored result (sort_order and `checked` rule) | |
 | `checked` preserved iff previously checked and `|qty - prev.qty| < 0.01`; `ignored` preserved unconditionally | P | Pure predicate over (prev, new) |
@@ -136,7 +136,7 @@ Note: authentication flows were not extracted in detail for this document (cross
 | Constant-time comparison of secrets | NYV (no timing model in the docs found); implemented branch-free, tested for functional equality only | |
 | Login/registration rate limit: fixed window; `count <= limit` admitted per window; window prune at most once per window; IPv6 bucketed by /64 (mask correctness) | P (arith, bucket function), T (concurrency) | |
 | `client_ip(peer, xff, trusted)`: if peer not trusted -> peer; else walk the XFF chain right-to-left until the first untrusted/parsable address; stop at first unparsable entry; result is `peer` or an element of the chain | P | Proxy header sanitation is A-05 |
-| **CSRF structural guarantee**: every route with a mutating method carries a `Guard` that is `Csrf`, `Bearer`, or `AdminToken`; no route can be registered without | P (router constructor contract) | DV-02 decides whether Bearer routes are exempt |
+| **CSRF structural guarantee**: every route with a mutating method carries a `Guard` that is `Csrf`, `Bearer`, or `AdminToken`; no route can be registered without | P (router constructor contract) | DV-01 decides whether Bearer routes are exempt |
 | CSRF token check: masked token, cookie vs form field/header; same-origin Referer rule using `X-Forwarded-Proto` only from trusted proxy | P (pure check), T (browser flows) | Implementation re-written, not a port of nosurf: correctness against the Go behaviour is T via the corpus |
 | Authorization: every repository call that takes a resource id also takes the authenticated `UserId`; handler cannot obtain `UserId` except from a verified session (`Authenticated<UserId>` newtype with private constructor) | P (type-level) / T (cross-tenant matrix) | Row-level isolation in SQL is A-01 |
 | TOTP (RFC 6238): window logic, 6 digits, base32 secret decoding | P (totality, window arithmetic), T (RFC vectors via S8) | HMAC-SHA1/256 correctness T |
@@ -144,16 +144,19 @@ Note: authentication flows were not extracted in detail for this document (cross
 | API token auth: `missing token` / `invalid token` / `internal error` JSON mapping, feature gate `api_access` | P (mapping), T | |
 | Admin token endpoints: 404 if `NUTREEK_ADMIN_TOKEN` empty, 403 if wrong, 30/min/IP | P (decision), T | Constant-time compare NYV |
 
-### 3.8 Migrations and persistence (database audit, 57 goose migrations, 19 tables)
+### 3.8 Migrations and persistence (database audit, 57 goose migrations, 56 tables)
+The new app does not run the goose migrations on an existing file: that file is already at 57. It has its own forward-only runner with one version table, `schema_meta`; `goose_db_version` is read once and never written (doc 09 s2.3). The 57 files are replayed only to build the baseline snapshot for fresh installs and tests.
+
 | Property | Cat. | Notes |
 |----------|------|-------|
 | Runner state machine: applies each pending version exactly once in ascending order; records version only after the migration succeeded; on failure the version table is unchanged and the process stops before serving | P at the model level (abstract executor trait) | Real atomicity is A-01 (DDL transactional in SQLite) |
-| `-- +goose` annotation parser (Up/Down, StatementBegin/End, NO TRANSACTION) is total on arbitrary text and handles the annotations used by the 57 files | P (totality), T (all 57 files parsed to the same statements as goose: oracle comparison) | Whether any migration is a Go function: NYV (S17) |
-| Migration SQL embedded verbatim: SHA-256 of each file equals the hash stored in `migrations.sha256` generated from the Go repo | T (CI check) | Not proved: it is a build artefact check |
-| Schema equivalence: after running both runners on an empty DB, `sqlite_schema` dumps are equal; `foreign_key_check` and `integrity_check` empty on migrated snapshots | T | |
+| Phase A rule: a migration that adds a foreign key, unique index, trigger or CHECK on or referencing a Go table, rebuilds or drops one, or updates its rows is refused | T (MG-17 compares schema and values before and after) | The rule is stated once, in doc 09 s2.3 |
+| Baseline snapshot = result of goose on the 57 files (all plain SQL, no Go function) | T (built with goose itself, dump compared) | No annotation parser is needed in Rattle |
+| Baseline SQL embedded verbatim: its SHA-256 equals the hash generated from the Go repo | T (CI check) | Not proved: it is a build artefact check |
+| Schema equivalence: a fresh install of the new app and goose on an empty DB give equal `sqlite_schema` dumps for the Go tables; `foreign_key_check` and `integrity_check` empty on fresh files, no new violation on migrated copies | T | |
 | Pre-flight on real data: FK violations from table-rebuild migrations 0008/0025/0039/0050 (audit suspects `foreign_keys` could not be toggled inside goose transactions) | **NYV** until run on a copy | Output decides whether start-up refuses or only reports |
-| `NO TRANSACTION` migration 0036 (`auto_vacuum=INCREMENTAL` + one-off `VACUUM`): needs about 2x disk at first start | T (large synthetic DB), A | |
-| Row decoders: total, reject NULL where NOT NULL, NaN/Inf (DV-05), out-of-range enum text | P (totality), T | |
+| Migration 0036 (`auto_vacuum=INCREMENTAL` + one-off `VACUUM`) already ran in every existing file; a fresh file sets `auto_vacuum` at creation, so the new app never runs a start-up `VACUUM` | T | |
+| Row decoders: total, reject NULL where NOT NULL, NaN/Inf (DV-15), out-of-range enum text | P (totality), T | |
 | SQL builders: placeholder-list builder yields exactly `n` `?` for `n >= 1`, chunk size below the variable limit; no user data concatenated in SQL | P (builder contracts); T (lint: no formatted SQL other than through the builders) | |
 | FTS match builder (R-29): output consists only of quoted tokens `"tok"*` joined by space, with `"` doubled; tokens are maximal letter/digit runs; empty -> none | P | Injection-safety property in the audit's words |
 | Transaction wrapper: exactly one of commit/rollback executed on every path, connection always returned to the pool | P (leveled-mutex usage and drop discipline), A (SQLite) | |
@@ -237,7 +240,7 @@ Facts to hold fixed (Go side from the Go specification, to be confirmed by exper
 4. **Evaluation order**: transliterate each expression tree exactly (left-to-right, same parenthesisation, same temporary variables). No reassociation, no `sum()` iterator, no compiler-visible algebra.
 5. **Float to integer conversion**: Go's `int(f)` of an out-of-range float is implementation-defined; Rattle's `FloatCast` saturates and may use `MaybeNan`. Every such cast in the code base (`int(math.Round(price*100))`, `int(math.Ceil(need/size - 1e-9))`, `parseYield` `int(v)`) gets an explicit precondition range from which the cast is **exact**; the proof obligation is that the argument is within `i32`/`i64` range, and saturation is then unreachable.
 6. **NaN/Inf**: the Go code accepts them and propagates (`heightCm = 0` gives +Inf BMI, `BMICategory(NaN)` is "obese"). Rattle domain functions state finite-input contracts where a legitimate caller has validated, and for functions where Go defines behaviour on NaN/Inf that users could trigger (e.g. unvalidated form fields), the function is **total on all f64** and replicates the Go result. Two layers:
-   - Boundary (decode of DB/form/JSON): policy decides (reject vs accept); policy differences from Go are DV entries (DV-05).
+   - Boundary (decode of DB/form/JSON): policy decides (reject vs accept); policy differences from Go are DV entries (DV-15).
    - Core: preconditions `finite(x)` where the proof needs them; callers must discharge them, so a violation is a compile-time proof failure, not a run-time surprise.
 7. **Operators and NaN in Rattle**: as read from REFERENCE, floating operators and `sqrt` come with no-NaN postconditions (so an operand condition rules out `0/0`, `inf-inf`, `0*inf`); `mul_add`, `hypot`, iterator `sum`, and generic `Add` carry no such guarantee. We therefore (a) avoid those, (b) prove the "no NaN" side conditions as preconditions on the domain functions. To confirm exact wording in S3.
 
@@ -254,13 +257,13 @@ Go's templates format floats via `strconv`/`fmt` (`%.0f`, `%.1f`, shortest `-1` 
 - Fixed precision: correct rounding of the **exact** binary value, ties (exactly representable half cases like 0.5, 2.5) to even, as Go's `strconv` does. Implementation by exact big-integer arithmetic. Category: **T** (exhaustive differential on decimals with up to the displayed precision over the UI value ranges, plus random doubles), partial P (never panics, output length bound).
 - Shortest round-trip printing (if used): Ryu/Grisu-class algorithm; **T** only (differential on random bit patterns, 10^7 samples planned, edge classes: subnormals, powers of two, boundaries).
 - Parsing `ParseFloat`: correct rounding (Eisel-Lemire fast path + exact fallback); grammar includes `inf`, `nan`, hex floats, exponent forms. **T** (round-trip with printer, differential on decimal strings with up to 20 digits, edge cases near halfway) - **not yet verified** for full conformance. User-typed forms with comma decimals are normalised before parsing according to the handler (inventory needed). Reject-vs-accept of `nan`/`inf` input is a boundary policy decision (DV).
-- SQLite float storage: bound as 8-byte IEEE, read back bit-exact (A-01); never rely on SQLite's float-to-text conversion (it prints 15 significant digits). NaN becomes NULL in SQLite, `Inf` is stored: decode rejects (DV-05).
+- SQLite float storage: bound as 8-byte IEEE, read back bit-exact (A-01); never rely on SQLite's float-to-text conversion (it prints 15 significant digits). NaN becomes NULL in SQLite, `Inf` is stored: decode rejects (DV-15).
 
 ### 6.4 Integer arithmetic
 All counters, ids, cents and times are fixed-width integers with documented bounds in newtypes; Rust-dialect semantics panic on overflow, so every operation must be proved non-overflowing (this is the main routine proof burden). Money in integer cents; times in `i64` seconds; sizes in `u64`.
 
 ## 7. Migrations as a verification target (summary)
-See 3.8. Three-layer approach: (1) proved runner model; (2) tested equivalence with goose on the 57 files and on empty/seeded DBs; (3) assumed SQLite DDL semantics, plus a **mandatory dry run on a copy of the owner's database** (read-only copy, owner-approved) producing `foreign_key_check`, `integrity_check`, row-count and data-quality reports.
+See 3.8. Three-layer approach: (1) proved runner model; (2) tested equality of the baseline snapshot with goose on the 57 files, and of old and new values on seeded DBs (MG-17); (3) assumed SQLite DDL semantics, plus a **mandatory dry run on a copy of the owner's database** (read-only copy, owner-approved) producing `foreign_key_check`, `integrity_check`, row-count and data-quality reports.
 
 ## 8. Known gaps and risks in this strategy
 1. **Spec = Go transliteration.** Defects in the Go behaviour are re-proved faithfully. The deviation register is the only legitimate way to change behaviour. Candidate list from the audit: `parseYield` negative servings; `v1.-2.3` semver; fail-open gating; Recipe import DNS window; merge-cycle termination only by hop bound; `Ratio == 1` float equality.
@@ -281,6 +284,6 @@ See 3.8. Three-layer approach: (1) proved runner model; (2) tested equivalence w
 | Household | all arithmetic contracts, validity, capacity at model level | ownership matrix | SQLite serialisation | - |
 | Premium/subscription | whole decision table, monotone expiry | cache concurrency | clock | fail-open policy decision |
 | Auth/session | session predicate, cookie flags, client IP, CSRF structure, authorization types | bcrypt/TOTP vectors, flows | RNG, proxy headers, helper crypto | reset/2FA/token specs, timing |
-| Migrations | runner model, parser totality | goose equivalence, schema equality, dry run | SQLite DDL, FTS compat | FK violations in live data |
+| Migrations | runner model | baseline equals goose, Phase A rule, dry run | SQLite DDL, FTS compat | FK violations in live data |
 | Parsers/validators | totality + postconditions | differential on real samples, fuzz | helper codecs | R-23, R-32 |
 | HTTP/HTML | parser/serializer/escape/router totality, structural CSRF guard | corpus DOM parity, fuzz | proxy, std sockets | timeouts, shutdown |

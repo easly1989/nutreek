@@ -22,7 +22,7 @@ Basis: templates and CSS of the current Go/HTMX app (`internal/web/templates`, `
 | 2 | 4 sections (Settimana, Spesa, Libreria, Progressi) + `/tu` hub reached via an avatar | Weight, water, workout, barcode live 2-3 levels deep (`/profile/peso`, `/allenamento`, picker tab) | Global **Add** sheet gives one-tap entry to food, scan, weight, water, workout |
 | 3 | Add food = dialog with tabs, double debounce, barcode in a picker tab | Many steps, small tap areas, quantity typed on a numeric keypad | One **bottom sheet**: search first, scan button inside the search field, quantity stepper with presets |
 | 4 | `modal-host` / `modal-host-2` stacked dialogs | Dialog-on-dialog, focus handling by hand | Max one overlay level; secondary steps push inside the sheet |
-| 5 | Inline scripts, CSP `unsafe-inline` (F-001, F-014) | Security + a11y gaps | Declarative components, no inline script/style, strict CSP |
+| 5 | Inline scripts, CSP `unsafe-inline` (F-001, F-014) | Security + a11y gaps | Declarative components, no inline script/style; a strict CSP becomes possible after cutover (until then Go's CSP stays, `10` DV-03) |
 | 6 | Shopping list HTML about 300 KB (F-015/F-027) | Slow on phones | Sections collapsed by default, virtualised/lazy rendering, delta updates |
 | 7 | Offline only through localStorage queues; no offline page | Unclear sync state, 403 on stale CSRF token on replay (http-ui 2.7) | Visible sync chip, IndexedDB outbox with idempotency key, no CSRF-token replay (section 7) |
 | 8 | Settings are one long page + `/tu` hub | Hard to find, destructive action next to routine ones | Settings split in grouped lists, destructive zone last and confirmed by password |
@@ -108,14 +108,14 @@ Step 2   Giorno   [Ieri] [Oggi*] [Domani] [Altro...]
          Pasto    [Colazione] [Spuntino mattina] [Pranzo*] [Spuntino pomeriggio] [Cena]   (* preselected)
          Quantita  [ - ]  90 g  [ + ]   presets            per person (only if household > 1):
          Luca (base) 90 g | Sara: [Fattore x0,71 -> 64 g] [Personalizzata] [Non lo mangia]
-         Sgarro  [switch]  "Conta nei totali del giorno ma non entra nella lista della spesa."
+         Sgarro  [switch]  "Mangiato al posto del piano: nei totali conta solo lo sgarro e il pasto non entra nella spesa."
 Step 3   [ Aggiungi a Pranzo ]  -> sheet closes, toast "Pasta integrale aggiunta a Pranzo" + Annulla
 ```
 
 - Default day is today; default meal is the slot nearest to the current time (or the meal the user came from), shown as a chip group the user can change before confirming. The confirm label repeats the meal ("Aggiungi a Pranzo").
 - Per-person quantities follow the household rules of 5.8 (base, factor, custom, "non lo mangia") and are hidden for single-person accounts.
-- **Sgarro** switch: cheat items count in the day totals but are excluded from the shopping list, exactly as in the current app. Same server actions as today (add item to meal, record cheat item); only the entry UI changes, so no server contract changes.
-- **Nothing is lost**: the meal's own "..." menu ("Aggiungi a Pranzo", "Aggiungi uno sgarro a Pranzo") or a long press on the meal card opens the same sheet with the meal preset (and the Sgarro switch on for the second entry).
+- **Sgarro** switch: a cheat is what was eaten **instead of** the planned meal, exactly as in the current app (`macros.ForMealEffective`, `internal/db/shopping.go`). As soon as a meal has one cheat, **all its planned items stop counting**: the day totals use only the cheats, and the **whole meal** is skipped when the shopping list is generated. The planned items stay visible, struck through. With the switch on, the per-person block is hidden: a cheat has one quantity and the other people get it scaled by their factor. Same server actions as today (add item to meal, record cheat item); only the entry UI changes.
+- **Nothing is lost**: the meal's own "..." menu (first two entries "Aggiungi a Pranzo", "Aggiungi uno sgarro a Pranzo"; the full menu is in 5.1) or a long press on the meal card opens the same sheet with the meal preset (and the Sgarro switch on for the second entry).
 - With an empty search field, "Recenti" lists the last foods with their last quantity; one tap adds with that quantity to the preselected meal and shows a toast with Undo (5 s). "Aggiungi e continua" keeps the sheet open for the next item.
 - Other quick actions (Scansiona, Peso, Acqua +250, Allenamento, Promemoria, Voce spesa, Pasto) stay in the global [+] menu of 3.1 as a row above the search results.
 
@@ -131,7 +131,7 @@ Step 3   [ Aggiungi a Pranzo ]  -> sheet closes, toast "Pasta integrale aggiunta
 - **Errors**: inline next to the field (text + icon + `aria-describedby`), form-level summary at top with links to fields, page-level error card with Retry; network error becomes the **offline chip**, not a modal. 429 becomes a toast "Troppi tentativi, riprova tra N s" with countdown. 403 feature gate becomes the upgrade card.
 - **Sync chip** (top bar, only when relevant): "Offline - 3 modifiche in attesa" / "Sincronizzazione..." / "Aggiornato". Text, not color-only.
 - **Numbers**: tabular figures, Italian formatting (`1.234,5`), units always visible (g, kcal, ml, kg). Grams entered with a stepper (step 5 / 10, long-press repeats, direct typing allowed, `inputmode="decimal"`).
-- **Gestures are shortcuts, never the only way**: swipe between days, swipe-to-tick and drag-reorder (SortableJS today) each have a button/menu equivalent (WCAG 2.5.1, 2.5.7 dragging alternative: "Sposta su/giu" and "Sposta in..." menu).
+- **Gestures are shortcuts, never the only way**: swipe between days, swipe on a shopping row (right = "Ignora" / "Ripristina", left = delete, only for items added by hand; as today) and drag-reorder (SortableJS today) each have a button/menu equivalent (WCAG 2.5.1, 2.5.7 dragging alternative: "Sposta su/giu" and "Sposta in..." menu).
 - **Confirm dialog** replaces `hx-confirm`; destructive button uses danger color and verb ("Elimina ricetta"), never "OK".
 - **Premium-gated** features appear normally with a small "Premium" badge; tapping without access opens the upgrade card (F-045), never a dead end.
 - **Demo mode** (F-048): band at top with role switch; capped actions explain the cap inline.
@@ -147,16 +147,17 @@ Format per feature: **Now** (current flow), **New** (new flow), **Mobile**, **St
 - New (Oggi, `/`):
   1. Header: date with prev/next day arrows and "Oggi" reset; sync chip.
   2. **Summary card**: kcal remaining as the big number (goal minus eaten, plus burned kcal when "workouts in goal" is on, F-026), ring with eaten/goal, three macro bars (P/C/F) with grams eaten/target, adherence badge (F-022).
-  3. **Meals of the day**: one card per meal (name, time, kcal); items as rows (name, quantity, kcal); planned-not-eaten vs eaten shown with a check state. Meal cards have **no "+ Aggiungi" or "Registra uno sgarro" buttons**: adding goes through the single global [+] (3.4); the card header has only a "..." menu (min 44 px) with "Aggiungi a <pasto>" and "Aggiungi uno sgarro a <pasto>", which open the Add sheet with that meal preset (long press on the card does the same). Same server actions as today.
+  3. **Meals of the day**: one card per meal (name, time, kcal); items as rows (name, quantity, kcal); planned-not-eaten vs eaten shown with a check state. Meal cards have **no "+ Aggiungi" or "Registra uno sgarro" buttons**: adding goes through the single global [+] (3.4); the card header has only a "..." menu (min 44 px) with "Aggiungi a <pasto>" and "Aggiungi uno sgarro a <pasto>", which open the Add sheet with that meal preset (long press on the card does the same), followed by every other action the meal has today: **"Cambia l'ora"** (start and optional end; changing it reorders the meals of the day), **who eats** (one entry per person of the household, "Sara salta questo pasto" / "Sara mangia questo pasto"), **"Annulla sgarro"** (only when the meal has cheats, with confirmation) and **"Elimina pasto"** (with confirmation, last, in the danger color). Same server actions as today (`/meals/{mealID}/time`, `/meals/{mealID}/people/{personID}/skip`, `/meals/{mealID}/cheat/clear`, delete). Meals and items keep their drag-and-drop reorder, with "Sposta su / giù" and "Sposta in..." as the alternative.
   4. **Quick tiles**: Acqua (progress + `+250 ml`, undo), Peso (last value, "Registra"), Allenamento (minutes, kcal burned), Streak.
-  5. Cheat meals ("Fuori piano") appear as a flagged row inside the meal and in the total.
+  5. **Cheat state** (drawn in `mockups/a-add-flow.html`, frame 3b): the meal gets the chip "Sgarro" (icon and text, not only color); the planned rows stay in place, struck through and muted, with only move and delete left; below them a block "Mangiato al posto del piano" lists the cheats with their kcal, each with delete, and the button "Annulla sgarro". The kcal of the meal and the day totals count only the cheats.
+  6. **Reminders of the week** (stored as rows of `meals` with `is_reminder`): a dashed card with bell, time, name and note, in time order between the meals; no food, no kcal, no effect on adherence, totals or shopping; its time and note can be edited, and it can be deleted.
 - New (Piano, `/piano?settimana=2026-12-21`): week header (range, prev/next, "Questa settimana"), **day strip** (7 chips with kcal dot and today marker), selected-day detail below; desktop shows the 7 days as a grid. Week menu (...): Applica modello, Copia settimana precedente, Genera dal piano nutrizionale [premium], Azzera settimana, Esporta/Importa settimana.
 - Mobile: swipe left/right changes day (plus arrows and day-strip tap); summary card collapses to a sticky compact bar (kcal left + 3 macro numbers) when scrolled; Add is the only [+], docked in the bottom nav (no per-meal add buttons); item row actions in a trailing "..." menu (min 44 px) opening an action sheet (Modifica quantita, Sostituisci, Sposta, Personalizza, Persone, Elimina).
 - States: empty day -> "Nessun pasto per oggi" + buttons "Aggiungi pasto" / "Copia da ieri" / "Applica modello"; loading -> summary skeleton + 3 meal skeletons; error -> inline retry card, last cached day shown read-only with "Dati non aggiornati" if available. 409 on reorder -> toast "Il pasto e cambiato altrove, ricarico" and refresh.
 
 **F-023 Move item, customize, cheat meals, household split**
 - Now: per-item dialogs `/meal-items/{id}/move|customize|people`, `/meals/{id}/cheat/*`, skip person per meal.
-- New: item action sheet. *Sposta*: choose day (7-day strip) then meal; one confirm. *Personalizza* (recipe items): list of recipe ingredients with steppers, "Ripristina ricetta". *Fuori piano*: from the meal "..." menu -> same food search sheet with the "Fuori piano" toggle on; row shows a flag. *Persone*: list of household members with stepper each (0 = non mangia) and a "Salta pasto" switch per person.
+- New: item action sheet. *Sposta*: choose day (7-day strip) then meal; one confirm. *Personalizza* (recipe items): list of recipe ingredients with steppers, "Ripristina ricetta". *Sgarro*: from the meal "..." menu -> same food search sheet with the "Sgarro" switch on; the meal shows the cheat state of 5.1 until "Annulla sgarro". *Persone*: list of household members with stepper each (0 = non mangia) and a "Salta pasto" switch per person.
 - Mobile: all as bottom sheets with one level; steppers 44 px.
 - States: no household members -> "Persone" hidden; quantity 0 shows "Non mangia"; error on save keeps sheet open with inline message.
 
@@ -173,8 +174,9 @@ Format per feature: **Now** (current flow), **New** (new flow), **Mobile**, **St
 
 **F-001 App shell and navigation**
 - Now: collapsible sidebar, bottom tab bar, flash/error/offline toasts, `modal-host` x2, update banner, demo band.
-- New: section 3 navigation; one **toast region** (`role="status"`, bottom above nav, stacked, 5 s, pause on hover/focus, Undo action), one **dialog/sheet host**, banner slots for update (owner) and demo; skip link "Vai al contenuto"; landmarks `header`, `nav`, `main`, `aside`.
+- New: section 3 navigation; one **toast region** (`role="status"`, bottom above nav, stacked, 5 s, pause on hover/focus, Undo action), one **dialog/sheet host**, banner slots for update (owner), demo and the new-version notice of a page left open across an update (every user, today `updates.js`); skip link "Vai al contenuto"; landmarks `header`, `nav`, `main`, `aside`.
 - Mobile: safe-area insets respected; nav hides on scroll down only if the user setting "nav a scomparsa" is on (default off, avoids hidden primary controls).
+- Kept from today: larger preview of a product image on hover (`zoom.js`, mouse only), long names that scroll slowly in their box and are cut with an ellipsis under reduced motion (`marquee.js`), forms that empty themselves and take the focus back after a success so several entries can be typed in a row (`reset.js`).
 - States: route error pages 404/500 reuse the same card layout with "Torna a Oggi" and "Cerca".
 
 ### 5.2 Food and ingredient search, barcode scanner, OpenFoodFacts (F-021, F-031, F-032, F-019)
@@ -187,7 +189,7 @@ Format per feature: **Now** (current flow), **New** (new flow), **Mobile**, **St
 
 **F-031 Ingredients catalog, categories, OFF import**
 - Now: `/ingredients*` list with filters, create/edit, categories (per user), allergens, barcode, quick-create dialogs `/quick/ingredient`.
-- New: Libreria > Ingredienti: search, filter chips (Miei, Condivisi, categoria, allergene), sort; rows show kcal/100 g and macros; tap -> detail page (values per 100 g, unit weight, allergens as chips with text, barcode, "usato in N ricette"). Edit form in sections (Nome e marca, Valori per 100 g, Pezzo, Categoria, Allergeni, Codice a barre) with live validation (negative values warn, ALL-CAPS normalisation preview). Categories managed in a side list ("Gestisci categorie") with reorder buttons. Quick-create is the same form reduced to name + kcal + P/C/F, opened from the Add sheet.
+- New: Libreria > Ingredienti: search, filter chips (Miei, Condivisi, categoria, allergene), sort; rows show kcal/100 g and macros; tap -> detail page (values per 100 g, unit weight, allergens as chips with text, barcode, "usato in N ricette"). Edit form in sections (Nome e marca, Valori per 100 g, Pezzo, Categoria, Allergeni, Codice a barre) with live validation (negative values warn, ALL-CAPS normalisation preview). Detail "..." menu: **Sposta gli usi** (today `/ingredients/{id}/move`): choose another ingredient with the same unit; the uses in the own meals, cheats, recipes, nutrition plan and customizations move to it, and the result says how many moved and how many stayed (rows in pieces when the piece weights differ). Categories managed in a side list ("Gestisci categorie") with reorder buttons. Quick-create is the same form reduced to name + kcal + P/C/F, opened from the Add sheet.
 - Mobile: single-column form, sticky save bar, numeric inputs with `inputmode="decimal"`.
 - States: empty library -> "Aggiungi il primo alimento o importa da Open Food Facts"; save error inline; duplicate name hint ("Esiste gia, usalo") with link.
 
@@ -260,13 +262,16 @@ Format per feature: **Now** (current flow), **New** (new flow), **Mobile**, **St
 
 ### 5.7 Shopping list (F-027)
 
-- Now: `/shopping-list` from 1-4 weeks; sections to buy / not needed / in cart; tick, ignore, quantity sheets, manual items, merge-similar with undo, copy to another week, group by category/store, price estimate, precheck ("ce l'ho?"), progress card, reorder, swipe; offline queue with `cid`.
+- Now: `/shopping-list` from 1-4 weeks; sections to buy / not needed / in cart; tick, ignore, quantity sheets, manual items, merge-similar with undo, copy from past lists, grouping **none / category / own order** (`shopping_list.html`; there is no grouping by store), price estimate per store, precheck with three answers ("Ce l'ho", "Un po'" with the quantity, "Serve"), progress card, search, collapsible sections, manual reorder, swipe, print, keep-awake; offline queue with `cid`.
 - New flow in the store (the main use):
   1. Tab Spesa opens the current list; top shows progress ("14 su 32") and a week/weeks selector (chip "Questa settimana", "+ settimana").
-  2. Grouped by category (collapsible, order saved); each row: big checkbox (48 px hit area), name, quantity, optional price; **tap the row to tick** (moves to "Nel carrello" with a short animation; Undo toast); long-press or "..." for Quantita, Ignora ("Non serve"), Sposta, Dettagli.
-  3. Bottom area: search/add field with quantity stepper + unit and suggestion list (idempotent adds via client id); barcode scan to add a product.
-  4. Header menu: Controlla dispensa (precheck, all-or-nothing, as a checklist of "Ce l'ho"), Unisci simili (shows pairs, undo), Raggruppa per (categoria / negozio), Stima prezzo [stores], Copia in un'altra settimana, Rigenera, Stampa, Condividi (text copy).
-  5. Persons shares (household) appear as a filter "Di chi" when shares exist.
+  2. Grouped by category (collapsible), or not grouped, or in the user's own order; each row: big checkbox (48 px hit area), name, quantity, optional price; **tap the row to tick** (moves to "Nel carrello" with a short animation; Undo toast); long-press or "..." for Quantita, Ignora ("Non serve"), Sposta, Dettagli.
+  3. Sections "Non servono" and "Nel carrello" are closed by default, show the first names, and stay as the user left them after every update. Swipe right ignores or restores, swipe left deletes a manual item.
+  4. Bottom area: search/add field (typing filters the rows, a section with a match opens; "Aggiungi" adds the text as a manual item) with quantity stepper + unit and suggestion list (idempotent adds via client id); barcode scan to add a product.
+  5. Header menu: **Controllo pre-spesa** (precheck, see below), Unisci simili (shows pairs, undo), **Raggruppa per (Nessuno / Categoria / Mio ordine)**, Riordina (only with "Mio ordine"), Stima prezzo [stores], Copia dalle liste precedenti, Rigenera dai pasti, Stampa, Tieni acceso lo schermo, Condividi (text copy, new).
+     - **Mio ordine**: "Riordina" shows a grip for dragging and up/down buttons on each row; the order is saved per list. Grouping by store would be a new feature: it is not in the current app and is not part of this redesign.
+     - **Controllo pre-spesa**: every row has three choices, "Ce l'ho" (not needed), "Un po'" (opens a field "Ne ho" with quantity and unit, g / ml or pz; the list asks only for the rest) and "Serve". "Fine" applies all of them or none.
+  6. Persons shares (household) appear as a filter "Di chi" when shares exist.
 - Mobile: row height >= 56 px, checkbox on the right for right-handed thumb (setting "Mano sinistra" mirrors it), keep-awake toggle (F-036) in header menu, sync chip always visible when queued.
 - Offline: fully usable (section 7.3): tick/add/ignore/quantity queued, server merge wins on conflict with a toast "Alcune modifiche erano gia state applicate".
 - States: empty -> "Pianifica la settimana per generare la lista" + "Vai al piano" + "Aggiungi voce"; loading -> row skeletons (lists > 100 rows render progressively); error -> list stays on screen with banner; stale generated list when the plan changed -> banner "Il piano e cambiato: aggiorna la lista" (no silent rewrite); everything ticked -> celebratory-free confirmation "Spesa completata" with "Archivia" option.
@@ -324,7 +329,7 @@ General: forms single column, labels always visible, `autocomplete` tokens (`ema
 
 ### 5.14 Import / export (F-037)
 
-- New: Tu > Dati: **Esporta i miei dati** (JSON, size and contents listed; note that export currently covers profile, weight/water/workout logs and recipes), **Esporta settimana** and **Importa settimana** (from Piano week menu, file picker or drag-drop on desktop, preview "Importerai 21 voci, sostituisce 3 pasti" before commit). States: invalid file -> error naming the first failing field; large file -> progress; success toast with link to the week.
+- New: Tu > Dati: **Esporta i miei dati** (JSON, size and contents listed; note that export currently covers profile, weight/water/workout logs and recipes), **Esporta settimana** and **Importa settimana** as CSV (from Piano week menu, file picker or drag-drop on desktop). The format stays today's: fixed Italian columns `giorno,pasto,tipo,nome,quantita,unita,kcal,proteine,carbs,grassi` (plus `ora` when meal times are shown), reminders as `promemoria` rows, cheats exported in place of the plan. The import **adds** the ingredients to meals that exist with the same name and day, replaces nothing, skips recipes and reminders, and names what it did not find; a preview ("Aggiungerai 21 alimenti; 2 non trovati") is new. States: invalid file -> error naming the first failing field; large file -> progress; success toast with link to the week.
 
 ### 5.15 API tokens (F-042)
 
@@ -334,10 +339,11 @@ General: forms single column, labels always visible, `autocomplete` tokens (`ema
 
 - F-041: install prompt flow in section 7; settings "App" shows install state.
 - F-047 (owner): update banner "Nuova versione disponibile" in Tu and Admin (not on every page), button "Come aggiornare" (steps page), dismiss for 24 h. Not shown to non-owners. State: check failed -> neutral "Controllo non riuscito" in Admin only.
+- New-version notice (every user, F-001/F-041): a page left open during an update learns it from `X-Nutreek-Build` on the next answer and offers "Ricarica", as today; see 7.4.
 
 ### 5.17 Public and demo (F-004, F-048)
 
-- **F-004 Landing**: single scrolling page: hero (one sentence, "Prova la demo" + "Accedi" + "Registrati"), three feature blocks with real screenshots (light/dark by `prefers-color-scheme`, `<picture>`), self-hosting note. No carousel. States: registration closed -> button hidden.
+- **F-004 Landing**: single scrolling page: hero (one sentence, "Prova la demo" + "Accedi" + "Registrati"), three feature blocks with real screenshots (light/dark by `prefers-color-scheme`, `<picture>`), self-hosting note. No carousel. Registration is always open, as today (`14` OQ-20), so "Registrati" is always shown.
 - **F-048 Demo**: start page with "Inizia la demo" (and role choice user/coach/client); persistent thin band "Demo - i dati vengono cancellati" with role switch; blocked/capped actions show inline "Non disponibile nella demo".
 
 ### 5.18 Admin and owner (F-043, F-044, F-032 sync, F-045 admin)
@@ -353,7 +359,7 @@ General: forms single column, labels always visible, `autocomplete` tokens (`ema
 | F-003 | Health check | none |
 | F-012 | Rate limiting | surfaces as the 429 toast / form message with countdown |
 | F-013 | CSRF | invisible; failures show "Sessione scaduta, ricarica" with Retry that keeps the form values |
-| F-014 | Security headers, logging | strict CSP possible because no inline scripts |
+| F-014 | Security headers, logging | Go's CSP at cutover; a strict CSP is possible later because the redesigned pages have no inline scripts or handlers (`11` 2.2) |
 | F-015 | Compression | none |
 | F-049 | Boot, scheduling, ops | none (docs) |
 | F-050 | Build, release, CI | build produces a single CSS file from the design tokens; visual and a11y checks in CI (section 8) |
