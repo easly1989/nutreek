@@ -42,7 +42,7 @@
           </div>
           {{if .Slots}}
             <div class="border-t border-border divide-y divide-border" data-sortable="slots" data-sortable-handle="[data-grip]"
-                 data-sort-url="/templates/{{$.Template.ID}}/days/{{.Day}}/slots/reorder">
+                 data-sort-url="/templates/{{$.Template.ID}}/days/{{.Day}}/slots/reorder" data-csrf="{{$.CSRFToken}}">
               {{range .Slots}}
                 <div class="flex items-center gap-2 min-h-[42px] pl-2.5 pr-2 bg-surface" data-id="{{.ID}}">
                   <span data-grip class="w-6 h-8 grid place-items-center text-muted cursor-grab touch-none" title="{{t "templates.edit.drag"}}" aria-hidden="true">{{template "icon_sm" "i-grip"}}</span>
