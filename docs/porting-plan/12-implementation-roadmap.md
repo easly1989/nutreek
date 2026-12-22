@@ -196,7 +196,7 @@ Each phase lists goals, tasks, dependencies, deliverables, acceptance tests, ris
 - **Goals:** turn the audit into checkable contracts; make the oracle runnable.
 - **Tasks:** write one spec per rule family (05 s3) from `domain.md`, re-deriving the unread rules (OQ-48); `contract/routes.tsv` (237 routes: method, pattern, guard, demo flag); deviation register `deviations.md` with one numbering (OQ-52); oracle freeze (commit and image digest), fake-clock oracle build, vector generator (`oracle/gen`, bit patterns), synthetic dataset generator (06 s3.3); run the Go suites once (S-T6); schema ground truth (OQ-51); format and locale inventory (OQ-45); census request to the owner (OQ-02, OQ-41).
 - **Dependencies:** P00. **Deliverables:** specs, `routes.tsv`, `deviations.md`, `oracle/` tools, synthetic snapshot, pinned oracle image.
-- **Acceptance tests:** oracle starts from the pinned image on the synthetic snapshot and answers a scripted login; vector generator is deterministic (two runs, same hash); route count equals 237.
+- **Acceptance tests:** oracle starts from the pinned image on the synthetic snapshot and answers a scripted login; vector generator is deterministic (two runs, same hash); route count equals 237 (the union of the configurations: no single one has all 237, see `contract/README.md`).
 - **Risks:** RK-30, RK-31, RK-39, RK-52. **Done:** specs reviewed; oracle reproducible; U-xx list triaged. **Size:** M.
 
 ### P02 Architecture review and decision freeze

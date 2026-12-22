@@ -116,7 +116,7 @@ Decided 2026-12-20 (OQ-09): until cutover the Rattle UI is a parity UI that repr
 
 ### 2.5 Divergence register (intentional differences)
 
-Every difference found by T5 is classified once. Anything not in this register is a bug in the new app (or a discovery about the oracle that needs an owner decision). Entries are created by owner decisions from `01` section 14 and are listed in `11`. **This table is the canonical numbering**: 04, 05, 06, 11, 13 and 14 cite these ids and define none of their own.
+Every difference found by T5 is classified once. Anything not in this register is a bug in the new app (or a discovery about the oracle that needs an owner decision). Entries are created by owner decisions from `01` section 14 and are listed in `11`. The register is `contract/deviations.md`: 04, 05, 06, 11, 13 and 14 cite its ids and define none of their own; where the table below differs from it, the file wins.
 
 | ID | Divergence | Go behaviour (oracle) | New behaviour | Test asserts |
 |---|---|---|---|---|
