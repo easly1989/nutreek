@@ -1,0 +1,64 @@
+name: Spike outbound
+
+# Check 6 of P04b (docs/porting-plan/spikes/outbound.md). Local mocks only. Uploads nothing.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/rust-rewrite]
+    paths: &paths
+      - rust/spikes/outbound/**
+      - rust/Dockerfile
+      - rust/rust-toolchain.toml
+      - go.mod
+      - go.sum
+      - .github/workflows/spike-outbound.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Static musl (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-latest }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rust/spikes/outbound
+    steps:
+      - uses: actions/checkout@v7
+
+      # tests/push.rs asks the library of the Go app for its keys.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - run: rustup toolchain install
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+
+      # The builder of rust/Dockerfile, with the same packages.
+      - name: Build the tests in the image of the release build
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src/rust/spikes/outbound \
+            -e RUSTUP_TOOLCHAIN=1.99.1 -e CARGO_TARGET_DIR=/src/rust/spikes/outbound/target/musl \
+            rust:1.99.1-alpine sh -c 'apk add --no-cache musl-dev && cargo test --no-run --locked'
+
+      # Static binaries: they run here, outside Alpine, beside Go.
+      - name: Run them
+        run: |
+          count=0
+          for test in $(find target/musl/debug/deps -maxdepth 1 -type f -executable ! -name '*.so'); do
+            file "$test" | tee /dev/stderr | grep -qE 'statically linked|static-pie linked'
+            "$test"
+            count=$((count + 1))
+          done
+          test "$count" -ge 5

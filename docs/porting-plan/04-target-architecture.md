@@ -58,9 +58,9 @@ Guarded destinations (the last three rows) never go through a proxy set in the e
 | Passwords | `bcrypt`, cost 12, existing `$2a$` and `$2b$` hashes; new hashes must be readable by Go. Verifying more than 72 bytes uses the first 72, as Go does; setting one is refused at registration and reset, as Go; on a password change see OQ-59 (P04) |
 | Authenticator app | `totp-rs` or equivalent: SHA-1, 6 digits, 30 s, steps -1/0/+1, and the matched step must be available for the single-use check (P04) |
 | Passkeys | `webauthn-rs`, reading the credentials stored by `go-webauthn` (P04) |
-| Single sign-on | `openidconnect`; the token algorithm must be one the provider advertises (RS256 when it advertises none), never just the token's own `alg`; `none` and HMAC are refused |
+| Single sign-on | `openidconnect`; the token algorithm must be one the provider advertises (RS256 when it advertises none), never just the token's own `alg`; `none` and HMAC are refused. Nine of the ten algorithms below: not ES512, which the crate cannot verify (accepted by the owner, `spikes/outbound.md`) |
 | Signature algorithms | the ten that Go accepts, for passkeys and for SSO: ES256, ES384, ES512, RS256, RS384, RS512, PS256, PS384, PS512, EdDSA. Fewer would lock out existing passkeys or providers (P04) |
-| Web Push | `web-push`: VAPID (ES256) with the stored key pair, RFC 8291 encryption (P04) |
+| Web Push | `web-push-native`: RFC 8291 encryption; the VAPID token (ES256) is signed with `p256` and the stored key pair (`spikes/outbound.md`) |
 | Sealed secrets | `aes-gcm`, Go's envelope exactly (`specs/auth.md` section 11) |
 | Hashes, HMAC, constant-time comparison, random numbers | crates chosen in P04; random numbers from the operating system |
 

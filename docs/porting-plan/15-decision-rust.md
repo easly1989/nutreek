@@ -29,7 +29,7 @@ Choices made at plan stage, cheap to change until P04 confirms them.
 | Database | `rusqlite` with bundled SQLite (FTS5), hand-written SQL |
 | Templates | `askama`, keeping the current DOM, HTMX and Tailwind 3.4.17 |
 | Passwords and second factor | `bcrypt` (cost 12), `totp-rs`, `webauthn-rs` |
-| SSO, mail, push | `openidconnect`, `lettre`, `web-push` |
+| SSO, mail, push | `openidconnect`, `lettre`, `web-push-native` |
 | Sealed store tokens | `aes-gcm`, same stored format as Go |
 | Images | `image`, `kamadak-exif` |
 | Build | static musl binary, distroless image |
