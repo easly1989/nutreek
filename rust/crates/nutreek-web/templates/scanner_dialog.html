@@ -1,0 +1,29 @@
+{% import "ui.html" as ui %}
+<dialog id="scanner" class="dialog-panel" aria-labelledby="scanner-title"
+        data-msg-denied="{{ self.t("layout.scanner.denied") }}" data-msg-not-found="{{ self.t("layout.scanner.not_found") }}"
+        data-msg-unsupported="{{ self.t("layout.scanner.unsupported") }}">
+  <div class="flex flex-col min-h-0">
+    <div class="flex items-center gap-3 pl-4 lg:pl-5 pr-4 pt-4 pb-3">
+      <h2 id="scanner-title" class="grow text-[17px] font-bold">{{ self.t("layout.scanner.title") }}</h2>
+      <button type="button" data-scan-close class="btn-secondary btn-icon" aria-label="{{ self.t("common.close") }}">{% call ui::icon("i-close") %}{% endcall %}</button>
+    </div>
+    <div data-scan-cam class="scan-cam mx-4 lg:mx-5">
+      <video data-scan-video playsinline muted aria-label="{{ self.t("layout.scanner.video") }}"></video>
+      <div class="scan-frame" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <div class="scan-line" aria-hidden="true"></div>
+      <p class="scan-hint">{{ self.t("layout.scanner.hint") }}</p>
+    </div>
+    <div data-scan-problem class="hidden mx-4 lg:mx-5 rounded-xl bg-warn-bg text-warn-fg p-3.5 flex gap-3 items-start" role="status">
+      {% call ui::icon("i-camera-off") %}{% endcall %}
+      <div class="grow flex flex-col gap-1"><b>{{ self.t("layout.scanner.no_camera") }}</b><span data-scan-problem-text></span></div>
+    </div>
+    <form data-scan-manual class="flex flex-col gap-2 px-4 lg:px-5 pt-3.5 pb-5" novalidate>
+      <label for="scan-code" class="text-[12.5px] font-semibold text-muted">{{ self.t("layout.scanner.manual") }}</label>
+      <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+        <input id="scan-code" data-scan-code class="field field-lg tabular-nums tracking-wide" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="{{ self.t("layout.scanner.placeholder") }}" aria-describedby="scan-error">
+        <button class="btn-secondary h-[42px]">{{ self.t("layout.scanner.search") }}</button>
+      </div>
+      <p id="scan-error" data-scan-error class="hidden text-[12.5px] text-danger" role="alert">{{ self.t("layout.scanner.bad_code") }}</p>
+    </form>
+  </div>
+</dialog>

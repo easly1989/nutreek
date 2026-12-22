@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.99"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+nutreek-domain = { path = "crates/nutreek-domain" }
+nutreek-store = { path = "crates/nutreek-store" }
+nutreek-web = { path = "crates/nutreek-web" }
+jiff = "1.1.1"
+
+# No panic = "abort": a panic must answer 500 and leave the server running (04, section 0).
+[profile.release]
+strip = true
+lto = "thin"

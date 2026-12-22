@@ -1,0 +1,32 @@
+{# The small pieces of the shell and of the day. #}
+{% macro icon(id) %}<svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#{{ id }}"/></svg>{% endmacro %}
+{% macro icon_sm(id) %}<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#{{ id }}"/></svg>{% endmacro %}
+{% macro icon_lg(id) %}<svg class="w-[22px] h-[22px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#{{ id }}"/></svg>{% endmacro %}
+{% macro brand() %}<a href="/" class="flex items-center gap-2 px-2.5 py-1 text-[17px] font-bold text-text">
+  <span class="inline-flex w-[26px] h-[26px] rounded-lg bg-accent text-accent-fg items-center justify-center">
+    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-leaf"/></svg>
+  </span>Nutreek</a>{% endmacro %}
+{% macro nav_link(href, label, id, active) %}<li><a href="{{ href }}" class="nav-link{% if active %} is-active{% endif %}"{% if active %} aria-current="page"{% endif %}>{% call icon(id) %}{% endcall %}{{ label }}</a></li>{% endmacro %}
+{% macro tab_link(href, label, id, active) %}<a href="{{ href }}" class="tab-link{% if active %} is-active{% endif %}"{% if active %} aria-current="page"{% endif %}>{% call icon_lg(id) %}{% endcall %}{{ label }}</a>{% endmacro %}
+{% macro macro_cell(label, color, bar) %}
+{% if bar.target > 0.0 %}
+<div class="flex flex-col gap-0.5 min-w-0">
+  <span class="inline-flex items-center gap-1.5 text-[12.5px] font-semibold {% if bar.overflow() %}text-danger{% else %}text-muted{% endif %}"><i class="w-2 h-2 rounded-full {% if bar.overflow() %}bg-danger{% else %}{{ color }}{% endif %}" aria-hidden="true"></i>{{ label }}</span>
+  <strong class="tabular-nums {% if bar.overflow() %}text-danger{% endif %}">{{ self.num(bar.actual) }} g</strong>
+  <span class="text-[12.5px] text-muted tabular-nums">{{ self.t1("week.macro_of", "Target", self.num(bar.target)) }}</span>
+</div>
+{% endif %}
+{% endmacro %}
+{% macro macro_bar(label, color, bar) %}
+{% if bar.target > 0.0 %}
+<div class="flex flex-col gap-1">
+  <div class="flex justify-between gap-2">
+    <span class="font-semibold">{{ label }}</span>
+    <span class="tabular-nums"><strong class="{% if bar.overflow() %}text-danger{% endif %}">{{ self.num(bar.actual) }} g</strong><span class="text-muted"> / {{ self.num(bar.target) }} g</span></span>
+  </div>
+  <span class="block h-1.5 rounded-full bg-track overflow-hidden" aria-hidden="true">
+    <span class="block h-full rounded-full {% if bar.overflow() %}bg-danger{% else %}{{ color }}{% endif %}" style="width:{{ "{:.0}"|format(bar.pct()) }}%"></span>
+  </span>
+</div>
+{% endif %}
+{% endmacro %}

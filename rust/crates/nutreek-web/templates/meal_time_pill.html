@@ -1,0 +1,16 @@
+<div class="relative inline-flex">
+  <button type="button" data-popover="meal-time-{{ meal.id }}" aria-expanded="false" aria-controls="meal-time-{{ meal.id }}" aria-label="{% if !meal.start_time.is_empty() %}{{ meal.time_label() }}{% else %}{{ self.t("meal_times.set_time") }}{% endif %}, {{ self.t1("meal_times.edit_named", "Name", meal.name) }}"
+          class="inline-flex items-center h-6 px-2 rounded-full font-bold text-[12px] tabular-nums whitespace-nowrap {% if meal.is_reminder %}bg-surface-2 text-muted{% else if !meal.start_time.is_empty() %}bg-accent-soft text-accent{% else %}border border-dashed border-border text-muted font-semibold{% endif %}">
+    {%- if !meal.start_time.is_empty() %}{{ meal.time_label() }}{% else %}{{ self.t("meal_times.set_time") }}{% endif -%}
+  </button>
+  <form id="meal-time-{{ meal.id }}" method="post" action="/meals/{{ meal.id }}/time?start={{ week_start }}" hx-post="/meals/{{ meal.id }}/time?start={{ week_start }}" hx-target="closest section[data-day]" hx-swap="outerHTML"
+        class="menu-panel hidden absolute left-0 top-full mt-1 w-64 z-20 p-3 flex flex-col gap-2">
+    <input type="hidden" name="csrf_token" value="">
+    <div class="flex gap-2.5">
+      <label class="flex flex-col gap-1 grow text-[12.5px] font-semibold text-muted">{{ self.t("meal_times.start") }}<input type="time" name="start_time" required value="{{ meal.start_time }}" class="field text-center tabular-nums font-normal text-text"></label>
+      <label class="flex flex-col gap-1 grow text-[12.5px] font-semibold text-muted">{{ self.t("meal_times.end") }}<input type="time" name="end_time" value="{{ meal.end_time }}" class="field text-center tabular-nums font-normal text-text"></label>
+    </div>
+    <p class="text-[12.5px] text-muted">{{ self.t("meal_times.change_hint") }}</p>
+    <button class="btn-primary self-end">{{ self.t("meal_times.save") }}</button>
+  </form>
+</div>

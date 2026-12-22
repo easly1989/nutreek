@@ -40,3 +40,6 @@ coverage.html
 
 # Go build cache / vendor (we don't vendor by default)
 /vendor/
+
+# Rust build output
+/rust/target/

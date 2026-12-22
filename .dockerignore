@@ -5,6 +5,7 @@
 .vscode
 .claude/
 bin/
+rust/target/
 data/
 scripts/
 *.db

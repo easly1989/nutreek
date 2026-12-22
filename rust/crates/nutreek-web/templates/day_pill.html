@@ -1,0 +1,18 @@
+<a role="tab" id="pill-{{ day.date }}"
+   href="/?start={{ week_start }}&day={{ day.date }}"
+   hx-get="/days/{{ day.date }}" hx-target="#day-panel" hx-swap="innerHTML"
+   hx-push-url="/?start={{ week_start }}&day={{ day.date }}"
+   aria-selected="{{ day.selected }}" aria-controls="day-panel" tabindex="{% if day.selected %}0{% else %}-1{% endif %}"
+   data-day="{{ day.date }}" data-state="{{ day.state }}" data-title="{{ self.day_title(day) }}"
+   class="day-tab">
+  <span class="flex items-center gap-1 text-[11px] sm:text-[12.5px] font-semibold">
+    <span class="sm:hidden">{{ self.day_name(day, 1) }}</span>
+    <span class="hidden sm:inline">{% if day.state == "today" %}{{ self.t("week.today") }}{% else %}{{ self.day_name(day, 3) }} {{ day.date.day() }}{% endif %}</span>
+    {% if day.any_exceeds() %}<span class="w-1.5 h-1.5 rounded-full bg-danger" title="{{ self.t("week.macro_over") }}"></span>{% endif %}
+  </span>
+  <span class="text-[15px] font-bold tabular-nums leading-tight">
+    <span class="sm:hidden">{{ day.date.day() }}</span>
+    <span class="hidden sm:inline">{% if day.has_food() %}{{ self.num(day.total.kcal) }}{% else %}—{% endif %}</span>
+  </span>
+  <span class="day-tab-track" aria-hidden="true"><span class="day-tab-bar" style="width:{{ day.kcal_pct() }}%"></span></span>
+</a>
