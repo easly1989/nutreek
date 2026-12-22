@@ -19,18 +19,24 @@ import (
 // endpoint a user gives, and an error does not carry the endpoint.
 func TestPublicOnly(t *testing.T) {
 	for addr, ok := range map[string]bool{
-		"127.0.0.1:443":         false,
-		"[::1]:443":             false,
-		"10.0.0.5:8443":         false,
-		"192.168.1.10:443":      false,
-		"172.16.0.1:443":        false,
-		"169.254.169.254:443":   false,
-		"100.64.0.1:443":        false,
-		"0.0.0.0:443":           false,
-		"[::ffff:127.0.0.1]:80": false,
-		"[fe80::1]:443":         false,
-		"142.250.180.78:443":    true,
-		"[2a00:1450::5]:443":    true,
+		"127.0.0.1:443":          false,
+		"[::1]:443":              false,
+		"10.0.0.5:8443":          false,
+		"192.168.1.10:443":       false,
+		"172.16.0.1:443":         false,
+		"169.254.169.254:443":    false,
+		"100.64.0.1:443":         false,
+		"0.0.0.0:443":            false,
+		"[::ffff:127.0.0.1]:80":  false,
+		"[fe80::1]:443":          false,
+		"[::%lo]:80":             false,
+		"[64:ff9b::a00:1%lo]:80": false,
+		"[64:ff9b:1::1]:443":     false,
+		"[2001::1]:443":          false,
+		"[2002:a00:1::1]:443":    false,
+		"[fec0::1]:443":          false,
+		"142.250.180.78:443":     true,
+		"[2a00:1450::5]:443":     true,
 	} {
 		if err := publicOnly("tcp", addr, nil); (err == nil) != ok {
 			t.Errorf("publicOnly(%s) = %v, want allowed=%v", addr, err, ok)
