@@ -14,7 +14,10 @@ on the SQLite file of the Go app. There is **no sign-in**: it shows the page of 
 ```bash
 cd rust && cargo test                 # NUTREEK_VECTORS=<dir> for a bigger set of oracle/gen
 python3 rust/compare.py               # the same pages from Go and from Rust, compared
+python3 rust/roundtrip.py             # a database written by Go, then Rust, then Go
 ```
+
+The checks of P04b have a note each in [spikes](../docs/porting-plan/spikes).
 
 To open the page (`make tailwind` first, for the styles):
 

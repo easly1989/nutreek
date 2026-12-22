@@ -1,0 +1,1725 @@
+{
+ "attribute": {
+  "escapers": "attrescaper",
+  "cases": [
+   [
+    "",
+    ""
+   ],
+   [
+    "plain",
+    "plain"
+   ],
+   [
+    "33.5",
+    "33.5"
+   ],
+   [
+    "#12ab9f",
+    "#12ab9f"
+   ],
+   [
+    "caffè 🍝",
+    "caffè 🍝"
+   ],
+   [
+    "<script>alert(1)</script>",
+    "&lt;script&gt;alert(1)&lt;/script&gt;"
+   ],
+   [
+    "\"><img src=x onerror=alert(1)>",
+    "&#34;&gt;&lt;img src=x onerror=alert(1)&gt;"
+   ],
+   [
+    "' onmouseover='alert(1)",
+    "&#39; onmouseover=&#39;alert(1)"
+   ],
+   [
+    "javascript:alert(1)",
+    "javascript:alert(1)"
+   ],
+   [
+    "JaVaScRiPt:alert(1)",
+    "JaVaScRiPt:alert(1)"
+   ],
+   [
+    " javascript:alert(1)",
+    " javascript:alert(1)"
+   ],
+   [
+    "java\tscript:alert(1)",
+    "java\tscript:alert(1)"
+   ],
+   [
+    "data:text/html,<b>x</b>",
+    "data:text/html,&lt;b&gt;x&lt;/b&gt;"
+   ],
+   [
+    "vbscript:x",
+    "vbscript:x"
+   ],
+   [
+    "x:y",
+    "x:y"
+   ],
+   [
+    "a/b:c",
+    "a/b:c"
+   ],
+   [
+    "//evil.example/x",
+    "//evil.example/x"
+   ],
+   [
+    "HTTPS://example.com/a b?x=1&y=è#f",
+    "HTTPS://example.com/a b?x=1&amp;y=è#f"
+   ],
+   [
+    "mailto:a@example.com",
+    "mailto:a@example.com"
+   ],
+   [
+    "/recipes?q=a&b=%2f%zz%",
+    "/recipes?q=a&amp;b=%2f%zz%"
+   ],
+   [
+    "../../admin?x#y",
+    "../../admin?x#y"
+   ],
+   [
+    "</script><!--",
+    "&lt;/script&gt;&lt;!--"
+   ],
+   [
+    "\\\"; alert(1)//",
+    "\\&#34;; alert(1)//"
+   ],
+   [
+    "`${alert(1)}`",
+    "`${alert(1)}`"
+   ],
+   [
+    "a\nb\r\tc\u000b\f\b",
+    "a\nb\r\tc\u000b\f\b"
+   ],
+   [
+    "a\u0000b",
+    "a�b"
+   ],
+   [
+    "\u2028\u2029",
+    "\u2028\u2029"
+   ],
+   [
+    "1+1=2 & 3",
+    "1&#43;1=2 &amp; 3"
+   ],
+   [
+    "&amp; &#34;",
+    "&amp;amp; &amp;#34;"
+   ],
+   [
+    "100%",
+    "100%"
+   ],
+   [
+    "expression(alert(1))",
+    "expression(alert(1))"
+   ],
+   [
+    "EXPression",
+    "EXPression"
+   ],
+   [
+    "-moz-binding",
+    "-moz-binding"
+   ],
+   [
+    "mozbinding",
+    "mozbinding"
+   ],
+   [
+    "-moz-bind-ing",
+    "-moz-bind-ing"
+   ],
+   [
+    "ex pression",
+    "ex pression"
+   ],
+   [
+    "e.x.p.r.e.s.s.i.o.n",
+    "e.x.p.r.e.s.s.i.o.n"
+   ],
+   [
+    "e_xpression",
+    "e_xpression"
+   ],
+   [
+    "éxpressioné",
+    "éxpressioné"
+   ],
+   [
+    "expèression",
+    "expèression"
+   ],
+   [
+    "red;background:url(x)",
+    "red;background:url(x)"
+   ],
+   [
+    "a--b",
+    "a--b"
+   ],
+   [
+    "/* x */",
+    "/* x */"
+   ],
+   [
+    "url(x)",
+    "url(x)"
+   ],
+   [
+    "[a]{b}@c!$*,()~_-.",
+    "[a]{b}@c!$*,()~_-."
+   ]
+  ]
+ },
+ "script": {
+  "escapers": "jsvalescaper",
+  "cases": [
+   [
+    "",
+    "\"\""
+   ],
+   [
+    "plain",
+    "\"plain\""
+   ],
+   [
+    "33.5",
+    "\"33.5\""
+   ],
+   [
+    "#12ab9f",
+    "\"#12ab9f\""
+   ],
+   [
+    "caffè 🍝",
+    "\"caffè 🍝\""
+   ],
+   [
+    "<script>alert(1)</script>",
+    "\"\\u003cscript\\u003ealert(1)\\u003c/script\\u003e\""
+   ],
+   [
+    "\"><img src=x onerror=alert(1)>",
+    "\"\\\"\\u003e\\u003cimg src=x onerror=alert(1)\\u003e\""
+   ],
+   [
+    "' onmouseover='alert(1)",
+    "\"' onmouseover='alert(1)\""
+   ],
+   [
+    "javascript:alert(1)",
+    "\"javascript:alert(1)\""
+   ],
+   [
+    "JaVaScRiPt:alert(1)",
+    "\"JaVaScRiPt:alert(1)\""
+   ],
+   [
+    " javascript:alert(1)",
+    "\" javascript:alert(1)\""
+   ],
+   [
+    "java\tscript:alert(1)",
+    "\"java\\tscript:alert(1)\""
+   ],
+   [
+    "data:text/html,<b>x</b>",
+    "\"data:text/html,\\u003cb\\u003ex\\u003c/b\\u003e\""
+   ],
+   [
+    "vbscript:x",
+    "\"vbscript:x\""
+   ],
+   [
+    "x:y",
+    "\"x:y\""
+   ],
+   [
+    "a/b:c",
+    "\"a/b:c\""
+   ],
+   [
+    "//evil.example/x",
+    "\"//evil.example/x\""
+   ],
+   [
+    "HTTPS://example.com/a b?x=1&y=è#f",
+    "\"HTTPS://example.com/a b?x=1\\u0026y=è#f\""
+   ],
+   [
+    "mailto:a@example.com",
+    "\"mailto:a@example.com\""
+   ],
+   [
+    "/recipes?q=a&b=%2f%zz%",
+    "\"/recipes?q=a\\u0026b=%2f%zz%\""
+   ],
+   [
+    "../../admin?x#y",
+    "\"../../admin?x#y\""
+   ],
+   [
+    "</script><!--",
+    "\"\\u003c/script\\u003e\\u003c!--\""
+   ],
+   [
+    "\\\"; alert(1)//",
+    "\"\\\\\\\"; alert(1)//\""
+   ],
+   [
+    "`${alert(1)}`",
+    "\"`${alert(1)}`\""
+   ],
+   [
+    "a\nb\r\tc\u000b\f\b",
+    "\"a\\nb\\r\\tc\\u000b\\f\\b\""
+   ],
+   [
+    "a\u0000b",
+    "\"a\\u0000b\""
+   ],
+   [
+    "\u2028\u2029",
+    "\"\\u2028\\u2029\""
+   ],
+   [
+    "1+1=2 & 3",
+    "\"1+1=2 \\u0026 3\""
+   ],
+   [
+    "&amp; &#34;",
+    "\"\\u0026amp; \\u0026#34;\""
+   ],
+   [
+    "100%",
+    "\"100%\""
+   ],
+   [
+    "expression(alert(1))",
+    "\"expression(alert(1))\""
+   ],
+   [
+    "EXPression",
+    "\"EXPression\""
+   ],
+   [
+    "-moz-binding",
+    "\"-moz-binding\""
+   ],
+   [
+    "mozbinding",
+    "\"mozbinding\""
+   ],
+   [
+    "-moz-bind-ing",
+    "\"-moz-bind-ing\""
+   ],
+   [
+    "ex pression",
+    "\"ex pression\""
+   ],
+   [
+    "e.x.p.r.e.s.s.i.o.n",
+    "\"e.x.p.r.e.s.s.i.o.n\""
+   ],
+   [
+    "e_xpression",
+    "\"e_xpression\""
+   ],
+   [
+    "éxpressioné",
+    "\"éxpressioné\""
+   ],
+   [
+    "expèression",
+    "\"expèression\""
+   ],
+   [
+    "red;background:url(x)",
+    "\"red;background:url(x)\""
+   ],
+   [
+    "a--b",
+    "\"a--b\""
+   ],
+   [
+    "/* x */",
+    "\"/* x */\""
+   ],
+   [
+    "url(x)",
+    "\"url(x)\""
+   ],
+   [
+    "[a]{b}@c!$*,()~_-.",
+    "\"[a]{b}@c!$*,()~_-.\""
+   ]
+  ]
+ },
+ "script_attribute": {
+  "escapers": "jsvalescaper attrescaper",
+  "cases": [
+   [
+    "",
+    "&#34;&#34;"
+   ],
+   [
+    "plain",
+    "&#34;plain&#34;"
+   ],
+   [
+    "33.5",
+    "&#34;33.5&#34;"
+   ],
+   [
+    "#12ab9f",
+    "&#34;#12ab9f&#34;"
+   ],
+   [
+    "caffè 🍝",
+    "&#34;caffè 🍝&#34;"
+   ],
+   [
+    "<script>alert(1)</script>",
+    "&#34;\\u003cscript\\u003ealert(1)\\u003c/script\\u003e&#34;"
+   ],
+   [
+    "\"><img src=x onerror=alert(1)>",
+    "&#34;\\&#34;\\u003e\\u003cimg src=x onerror=alert(1)\\u003e&#34;"
+   ],
+   [
+    "' onmouseover='alert(1)",
+    "&#34;&#39; onmouseover=&#39;alert(1)&#34;"
+   ],
+   [
+    "javascript:alert(1)",
+    "&#34;javascript:alert(1)&#34;"
+   ],
+   [
+    "JaVaScRiPt:alert(1)",
+    "&#34;JaVaScRiPt:alert(1)&#34;"
+   ],
+   [
+    " javascript:alert(1)",
+    "&#34; javascript:alert(1)&#34;"
+   ],
+   [
+    "java\tscript:alert(1)",
+    "&#34;java\\tscript:alert(1)&#34;"
+   ],
+   [
+    "data:text/html,<b>x</b>",
+    "&#34;data:text/html,\\u003cb\\u003ex\\u003c/b\\u003e&#34;"
+   ],
+   [
+    "vbscript:x",
+    "&#34;vbscript:x&#34;"
+   ],
+   [
+    "x:y",
+    "&#34;x:y&#34;"
+   ],
+   [
+    "a/b:c",
+    "&#34;a/b:c&#34;"
+   ],
+   [
+    "//evil.example/x",
+    "&#34;//evil.example/x&#34;"
+   ],
+   [
+    "HTTPS://example.com/a b?x=1&y=è#f",
+    "&#34;HTTPS://example.com/a b?x=1\\u0026y=è#f&#34;"
+   ],
+   [
+    "mailto:a@example.com",
+    "&#34;mailto:a@example.com&#34;"
+   ],
+   [
+    "/recipes?q=a&b=%2f%zz%",
+    "&#34;/recipes?q=a\\u0026b=%2f%zz%&#34;"
+   ],
+   [
+    "../../admin?x#y",
+    "&#34;../../admin?x#y&#34;"
+   ],
+   [
+    "</script><!--",
+    "&#34;\\u003c/script\\u003e\\u003c!--&#34;"
+   ],
+   [
+    "\\\"; alert(1)//",
+    "&#34;\\\\\\&#34;; alert(1)//&#34;"
+   ],
+   [
+    "`${alert(1)}`",
+    "&#34;`${alert(1)}`&#34;"
+   ],
+   [
+    "a\nb\r\tc\u000b\f\b",
+    "&#34;a\\nb\\r\\tc\\u000b\\f\\b&#34;"
+   ],
+   [
+    "a\u0000b",
+    "&#34;a\\u0000b&#34;"
+   ],
+   [
+    "\u2028\u2029",
+    "&#34;\\u2028\\u2029&#34;"
+   ],
+   [
+    "1+1=2 & 3",
+    "&#34;1&#43;1=2 \\u0026 3&#34;"
+   ],
+   [
+    "&amp; &#34;",
+    "&#34;\\u0026amp; \\u0026#34;&#34;"
+   ],
+   [
+    "100%",
+    "&#34;100%&#34;"
+   ],
+   [
+    "expression(alert(1))",
+    "&#34;expression(alert(1))&#34;"
+   ],
+   [
+    "EXPression",
+    "&#34;EXPression&#34;"
+   ],
+   [
+    "-moz-binding",
+    "&#34;-moz-binding&#34;"
+   ],
+   [
+    "mozbinding",
+    "&#34;mozbinding&#34;"
+   ],
+   [
+    "-moz-bind-ing",
+    "&#34;-moz-bind-ing&#34;"
+   ],
+   [
+    "ex pression",
+    "&#34;ex pression&#34;"
+   ],
+   [
+    "e.x.p.r.e.s.s.i.o.n",
+    "&#34;e.x.p.r.e.s.s.i.o.n&#34;"
+   ],
+   [
+    "e_xpression",
+    "&#34;e_xpression&#34;"
+   ],
+   [
+    "éxpressioné",
+    "&#34;éxpressioné&#34;"
+   ],
+   [
+    "expèression",
+    "&#34;expèression&#34;"
+   ],
+   [
+    "red;background:url(x)",
+    "&#34;red;background:url(x)&#34;"
+   ],
+   [
+    "a--b",
+    "&#34;a--b&#34;"
+   ],
+   [
+    "/* x */",
+    "&#34;/* x */&#34;"
+   ],
+   [
+    "url(x)",
+    "&#34;url(x)&#34;"
+   ],
+   [
+    "[a]{b}@c!$*,()~_-.",
+    "&#34;[a]{b}@c!$*,()~_-.&#34;"
+   ]
+  ]
+ },
+ "script_json": {
+  "escapers": "jsvalescaper",
+  "cases": [
+   [
+    "0",
+    " 0 "
+   ],
+   [
+    "-3",
+    " -3 "
+   ],
+   [
+    "2.5",
+    " 2.5 "
+   ],
+   [
+    "true",
+    " true "
+   ],
+   [
+    "false",
+    " false "
+   ],
+   [
+    "null",
+    " null "
+   ],
+   [
+    "[1,2]",
+    "[1,2]"
+   ],
+   [
+    "{\"a\":1}",
+    "{\"a\":1}"
+   ],
+   [
+    "\"a\"",
+    "\"a\""
+   ]
+  ]
+ },
+ "script_string": {
+  "escapers": "jsstrescaper",
+  "cases": [
+   [
+    "42",
+    "42"
+   ],
+   [
+    "-42",
+    "-42"
+   ],
+   [
+    "0",
+    "0"
+   ]
+  ]
+ },
+ "style": {
+  "escapers": "cssvaluefilter attrescaper",
+  "cases": [
+   [
+    "",
+    ""
+   ],
+   [
+    "plain",
+    "plain"
+   ],
+   [
+    "33.5",
+    "33.5"
+   ],
+   [
+    "#12ab9f",
+    "#12ab9f"
+   ],
+   [
+    "caffè 🍝",
+    "caffè 🍝"
+   ],
+   [
+    "<script>alert(1)</script>",
+    "ZgotmplZ"
+   ],
+   [
+    "\"><img src=x onerror=alert(1)>",
+    "ZgotmplZ"
+   ],
+   [
+    "' onmouseover='alert(1)",
+    "ZgotmplZ"
+   ],
+   [
+    "javascript:alert(1)",
+    "ZgotmplZ"
+   ],
+   [
+    "JaVaScRiPt:alert(1)",
+    "ZgotmplZ"
+   ],
+   [
+    " javascript:alert(1)",
+    "ZgotmplZ"
+   ],
+   [
+    "java\tscript:alert(1)",
+    "ZgotmplZ"
+   ],
+   [
+    "data:text/html,<b>x</b>",
+    "ZgotmplZ"
+   ],
+   [
+    "vbscript:x",
+    "vbscript:x"
+   ],
+   [
+    "x:y",
+    "x:y"
+   ],
+   [
+    "a/b:c",
+    "ZgotmplZ"
+   ],
+   [
+    "//evil.example/x",
+    "ZgotmplZ"
+   ],
+   [
+    "HTTPS://example.com/a b?x=1&y=è#f",
+    "ZgotmplZ"
+   ],
+   [
+    "mailto:a@example.com",
+    "ZgotmplZ"
+   ],
+   [
+    "/recipes?q=a&b=%2f%zz%",
+    "ZgotmplZ"
+   ],
+   [
+    "../../admin?x#y",
+    "ZgotmplZ"
+   ],
+   [
+    "</script><!--",
+    "ZgotmplZ"
+   ],
+   [
+    "\\\"; alert(1)//",
+    "ZgotmplZ"
+   ],
+   [
+    "`${alert(1)}`",
+    "ZgotmplZ"
+   ],
+   [
+    "a\nb\r\tc\u000b\f\b",
+    "a\nb\r\tc\u000b\f\b"
+   ],
+   [
+    "a\u0000b",
+    "ZgotmplZ"
+   ],
+   [
+    "\u2028\u2029",
+    "\u2028\u2029"
+   ],
+   [
+    "1+1=2 & 3",
+    "1&#43;1=2 &amp; 3"
+   ],
+   [
+    "&amp; &#34;",
+    "ZgotmplZ"
+   ],
+   [
+    "100%",
+    "100%"
+   ],
+   [
+    "expression(alert(1))",
+    "ZgotmplZ"
+   ],
+   [
+    "EXPression",
+    "ZgotmplZ"
+   ],
+   [
+    "-moz-binding",
+    "ZgotmplZ"
+   ],
+   [
+    "mozbinding",
+    "ZgotmplZ"
+   ],
+   [
+    "-moz-bind-ing",
+    "ZgotmplZ"
+   ],
+   [
+    "ex pression",
+    "ZgotmplZ"
+   ],
+   [
+    "e.x.p.r.e.s.s.i.o.n",
+    "ZgotmplZ"
+   ],
+   [
+    "e_xpression",
+    "e_xpression"
+   ],
+   [
+    "éxpressioné",
+    "éxpressioné"
+   ],
+   [
+    "expèression",
+    "ZgotmplZ"
+   ],
+   [
+    "red;background:url(x)",
+    "ZgotmplZ"
+   ],
+   [
+    "a--b",
+    "ZgotmplZ"
+   ],
+   [
+    "/* x */",
+    "ZgotmplZ"
+   ],
+   [
+    "url(x)",
+    "ZgotmplZ"
+   ],
+   [
+    "[a]{b}@c!$*,()~_-.",
+    "ZgotmplZ"
+   ]
+  ]
+ },
+ "text": {
+  "escapers": "htmlescaper",
+  "cases": [
+   [
+    "",
+    ""
+   ],
+   [
+    "plain",
+    "plain"
+   ],
+   [
+    "33.5",
+    "33.5"
+   ],
+   [
+    "#12ab9f",
+    "#12ab9f"
+   ],
+   [
+    "caffè 🍝",
+    "caffè 🍝"
+   ],
+   [
+    "<script>alert(1)</script>",
+    "&lt;script&gt;alert(1)&lt;/script&gt;"
+   ],
+   [
+    "\"><img src=x onerror=alert(1)>",
+    "&#34;&gt;&lt;img src=x onerror=alert(1)&gt;"
+   ],
+   [
+    "' onmouseover='alert(1)",
+    "&#39; onmouseover=&#39;alert(1)"
+   ],
+   [
+    "javascript:alert(1)",
+    "javascript:alert(1)"
+   ],
+   [
+    "JaVaScRiPt:alert(1)",
+    "JaVaScRiPt:alert(1)"
+   ],
+   [
+    " javascript:alert(1)",
+    " javascript:alert(1)"
+   ],
+   [
+    "java\tscript:alert(1)",
+    "java\tscript:alert(1)"
+   ],
+   [
+    "data:text/html,<b>x</b>",
+    "data:text/html,&lt;b&gt;x&lt;/b&gt;"
+   ],
+   [
+    "vbscript:x",
+    "vbscript:x"
+   ],
+   [
+    "x:y",
+    "x:y"
+   ],
+   [
+    "a/b:c",
+    "a/b:c"
+   ],
+   [
+    "//evil.example/x",
+    "//evil.example/x"
+   ],
+   [
+    "HTTPS://example.com/a b?x=1&y=è#f",
+    "HTTPS://example.com/a b?x=1&amp;y=è#f"
+   ],
+   [
+    "mailto:a@example.com",
+    "mailto:a@example.com"
+   ],
+   [
+    "/recipes?q=a&b=%2f%zz%",
+    "/recipes?q=a&amp;b=%2f%zz%"
+   ],
+   [
+    "../../admin?x#y",
+    "../../admin?x#y"
+   ],
+   [
+    "</script><!--",
+    "&lt;/script&gt;&lt;!--"
+   ],
+   [
+    "\\\"; alert(1)//",
+    "\\&#34;; alert(1)//"
+   ],
+   [
+    "`${alert(1)}`",
+    "`${alert(1)}`"
+   ],
+   [
+    "a\nb\r\tc\u000b\f\b",
+    "a\nb\r\tc\u000b\f\b"
+   ],
+   [
+    "a\u0000b",
+    "a�b"
+   ],
+   [
+    "\u2028\u2029",
+    "\u2028\u2029"
+   ],
+   [
+    "1+1=2 & 3",
+    "1&#43;1=2 &amp; 3"
+   ],
+   [
+    "&amp; &#34;",
+    "&amp;amp; &amp;#34;"
+   ],
+   [
+    "100%",
+    "100%"
+   ],
+   [
+    "expression(alert(1))",
+    "expression(alert(1))"
+   ],
+   [
+    "EXPression",
+    "EXPression"
+   ],
+   [
+    "-moz-binding",
+    "-moz-binding"
+   ],
+   [
+    "mozbinding",
+    "mozbinding"
+   ],
+   [
+    "-moz-bind-ing",
+    "-moz-bind-ing"
+   ],
+   [
+    "ex pression",
+    "ex pression"
+   ],
+   [
+    "e.x.p.r.e.s.s.i.o.n",
+    "e.x.p.r.e.s.s.i.o.n"
+   ],
+   [
+    "e_xpression",
+    "e_xpression"
+   ],
+   [
+    "éxpressioné",
+    "éxpressioné"
+   ],
+   [
+    "expèression",
+    "expèression"
+   ],
+   [
+    "red;background:url(x)",
+    "red;background:url(x)"
+   ],
+   [
+    "a--b",
+    "a--b"
+   ],
+   [
+    "/* x */",
+    "/* x */"
+   ],
+   [
+    "url(x)",
+    "url(x)"
+   ],
+   [
+    "[a]{b}@c!$*,()~_-.",
+    "[a]{b}@c!$*,()~_-."
+   ]
+  ]
+ },
+ "textarea": {
+  "escapers": "rcdataescaper",
+  "cases": [
+   [
+    "",
+    ""
+   ],
+   [
+    "plain",
+    "plain"
+   ],
+   [
+    "33.5",
+    "33.5"
+   ],
+   [
+    "#12ab9f",
+    "#12ab9f"
+   ],
+   [
+    "caffè 🍝",
+    "caffè 🍝"
+   ],
+   [
+    "<script>alert(1)</script>",
+    "&lt;script&gt;alert(1)&lt;/script&gt;"
+   ],
+   [
+    "\"><img src=x onerror=alert(1)>",
+    "&#34;&gt;&lt;img src=x onerror=alert(1)&gt;"
+   ],
+   [
+    "' onmouseover='alert(1)",
+    "&#39; onmouseover=&#39;alert(1)"
+   ],
+   [
+    "javascript:alert(1)",
+    "javascript:alert(1)"
+   ],
+   [
+    "JaVaScRiPt:alert(1)",
+    "JaVaScRiPt:alert(1)"
+   ],
+   [
+    " javascript:alert(1)",
+    " javascript:alert(1)"
+   ],
+   [
+    "java\tscript:alert(1)",
+    "java\tscript:alert(1)"
+   ],
+   [
+    "data:text/html,<b>x</b>",
+    "data:text/html,&lt;b&gt;x&lt;/b&gt;"
+   ],
+   [
+    "vbscript:x",
+    "vbscript:x"
+   ],
+   [
+    "x:y",
+    "x:y"
+   ],
+   [
+    "a/b:c",
+    "a/b:c"
+   ],
+   [
+    "//evil.example/x",
+    "//evil.example/x"
+   ],
+   [
+    "HTTPS://example.com/a b?x=1&y=è#f",
+    "HTTPS://example.com/a b?x=1&amp;y=è#f"
+   ],
+   [
+    "mailto:a@example.com",
+    "mailto:a@example.com"
+   ],
+   [
+    "/recipes?q=a&b=%2f%zz%",
+    "/recipes?q=a&amp;b=%2f%zz%"
+   ],
+   [
+    "../../admin?x#y",
+    "../../admin?x#y"
+   ],
+   [
+    "</script><!--",
+    "&lt;/script&gt;&lt;!--"
+   ],
+   [
+    "\\\"; alert(1)//",
+    "\\&#34;; alert(1)//"
+   ],
+   [
+    "`${alert(1)}`",
+    "`${alert(1)}`"
+   ],
+   [
+    "a\nb\r\tc\u000b\f\b",
+    "a\nb\r\tc\u000b\f\b"
+   ],
+   [
+    "a\u0000b",
+    "a�b"
+   ],
+   [
+    "\u2028\u2029",
+    "\u2028\u2029"
+   ],
+   [
+    "1+1=2 & 3",
+    "1&#43;1=2 &amp; 3"
+   ],
+   [
+    "&amp; &#34;",
+    "&amp;amp; &amp;#34;"
+   ],
+   [
+    "100%",
+    "100%"
+   ],
+   [
+    "expression(alert(1))",
+    "expression(alert(1))"
+   ],
+   [
+    "EXPression",
+    "EXPression"
+   ],
+   [
+    "-moz-binding",
+    "-moz-binding"
+   ],
+   [
+    "mozbinding",
+    "mozbinding"
+   ],
+   [
+    "-moz-bind-ing",
+    "-moz-bind-ing"
+   ],
+   [
+    "ex pression",
+    "ex pression"
+   ],
+   [
+    "e.x.p.r.e.s.s.i.o.n",
+    "e.x.p.r.e.s.s.i.o.n"
+   ],
+   [
+    "e_xpression",
+    "e_xpression"
+   ],
+   [
+    "éxpressioné",
+    "éxpressioné"
+   ],
+   [
+    "expèression",
+    "expèression"
+   ],
+   [
+    "red;background:url(x)",
+    "red;background:url(x)"
+   ],
+   [
+    "a--b",
+    "a--b"
+   ],
+   [
+    "/* x */",
+    "/* x */"
+   ],
+   [
+    "url(x)",
+    "url(x)"
+   ],
+   [
+    "[a]{b}@c!$*,()~_-.",
+    "[a]{b}@c!$*,()~_-."
+   ]
+  ]
+ },
+ "url": {
+  "escapers": "urlfilter urlnormalizer attrescaper",
+  "cases": [
+   [
+    "",
+    ""
+   ],
+   [
+    "plain",
+    "plain"
+   ],
+   [
+    "33.5",
+    "33.5"
+   ],
+   [
+    "#12ab9f",
+    "#12ab9f"
+   ],
+   [
+    "caffè 🍝",
+    "caff%c3%a8%20%f0%9f%8d%9d"
+   ],
+   [
+    "<script>alert(1)</script>",
+    "%3cscript%3ealert%281%29%3c/script%3e"
+   ],
+   [
+    "\"><img src=x onerror=alert(1)>",
+    "%22%3e%3cimg%20src=x%20onerror=alert%281%29%3e"
+   ],
+   [
+    "' onmouseover='alert(1)",
+    "%27%20onmouseover=%27alert%281%29"
+   ],
+   [
+    "javascript:alert(1)",
+    "#ZgotmplZ"
+   ],
+   [
+    "JaVaScRiPt:alert(1)",
+    "#ZgotmplZ"
+   ],
+   [
+    " javascript:alert(1)",
+    "#ZgotmplZ"
+   ],
+   [
+    "java\tscript:alert(1)",
+    "#ZgotmplZ"
+   ],
+   [
+    "data:text/html,<b>x</b>",
+    "#ZgotmplZ"
+   ],
+   [
+    "vbscript:x",
+    "#ZgotmplZ"
+   ],
+   [
+    "x:y",
+    "#ZgotmplZ"
+   ],
+   [
+    "a/b:c",
+    "a/b:c"
+   ],
+   [
+    "//evil.example/x",
+    "//evil.example/x"
+   ],
+   [
+    "HTTPS://example.com/a b?x=1&y=è#f",
+    "HTTPS://example.com/a%20b?x=1&amp;y=%c3%a8#f"
+   ],
+   [
+    "mailto:a@example.com",
+    "mailto:a@example.com"
+   ],
+   [
+    "/recipes?q=a&b=%2f%zz%",
+    "/recipes?q=a&amp;b=%2f%25zz%25"
+   ],
+   [
+    "../../admin?x#y",
+    "../../admin?x#y"
+   ],
+   [
+    "</script><!--",
+    "%3c/script%3e%3c!--"
+   ],
+   [
+    "\\\"; alert(1)//",
+    "%5c%22;%20alert%281%29//"
+   ],
+   [
+    "`${alert(1)}`",
+    "%60$%7balert%281%29%7d%60"
+   ],
+   [
+    "a\nb\r\tc\u000b\f\b",
+    "a%0ab%0d%09c%0b%0c%08%7f"
+   ],
+   [
+    "a\u0000b",
+    "a%00b"
+   ],
+   [
+    "\u2028\u2029",
+    "%e2%80%a8%e2%80%a9"
+   ],
+   [
+    "1+1=2 & 3",
+    "1&#43;1=2%20&amp;%203"
+   ],
+   [
+    "&amp; &#34;",
+    "&amp;amp;%20&amp;#34;"
+   ],
+   [
+    "100%",
+    "100%25"
+   ],
+   [
+    "expression(alert(1))",
+    "expression%28alert%281%29%29"
+   ],
+   [
+    "EXPression",
+    "EXPression"
+   ],
+   [
+    "-moz-binding",
+    "-moz-binding"
+   ],
+   [
+    "mozbinding",
+    "mozbinding"
+   ],
+   [
+    "-moz-bind-ing",
+    "-moz-bind-ing"
+   ],
+   [
+    "ex pression",
+    "ex%20pression"
+   ],
+   [
+    "e.x.p.r.e.s.s.i.o.n",
+    "e.x.p.r.e.s.s.i.o.n"
+   ],
+   [
+    "e_xpression",
+    "e_xpression"
+   ],
+   [
+    "éxpressioné",
+    "%c3%a9xpression%c3%a9"
+   ],
+   [
+    "expèression",
+    "exp%c3%a8ression"
+   ],
+   [
+    "red;background:url(x)",
+    "#ZgotmplZ"
+   ],
+   [
+    "a--b",
+    "a--b"
+   ],
+   [
+    "/* x */",
+    "/*%20x%20*/"
+   ],
+   [
+    "url(x)",
+    "url%28x%29"
+   ],
+   [
+    "[a]{b}@c!$*,()~_-.",
+    "[a]%7bb%7d@c!$*,%28%29~_-."
+   ]
+  ]
+ },
+ "url_path": {
+  "escapers": "urlnormalizer attrescaper",
+  "cases": [
+   [
+    "",
+    ""
+   ],
+   [
+    "plain",
+    "plain"
+   ],
+   [
+    "33.5",
+    "33.5"
+   ],
+   [
+    "#12ab9f",
+    "#12ab9f"
+   ],
+   [
+    "caffè 🍝",
+    "caff%c3%a8%20%f0%9f%8d%9d"
+   ],
+   [
+    "<script>alert(1)</script>",
+    "%3cscript%3ealert%281%29%3c/script%3e"
+   ],
+   [
+    "\"><img src=x onerror=alert(1)>",
+    "%22%3e%3cimg%20src=x%20onerror=alert%281%29%3e"
+   ],
+   [
+    "' onmouseover='alert(1)",
+    "%27%20onmouseover=%27alert%281%29"
+   ],
+   [
+    "javascript:alert(1)",
+    "javascript:alert%281%29"
+   ],
+   [
+    "JaVaScRiPt:alert(1)",
+    "JaVaScRiPt:alert%281%29"
+   ],
+   [
+    " javascript:alert(1)",
+    "%20javascript:alert%281%29"
+   ],
+   [
+    "java\tscript:alert(1)",
+    "java%09script:alert%281%29"
+   ],
+   [
+    "data:text/html,<b>x</b>",
+    "data:text/html,%3cb%3ex%3c/b%3e"
+   ],
+   [
+    "vbscript:x",
+    "vbscript:x"
+   ],
+   [
+    "x:y",
+    "x:y"
+   ],
+   [
+    "a/b:c",
+    "a/b:c"
+   ],
+   [
+    "//evil.example/x",
+    "//evil.example/x"
+   ],
+   [
+    "HTTPS://example.com/a b?x=1&y=è#f",
+    "HTTPS://example.com/a%20b?x=1&amp;y=%c3%a8#f"
+   ],
+   [
+    "mailto:a@example.com",
+    "mailto:a@example.com"
+   ],
+   [
+    "/recipes?q=a&b=%2f%zz%",
+    "/recipes?q=a&amp;b=%2f%25zz%25"
+   ],
+   [
+    "../../admin?x#y",
+    "../../admin?x#y"
+   ],
+   [
+    "</script><!--",
+    "%3c/script%3e%3c!--"
+   ],
+   [
+    "\\\"; alert(1)//",
+    "%5c%22;%20alert%281%29//"
+   ],
+   [
+    "`${alert(1)}`",
+    "%60$%7balert%281%29%7d%60"
+   ],
+   [
+    "a\nb\r\tc\u000b\f\b",
+    "a%0ab%0d%09c%0b%0c%08%7f"
+   ],
+   [
+    "a\u0000b",
+    "a%00b"
+   ],
+   [
+    "\u2028\u2029",
+    "%e2%80%a8%e2%80%a9"
+   ],
+   [
+    "1+1=2 & 3",
+    "1&#43;1=2%20&amp;%203"
+   ],
+   [
+    "&amp; &#34;",
+    "&amp;amp;%20&amp;#34;"
+   ],
+   [
+    "100%",
+    "100%25"
+   ],
+   [
+    "expression(alert(1))",
+    "expression%28alert%281%29%29"
+   ],
+   [
+    "EXPression",
+    "EXPression"
+   ],
+   [
+    "-moz-binding",
+    "-moz-binding"
+   ],
+   [
+    "mozbinding",
+    "mozbinding"
+   ],
+   [
+    "-moz-bind-ing",
+    "-moz-bind-ing"
+   ],
+   [
+    "ex pression",
+    "ex%20pression"
+   ],
+   [
+    "e.x.p.r.e.s.s.i.o.n",
+    "e.x.p.r.e.s.s.i.o.n"
+   ],
+   [
+    "e_xpression",
+    "e_xpression"
+   ],
+   [
+    "éxpressioné",
+    "%c3%a9xpression%c3%a9"
+   ],
+   [
+    "expèression",
+    "exp%c3%a8ression"
+   ],
+   [
+    "red;background:url(x)",
+    "red;background:url%28x%29"
+   ],
+   [
+    "a--b",
+    "a--b"
+   ],
+   [
+    "/* x */",
+    "/*%20x%20*/"
+   ],
+   [
+    "url(x)",
+    "url%28x%29"
+   ],
+   [
+    "[a]{b}@c!$*,()~_-.",
+    "[a]%7bb%7d@c!$*,%28%29~_-."
+   ]
+  ]
+ },
+ "url_query": {
+  "escapers": "urlescaper attrescaper",
+  "cases": [
+   [
+    "",
+    ""
+   ],
+   [
+    "plain",
+    "plain"
+   ],
+   [
+    "33.5",
+    "33.5"
+   ],
+   [
+    "#12ab9f",
+    "%2312ab9f"
+   ],
+   [
+    "caffè 🍝",
+    "caff%c3%a8%20%f0%9f%8d%9d"
+   ],
+   [
+    "<script>alert(1)</script>",
+    "%3cscript%3ealert%281%29%3c%2fscript%3e"
+   ],
+   [
+    "\"><img src=x onerror=alert(1)>",
+    "%22%3e%3cimg%20src%3dx%20onerror%3dalert%281%29%3e"
+   ],
+   [
+    "' onmouseover='alert(1)",
+    "%27%20onmouseover%3d%27alert%281%29"
+   ],
+   [
+    "javascript:alert(1)",
+    "javascript%3aalert%281%29"
+   ],
+   [
+    "JaVaScRiPt:alert(1)",
+    "JaVaScRiPt%3aalert%281%29"
+   ],
+   [
+    " javascript:alert(1)",
+    "%20javascript%3aalert%281%29"
+   ],
+   [
+    "java\tscript:alert(1)",
+    "java%09script%3aalert%281%29"
+   ],
+   [
+    "data:text/html,<b>x</b>",
+    "data%3atext%2fhtml%2c%3cb%3ex%3c%2fb%3e"
+   ],
+   [
+    "vbscript:x",
+    "vbscript%3ax"
+   ],
+   [
+    "x:y",
+    "x%3ay"
+   ],
+   [
+    "a/b:c",
+    "a%2fb%3ac"
+   ],
+   [
+    "//evil.example/x",
+    "%2f%2fevil.example%2fx"
+   ],
+   [
+    "HTTPS://example.com/a b?x=1&y=è#f",
+    "HTTPS%3a%2f%2fexample.com%2fa%20b%3fx%3d1%26y%3d%c3%a8%23f"
+   ],
+   [
+    "mailto:a@example.com",
+    "mailto%3aa%40example.com"
+   ],
+   [
+    "/recipes?q=a&b=%2f%zz%",
+    "%2frecipes%3fq%3da%26b%3d%252f%25zz%25"
+   ],
+   [
+    "../../admin?x#y",
+    "..%2f..%2fadmin%3fx%23y"
+   ],
+   [
+    "</script><!--",
+    "%3c%2fscript%3e%3c%21--"
+   ],
+   [
+    "\\\"; alert(1)//",
+    "%5c%22%3b%20alert%281%29%2f%2f"
+   ],
+   [
+    "`${alert(1)}`",
+    "%60%24%7balert%281%29%7d%60"
+   ],
+   [
+    "a\nb\r\tc\u000b\f\b",
+    "a%0ab%0d%09c%0b%0c%08%7f"
+   ],
+   [
+    "a\u0000b",
+    "a%00b"
+   ],
+   [
+    "\u2028\u2029",
+    "%e2%80%a8%e2%80%a9"
+   ],
+   [
+    "1+1=2 & 3",
+    "1%2b1%3d2%20%26%203"
+   ],
+   [
+    "&amp; &#34;",
+    "%26amp%3b%20%26%2334%3b"
+   ],
+   [
+    "100%",
+    "100%25"
+   ],
+   [
+    "expression(alert(1))",
+    "expression%28alert%281%29%29"
+   ],
+   [
+    "EXPression",
+    "EXPression"
+   ],
+   [
+    "-moz-binding",
+    "-moz-binding"
+   ],
+   [
+    "mozbinding",
+    "mozbinding"
+   ],
+   [
+    "-moz-bind-ing",
+    "-moz-bind-ing"
+   ],
+   [
+    "ex pression",
+    "ex%20pression"
+   ],
+   [
+    "e.x.p.r.e.s.s.i.o.n",
+    "e.x.p.r.e.s.s.i.o.n"
+   ],
+   [
+    "e_xpression",
+    "e_xpression"
+   ],
+   [
+    "éxpressioné",
+    "%c3%a9xpression%c3%a9"
+   ],
+   [
+    "expèression",
+    "exp%c3%a8ression"
+   ],
+   [
+    "red;background:url(x)",
+    "red%3bbackground%3aurl%28x%29"
+   ],
+   [
+    "a--b",
+    "a--b"
+   ],
+   [
+    "/* x */",
+    "%2f%2a%20x%20%2a%2f"
+   ],
+   [
+    "url(x)",
+    "url%28x%29"
+   ],
+   [
+    "[a]{b}@c!$*,()~_-.",
+    "%5ba%5d%7bb%7d%40c%21%24%2a%2c%28%29~_-."
+   ]
+  ]
+ }
+}

@@ -8,7 +8,9 @@ on:
       - rust/**
       - internal/**
       - web/tailwind/**
-      - oracle/samples/**
+      - oracle/**
+      - contract/**
+      - cmd/nutreek/**
       - perf/gen/**
       - go.mod
       - go.sum
@@ -59,7 +61,7 @@ jobs:
           - { arch: amd64, os: ubuntu-latest }
           - { arch: arm64, os: ubuntu-24.04-arm }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       ORACLE: ghcr.io/easly1989/nutreek@sha256:f35648bdb6da0e4a0bc7a7727fce8d40a892ce2ac829dc05af80dd63d0347d44
     steps:
@@ -89,3 +91,18 @@ jobs:
 
       - run: docker pull --platform linux/amd64 "$ORACLE"
       - run: python3 rust/compare.py --go-image "$ORACLE" --rust-image nutreek-rust:ci
+
+      - name: Install the toolchain of rust-toolchain.toml
+        run: rustup toolchain install
+        working-directory: rust
+
+      - name: A database from Go to Rust and back
+        run: python3 rust/roundtrip.py --go-image "$ORACLE"
+
+      - name: Numeric rules on 1000 generated cases each
+        env:
+          GOARCH: amd64
+          GOAMD64: v1
+        run: |
+          go run ./oracle/gen --seed 1 --n 1000 --out "$RUNNER_TEMP/vectors"
+          cd rust && NUTREEK_VECTORS="$RUNNER_TEMP/vectors" cargo test --locked -p nutreek-domain --test oracle_vectors

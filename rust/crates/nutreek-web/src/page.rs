@@ -11,6 +11,7 @@ use nutreek_domain::nutrition::{self, Adherence, Macros, Meal, MealItem};
 use nutreek_domain::progress::{Bar, Progress, Water};
 use nutreek_store::{Week, Workout};
 
+use crate::escape::filters;
 use crate::{assets, i18n};
 
 const WEEKDAYS: [&str; 7] = [
@@ -181,34 +182,6 @@ impl Today {
 
     fn liters(&self, ml: &i64) -> String {
         self.lang.liters(*ml)
-    }
-
-    /// A string literal for a script, escaped as html/template does.
-    fn js(&self, text: impl AsRef<str>) -> String {
-        let mut out = String::from("\"");
-        for c in text.as_ref().chars() {
-            match c {
-                '\\' => out.push_str("\\\\"),
-                '/' => out.push_str("\\/"),
-                '\n' => out.push_str("\\n"),
-                '\r' => out.push_str("\\r"),
-                '\t' => out.push_str("\\t"),
-                '"'
-                | '&'
-                | '\''
-                | '+'
-                | '<'
-                | '>'
-                | '`'
-                | '\0'..='\x1f'
-                | '\u{2028}'
-                | '\u{2029}' => {
-                    out.push_str(&format!("\\u{:04x}", u32::from(c)));
-                }
-                _ => out.push(c),
-            }
-        }
-        out + "\""
     }
 
     fn asset(&self, path: &str) -> String {
