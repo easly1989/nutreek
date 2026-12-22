@@ -3,14 +3,12 @@ package demo
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 	"time"
 
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
+	"github.com/amon2126/nutreek/internal/db"
 )
 
 // PurgeHourUTC is when every demo group is deleted, every night.
@@ -107,7 +105,7 @@ func (s *Service) Purge(ctx context.Context, all bool) (int, error) {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id IN (`+in+`)`, users...); err != nil {
 			return 0, fmt.Errorf("demo purge: users: %w", err)
 		}
-		if err := deleteUnused(ctx, tx, made); err != nil {
+		if err := db.DeleteUnusedIngredients(ctx, tx, made); err != nil {
 			return 0, err
 		}
 	}
@@ -123,37 +121,6 @@ func (s *Service) Purge(ctx context.Context, all bool) (int, error) {
 		}
 	}
 	return len(groups), tx.Commit()
-}
-
-// deleteUnused deletes the ingredients nothing refers to any more. The
-// database says which: a delete a foreign key refuses is one still in use.
-// A nutrition plan's reference is ON DELETE SET NULL and refuses nothing, so
-// it is checked by hand. Passes repeat while they make progress, for ingredients that only the ones
-// deleted in a pass referred to (superseded_by).
-func deleteUnused(ctx context.Context, tx *sql.Tx, ingredients []any) error {
-	for progress := true; progress; {
-		progress = false
-		kept := ingredients[:0]
-		for _, id := range ingredients {
-			res, err := tx.ExecContext(ctx, `DELETE FROM ingredients WHERE id = ?
-				AND NOT EXISTS (SELECT 1 FROM nutritionist_meal_items WHERE ingredient_id = ?)`, id, id)
-			var sqlErr *sqlite.Error
-			switch {
-			case err == nil:
-				if n, _ := res.RowsAffected(); n == 0 {
-					kept = append(kept, id)
-					continue
-				}
-				progress = true
-			case errors.As(err, &sqlErr) && sqlErr.Code() == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY:
-				kept = append(kept, id)
-			default:
-				return fmt.Errorf("demo purge: ingredient %v: %w", id, err)
-			}
-		}
-		ingredients = kept
-	}
-	return nil
 }
 
 func ids(ctx context.Context, tx *sql.Tx, q string, args ...any) ([]any, error) {

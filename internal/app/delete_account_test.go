@@ -11,7 +11,8 @@ import (
 )
 
 // Deleting an account keeps what other accounts have: each gets its own copy of the
-// recipes it uses, and the ingredients the deleted one added stay without an author.
+// recipes it uses, and the deleted one's ingredients that they use stay without an
+// author. The ingredients nobody else uses go with the account.
 func TestDeleteAccountKeepsOtherAccountsRows(t *testing.T) {
 	a := newTestApp(t)
 	ctx := context.Background()
@@ -83,6 +84,25 @@ func TestDeleteAccountKeepsOtherAccountsRows(t *testing.T) {
 	exec(`INSERT INTO meal_items (meal_id, recipe_id, quantity) VALUES (?, ?, 1)`, meal(bob.ID), private)
 	exec(`INSERT INTO coach_clients (coach_id, client_id, assigned_plan_id)
 		SELECT ?, ?, id FROM nutritionist_plans WHERE user_id = ?`, alice.ID, bob.ID, alice.ID)
+	// Ingredients the account made: who else uses each one decides whether it stays.
+	made := func(name, source string) int64 {
+		t.Helper()
+		return exec(`INSERT INTO ingredients (source, name, kcal_per_100, protein_per_100, carbs_per_100, fat_per_100, created_by)
+			VALUES (?, ?, 100, 1, 1, 1, ?)`, source, name, alice.ID)
+	}
+	unused := made("Orzo", "local")
+	ownOnly := made("Miglio", "local")
+	mine := exec(`INSERT INTO recipes (user_id, name) VALUES (?, 'Solo mia')`, alice.ID)
+	exec(`INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity) VALUES (?, ?, 10)`, mine, ownOnly)
+	planned := made("Riso", "local")
+	exec(`INSERT INTO nutritionist_meal_items (variation_id, ingredient_id, quantity) VALUES (?, ?, 70)`, variation(carol.ID), planned)
+	filed := made("Avena", "local")
+	category := exec(`INSERT INTO ingredient_categories (user_id, name) VALUES (?, 'Mie')`, bob.ID)
+	exec(`INSERT INTO ingredient_user_categories (user_id, ingredient_id, category_id) VALUES (?, ?, ?)`, bob.ID, filed, category)
+	imported := made("Fiocchi", "openfoodfacts")
+	list := exec(`INSERT INTO shopping_lists (user_id, week_start) VALUES (?, '2026-10-12')`, bob.ID)
+	exec(`INSERT INTO shopping_list_order (shopping_list_id, row_key, position) VALUES (?, 'i' || ?, 0)`, list, unused)
+	exec(`INSERT INTO shopping_similar_dismissed (shopping_list_id, key_a, key_b) VALUES (?, 'i' || ?, 'u1')`, list, unused)
 	// The account's own references without a cascade of their own.
 	tmpl := exec(`INSERT INTO meal_templates (user_id, name) VALUES (?, 'Settimana')`, alice.ID)
 	exec(`UPDATE weekly_plans SET template_id = ? WHERE user_id = ?`, tmpl, alice.ID)
@@ -129,8 +149,16 @@ func TestDeleteAccountKeepsOtherAccountsRows(t *testing.T) {
 	if n := count(`SELECT count(*) FROM recipes`); n != 5 {
 		t.Errorf("recipes = %d, want Bob's own two and three copies", n)
 	}
-	if n := count(`SELECT count(*) FROM ingredients WHERE id = ? AND created_by IS NULL`, flour); n != 1 {
-		t.Error("the ingredient must stay, without an author")
+	for name, id := range map[string]int64{"in a copied recipe": flour, "in a plan": planned, "in a category": filed, "from OpenFoodFacts": imported} {
+		if n := count(`SELECT count(*) FROM ingredients WHERE id = ? AND created_by IS NULL`, id); n != 1 {
+			t.Errorf("the ingredient %s must stay, without an author", name)
+		}
+	}
+	if n := count(`SELECT count(*) FROM ingredients WHERE id IN (?, ?)`, unused, ownOnly); n != 0 {
+		t.Errorf("ingredients nobody else uses left = %d, want none", n)
+	}
+	if n := count(`SELECT (SELECT count(*) FROM shopping_list_order) + (SELECT count(*) FROM shopping_similar_dismissed)`); n != 0 {
+		t.Errorf("list keys of a deleted ingredient left = %d, want none", n)
 	}
 	if n := count(`SELECT count(*) FROM pragma_foreign_key_check`); n != 0 {
 		t.Errorf("foreign key violations: %d", n)

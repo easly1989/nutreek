@@ -293,7 +293,8 @@ var ErrShoppingGroupInvalid = errors.New("invalid shopping grouping")
 
 // Delete deletes the user and, through FK cascades, all their data. What other
 // accounts have is kept: each gets a copy of the recipes its meals and plans use,
-// and the ingredients the user added stay in the catalog without an author.
+// and the ingredients of the user's that they use stay in the catalog without an
+// author. The ones nobody else uses are deleted.
 func (u *Users) Delete(ctx context.Context, id int64) error {
 	tx, err := u.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -303,8 +304,9 @@ func (u *Users) Delete(ctx context.Context, id int64) error {
 	if err := handOverRecipes(ctx, tx, id); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE ingredients SET created_by = NULL WHERE created_by = ?`, id); err != nil {
-		return fmt.Errorf("forget ingredient author: %w", err)
+	made, err := forgetIngredientAuthor(ctx, tx, id)
+	if err != nil {
+		return err
 	}
 	// The user's own plans go first: were their recipes deleted before them, the
 	// SET NULL on their items would break the items' CHECK.
@@ -314,7 +316,35 @@ func (u *Users) Delete(ctx context.Context, id int64) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id); err != nil {
 		return fmt.Errorf("delete user: %w", err)
 	}
+	// Only now: what still refers to them belongs to other accounts.
+	if err := DeleteUnusedIngredients(ctx, tx, made); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+// forgetIngredientAuthor clears the author of the user's ingredients and returns
+// the ids of the hand-made ones. Products imported from OpenFoodFacts are the
+// shared catalog's, whoever imported them.
+func forgetIngredientAuthor(ctx context.Context, tx *sql.Tx, userID int64) ([]any, error) {
+	rows, err := tx.QueryContext(ctx, `UPDATE ingredients SET created_by = NULL WHERE created_by = ?
+		RETURNING id, source`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("forget ingredient author: %w", err)
+	}
+	defer rows.Close()
+	var local []any
+	for rows.Next() {
+		var id int64
+		var source string
+		if err := rows.Scan(&id, &source); err != nil {
+			return nil, fmt.Errorf("scan ingredient: %w", err)
+		}
+		if source == "local" {
+			local = append(local, id)
+		}
+	}
+	return local, rows.Err()
 }
 
 // handOverRecipes copies each recipe of owner to every other account that uses it,
