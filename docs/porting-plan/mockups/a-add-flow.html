@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Nutreek – Direzione A · Calma · Flusso Aggiungi</title>
+<style>
+:root{--bg:#F6F7F5;--surface:#FFFFFF;--surface2:#EDF0EC;--text:#1B1F1D;--muted:#56605A;--border:#DDE1DD;--border-strong:#7A857E;--accent:#1F6B4F;--accent-fg:#FFFFFF;--accent-soft:#E2F0E8;--danger:#B3261E;--warn:#7A4B00;--ok:#1F7A3F;--prot:#5B4FC9;--carb:#9A5B00;--fat:#0B7F73;--focus:#1F6B4F;--stage:#EDF0EC;}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--bg:#121513;--surface:#1B1F1C;--surface2:#242925;--text:#E8ECE9;--muted:#A3ACA6;--border:#2F3631;--border-strong:#7F8A83;--accent:#6CCB9B;--accent-fg:#0B1A12;--accent-soft:#1F3329;--danger:#FF8A80;--warn:#F5D67A;--ok:#7ED79B;--prot:#B3A9FF;--carb:#F0B955;--fat:#5ED0C2;--focus:#6CCB9B;--stage:#242925;}}
+:root[data-theme=dark]{--bg:#121513;--surface:#1B1F1C;--surface2:#242925;--text:#E8ECE9;--muted:#A3ACA6;--border:#2F3631;--border-strong:#7F8A83;--accent:#6CCB9B;--accent-fg:#0B1A12;--accent-soft:#1F3329;--danger:#FF8A80;--warn:#F5D67A;--ok:#7ED79B;--prot:#B3A9FF;--carb:#F0B955;--fat:#5ED0C2;--focus:#6CCB9B;--stage:#242925;}
+:root[data-theme=light]{--bg:#F6F7F5;--surface:#FFFFFF;--surface2:#EDF0EC;--text:#1B1F1D;--muted:#56605A;--border:#DDE1DD;--border-strong:#7A857E;--accent:#1F6B4F;--accent-fg:#FFFFFF;--accent-soft:#E2F0E8;--danger:#B3261E;--warn:#7A4B00;--ok:#1F7A3F;--prot:#5B4FC9;--carb:#9A5B00;--fat:#0B7F73;--focus:#1F6B4F;--stage:#EDF0EC;}
+/* second person colour (Sara): identity colour, always paired with initials and name */
+:root{--pb:#A33A6B;--pb-soft:#F8E4EE;--pb-fg:#FFFFFF}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--pb:#F2A3C6;--pb-soft:#3A222D;--pb-fg:#2A0F1C}}
+:root[data-theme=dark]{--pb:#F2A3C6;--pb-soft:#3A222D;--pb-fg:#2A0F1C}
+:root[data-theme=light]{--pb:#A33A6B;--pb-soft:#F8E4EE;--pb-fg:#FFFFFF}
+
+*{box-sizing:border-box}
+html{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+body{margin:0;background:var(--stage);color:var(--text);font-family:var(--font);line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--accent)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:8px;top:-60px;background:var(--accent);color:var(--accent-fg);padding:10px 14px;border-radius:8px;z-index:99}
+.skip:focus{top:8px}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.lg{width:24px;height:24px}.ic.sm{width:16px;height:16px}
+.pagehead{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:20px 28px;background:var(--bg);border-bottom:1px solid var(--border)}
+.pagehead h1{margin:0;font-size:1.25rem}
+.pagehead p{margin:2px 0 0;color:var(--muted);font-size:.875rem;max-width:70ch}
+.tgl{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--border-strong);background:var(--surface);font-weight:600}
+.tgl[aria-pressed=true]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.stage{display:flex;flex-wrap:wrap;gap:28px;padding:28px;align-items:flex-start}
+.fr{margin:0}
+.fr>h2{margin:0 0 10px;font-size:.9rem;font-weight:700;letter-spacing:.02em;color:var(--muted)}
+.fr.wide{flex:1 1 100%;min-width:0}
+.scrollx{overflow-x:auto;padding-bottom:12px}
+.phone{width:390px;height:844px;position:relative;overflow:hidden;display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--border-strong);border-radius:36px}
+.desk{width:1280px;height:820px;position:relative;overflow:hidden;background:var(--bg);border:1px solid var(--border-strong);border-radius:14px}
+.scr{flex:1;overflow:auto;min-height:0}
+.note{padding:0 28px 28px;color:var(--muted);font-size:.8125rem;max-width:110ch}
+.note b{color:var(--text)}
+@media (prefers-reduced-motion:no-preference){.bar i,.ring circle{transition:stroke-dasharray .24s ease,width .24s ease}}
+@media (forced-colors:active){.bar{border:1px solid CanvasText}.bar i{background:Highlight}}
+
+:root{--font:"Figtree",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.pagehead h1{font-weight:700}
+h3{margin:0}
+.muted{color:var(--muted)}.sm{font-size:.875rem}
+/* top bar */
+.bar-top{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 6px}
+.bar-top .d{font-size:.875rem;color:var(--muted)}
+.bar-top .t{font-size:1.5rem;font-weight:700;line-height:1.2}
+.bar-top .r{display:flex;gap:6px}
+.ib{width:44px;height:44px;border-radius:12px;border:1px solid transparent;background:transparent;display:grid;place-items:center;color:var(--text)}
+.ib:hover{background:var(--surface2)}
+.av{width:44px;height:44px;border-radius:50%;background:var(--accent-soft);color:var(--accent);border:1px solid var(--border);font-weight:700}
+.pad{padding:8px 16px 24px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px}
+.sum{display:grid;grid-template-columns:132px 1fr;gap:16px;align-items:center}
+.ring{position:relative;width:132px;height:132px}
+.ring svg{width:132px;height:132px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:11;stroke-linecap:round}
+.ring .tr{stroke:var(--surface2)}.ring .fg{stroke:var(--accent)}
+.ring .mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center;line-height:1.1}
+.ring .mid b{font-size:1.75rem;font-variant-numeric:tabular-nums}
+.ring .mid span{font-size:.75rem;color:var(--muted)}
+.mac{display:flex;flex-direction:column;gap:10px}
+.mac .l{display:flex;justify-content:space-between;font-size:.8125rem;font-weight:600}
+.mac .l span:last-child{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:500}
+.bar{height:8px;border-radius:99px;background:var(--surface2);overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;border-radius:99px}
+.k-prot{background:var(--prot)}.k-carb{background:var(--carb)}.k-fat{background:var(--fat)}
+.t-prot{color:var(--prot)}.t-carb{color:var(--carb)}.t-fat{color:var(--fat)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:2px;text-align:left;min-height:96px}
+.tile .h{display:flex;align-items:center;gap:6px;font-size:.75rem;color:var(--muted);font-weight:600}
+.tile b{font-size:1.125rem;font-variant-numeric:tabular-nums}
+.tile .a{margin-top:auto;font-size:.8125rem;font-weight:700;color:var(--accent)}
+.sec{display:flex;align-items:center;justify-content:space-between;margin:6px 2px -4px}
+.sec h3{font-size:1.0625rem}
+.sec a,.link{font-size:.875rem;font-weight:600;min-height:44px;display:inline-flex;align-items:center}
+.meal{padding:6px 16px 4px}
+.meal .hd{display:flex;align-items:center;gap:10px;min-height:52px}
+.meal .hd .i{width:34px;height:34px;border-radius:10px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center}
+.meal .hd h4{margin:0;font-size:1rem}
+.meal .hd small{display:block;color:var(--muted);font-size:.75rem;margin-top:-2px}
+.meal .hd .k{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}
+.meal ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--border)}
+.meal li{display:flex;align-items:center;gap:10px;min-height:48px;border-bottom:1px solid var(--border)}
+.meal li:last-child{border-bottom:0}
+.st{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none}
+.st.on{background:var(--accent);color:var(--accent-fg)}.st.on .ic{width:14px;height:14px;stroke-width:2.5}
+.st.off{border:2px solid var(--border-strong)}
+.meal li .n{flex:1;min-width:0}.meal li .n span{display:block;font-size:.75rem;color:var(--muted)}
+.meal li .kc{font-variant-numeric:tabular-nums;font-weight:600}
+.meal.plan{border-style:dashed}
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
+/* bottom nav with docked FAB */
+.bnav{display:grid;grid-template-columns:1fr 1fr 84px 1fr 1fr;align-items:end;background:var(--surface);border-top:1px solid var(--border);padding:6px 6px calc(8px + 14px);position:relative}
+.bnav a{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:52px;justify-content:center;color:var(--muted);text-decoration:none;font-size:.75rem;font-weight:600;border-radius:12px}
+.bnav a[aria-current=page]{color:var(--accent)}
+.bnav a[aria-current=page] .ic{fill:var(--accent-soft)}
+.bnav .fab{width:60px;height:60px;border-radius:50%;background:var(--accent);color:var(--accent-fg);border:4px solid var(--bg);display:grid;place-items:center;margin:-30px auto 0;box-shadow:0 6px 16px rgb(15 20 30 / .22)}
+.bnav .fab .ic{width:26px;height:26px;stroke-width:2.25}
+.bnav .fabl{grid-column:3;display:flex;flex-direction:column;align-items:center}
+.bnav .fabl span{font-size:.75rem;font-weight:600;color:var(--muted);margin-top:2px}
+/* sheet */
+.scrim{position:absolute;inset:0;background:rgb(0 0 0 / .5)}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:64px;background:var(--surface);border-radius:24px 24px 0 0;display:flex;flex-direction:column;box-shadow:0 -8px 32px rgb(0 0 0 / .25)}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--border-strong);margin:8px auto 0}
+.sh-h{display:flex;align-items:center;justify-content:space-between;padding:8px 16px 4px}
+.sh-h h3{font-size:1.125rem}
+.ctx{display:flex;gap:8px;padding:0 16px 8px}
+.pill{min-height:36px;padding:0 12px;border-radius:99px;border:1px solid var(--border-strong);background:var(--surface);font-size:.8125rem;font-weight:600;display:inline-flex;align-items:center;gap:4px}
+.field{display:flex;align-items:center;gap:8px;margin:0 16px;border:1.5px solid var(--border-strong);border-radius:12px;background:var(--bg);padding:0 4px 0 12px;min-height:48px}
+.field input{flex:1;border:0;background:none;outline:none;min-width:0;font-size:1rem;min-height:44px}
+.field:focus-within{outline:2px solid var(--focus);outline-offset:2px}
+.chips{display:flex;gap:8px;padding:10px 16px;overflow:auto}
+.chip{min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--border-strong);background:var(--surface);font-weight:600;font-size:.875rem;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.res{list-style:none;margin:0;padding:0 16px}
+.res li{display:flex;align-items:center;gap:10px;min-height:56px;border-bottom:1px solid var(--border);padding:4px 0}
+.res li.sel{background:var(--accent-soft);margin:0 -8px;padding:4px 8px;border-radius:12px;border-bottom-color:transparent}
+.res .n{flex:1;min-width:0}.res .n span{display:block;font-size:.75rem;color:var(--muted)}
+.res .kc{font-size:.8125rem;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+.qty{margin:10px 16px 0;border:1px solid var(--border);border-radius:16px;padding:12px 12px 14px;background:var(--bg)}
+.step{display:grid;grid-template-columns:52px 1fr 52px;gap:8px;align-items:center}
+.step button{height:52px;border-radius:14px;border:1.5px solid var(--border-strong);background:var(--surface);display:grid;place-items:center}
+.step .v{text-align:center}.step .v input{width:100%;text-align:center;border:0;background:none;font-size:2rem;font-weight:700;font-variant-numeric:tabular-nums;min-height:44px}
+.step .v small{display:block;margin-top:-6px;color:var(--muted);font-size:.8125rem}
+.presets{display:flex;gap:8px;justify-content:center;margin-top:8px}
+.prev{margin:10px 0 0;text-align:center;font-size:.875rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.prev b{color:var(--text)}
+.cta{margin:auto 16px 18px;min-height:52px;border-radius:14px;border:0;background:var(--accent);color:var(--accent-fg);font-weight:700;font-size:1rem;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn2{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--border-strong);background:var(--surface);font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.btn2.pri{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+/* week */
+.strip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:4px 12px 8px}
+.strip button{min-height:64px;border-radius:14px;border:1px solid var(--border);background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-size:.75rem;color:var(--muted);font-weight:600}
+.strip button b{font-size:1.0625rem;color:var(--text);font-variant-numeric:tabular-nums}
+.strip button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.strip button[aria-pressed=true] b{color:var(--accent-fg)}
+.strip .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);margin-top:2px}
+.strip button[aria-pressed=true] .dot{background:var(--accent-fg)}
+.strip .dot.w{background:var(--warn)}
+.drow{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 0;border-bottom:1px solid var(--border)}
+.drow:last-child{border-bottom:0}
+.drow .n{flex:1;min-width:0}.drow .n span{display:block;font-size:.8125rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drow .kc{font-weight:700;font-variant-numeric:tabular-nums}
+.flag{font-size:.75rem;font-weight:700;color:var(--warn)}
+/* desktop */
+.d-app{display:grid;grid-template-columns:240px 1fr;height:100%}
+.side{background:var(--surface);border-right:1px solid var(--border);padding:16px 12px;display:flex;flex-direction:column;gap:6px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:1.125rem;padding:4px 8px 10px}
+.brand .ic{color:var(--accent)}
+.sbtn{display:flex;align-items:center;gap:8px;min-height:44px;border-radius:12px;padding:0 12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--muted);font-weight:500}
+.sbtn kbd{margin-left:auto;font:inherit;font-size:.75rem;border:1px solid var(--border-strong);border-radius:6px;padding:0 6px}
+.addb{justify-content:center;background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:700}
+.side nav{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+.side nav a{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:12px;color:var(--text);text-decoration:none;font-weight:600}
+.side nav a[aria-current=page]{background:var(--accent-soft);color:var(--accent)}
+.side nav a:hover{background:var(--surface2)}
+.side .me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:8px}
+.dmain{padding:20px 28px;overflow:hidden}
+.dh{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.dh h3{font-size:1.75rem;font-weight:700}
+.dgrid{display:grid;grid-template-columns:1fr 380px;gap:20px;align-items:start}
+.sum.wide{grid-template-columns:150px 1fr}
+.sum.wide .ring,.sum.wide .ring svg{width:150px;height:150px}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.mini{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.mini div{border:1px solid var(--border);border-radius:12px;padding:8px 4px;text-align:center;font-size:.75rem;color:var(--muted);background:var(--surface)}
+.mini div b{display:block;color:var(--text);font-variant-numeric:tabular-nums}
+.mini div.on{border-color:var(--accent);background:var(--accent-soft)}
+.dcol{display:flex;flex-direction:column;gap:14px}
+.desk{height:960px}
+
+/* ===== Famiglia (household) additions ===== */
+.desk{height:1190px}
+.ring .fg.b{stroke:var(--pb)}
+.k-a{background:var(--accent)}.k-b{background:var(--pb)}
+/* person badge */
+.pb{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;flex:none;font-size:.75rem;font-weight:800;line-height:1;background:var(--accent-soft);color:var(--accent);border:1px solid var(--border)}
+.pb.b{background:var(--pb-soft);color:var(--pb)}
+.pb.lg{width:44px;height:44px;font-size:1rem}
+.pb.sm2{width:20px;height:20px;font-size:.6875rem}
+/* person switcher (segmented) */
+.segw{padding:6px 16px 4px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;background:var(--surface2);border:1px solid var(--border-strong);border-radius:14px;padding:3px}
+.seg button{min-height:44px;border:0;border-radius:11px;background:transparent;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--text)}
+.seg button[aria-checked=true]{background:var(--accent);color:var(--accent-fg)}
+.seg button[aria-checked=true][data-p=b]{background:var(--pb);color:var(--pb-fg)}
+.seg button[aria-checked=true] .pb{background:transparent;color:inherit;border-color:currentColor}
+.seg.dsk{width:320px}
+/* per-person progress */
+.prg+.prg{margin-top:12px}
+.prg .pt{display:flex;align-items:center;gap:8px}
+.prg .pt b{font-size:1rem}
+.prg .pt .v{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600;font-size:.9375rem}
+.prg .bar{height:10px;margin-top:6px}
+.prg .sub{font-size:.8125rem;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+.prg .sub .over{color:var(--warn);font-weight:700}
+.h-ttl{margin:0 0 12px;font-size:.8125rem;font-weight:700;color:var(--muted);letter-spacing:.02em}
+/* water row */
+.water{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 16px}
+.water .ic{color:var(--accent)}
+.water .n{flex:1}.water .n small{display:block;color:var(--muted);font-size:.75rem}
+.water b{font-variant-numeric:tabular-nums}
+/* household meal card */
+.meal.hh{padding:6px 16px 0}
+.meal.hh .pcs{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 10px 44px;margin-top:-6px}
+.pc{display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 3px;border:1px solid var(--border);border-radius:99px;background:var(--bg);font-size:.8125rem;font-weight:600;font-variant-numeric:tabular-nums}
+.pc small{font-size:inherit;color:var(--muted);font-weight:500}
+.meal.hh li{display:block;padding:0}
+.irow{display:flex;align-items:center;gap:8px;width:100%;min-height:52px;padding:6px 0;background:none;border:0;text-align:left;border-radius:8px}
+.irow:hover{background:var(--surface2)}
+.irow .n{flex:1;min-width:0;font-size:.9375rem;line-height:1.3}
+.irow .n span{display:block;font-size:.75rem;color:var(--muted)}
+.irow .q{width:56px;flex:none;text-align:right;font-variant-numeric:tabular-nums;font-weight:600;font-size:.9375rem;white-space:nowrap}
+.irow .q.off{color:var(--muted);font-weight:500}
+.irow .chv{color:var(--muted)}
+.irow.colh{min-height:24px;padding:0;font-size:.75rem;color:var(--muted);font-weight:700;pointer-events:none}
+.irow.colh .q{font-size:.75rem;font-weight:700;color:var(--muted)}
+.irow.colh .chv{width:16px;height:16px}
+.ovr{text-decoration:underline dotted 2px;text-underline-offset:4px}
+.meal.hh.empty .hd .ib{margin-right:-8px;color:var(--accent)}
+.meal.hh.empty .hd{min-height:56px}
+.legend{font-size:.8125rem;color:var(--muted);margin:0 2px}
+.banner{display:flex;gap:10px;align-items:flex-start;background:var(--pb-soft);color:var(--text);border:1px solid var(--pb);border-radius:14px;padding:10px 12px;font-size:.875rem}
+.banner .ic{color:var(--pb);margin-top:2px}
+/* edit sheet */
+.sh-body{flex:1;overflow:auto;min-height:0;padding-bottom:6px}
+.pcard{margin:8px 16px 0;border:1px solid var(--border);border-radius:16px;padding:12px 12px 12px;background:var(--bg);min-width:0}
+fieldset.pcard{min-width:0}
+fieldset.pcard legend{padding:0 0 6px;float:left;width:100%}
+.ph2{display:flex;align-items:center;gap:8px;font-weight:700;width:100%}
+.ph2 .x{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums;font-size:.8125rem;color:var(--muted)}
+.hint{margin:8px 0 0;font-size:.8125rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.hint b{color:var(--text)}
+.rads{clear:both;display:flex;flex-direction:column}
+.rad{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600;font-size:.9375rem}
+.rad input{width:22px;height:22px;accent-color:var(--accent);margin:0}
+.rad small{font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.pcard .step{margin-top:6px}
+.pcard .step button{height:48px}
+.pcard .step .v input{font-size:1.75rem}
+/* Famiglia settings */
+.prow{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
+.prow:last-child{border-bottom:0}
+.prow .n{flex:1;min-width:0}.prow .n b{font-size:1.0625rem}
+.prow .n span{display:block;font-size:.8125rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.slots{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:8px}
+.slots i{height:8px;border-radius:99px;border:1px solid var(--border-strong);background:transparent}
+.slots i.f{background:var(--accent);border-color:var(--accent)}
+.slots i.f.b{background:var(--pb);border-color:var(--pb)}
+.how ul{margin:8px 0 0;padding-left:18px;font-size:.875rem}
+.how li{margin:4px 0}
+.btnrow{display:flex;gap:8px}
+.cta.flow{margin:0;width:100%}
+/* desktop day table */
+.hgrid{display:grid;grid-template-columns:1fr 280px;gap:20px;align-items:start}
+.dh .mid{display:flex;align-items:center;gap:12px}
+.wkc .sec{margin:0 0 8px}
+.mini button{border:1px solid var(--border);border-radius:12px;padding:8px 4px;text-align:center;font-size:.75rem;color:var(--muted);background:var(--surface);min-height:60px}
+.mini button b{display:block;color:var(--text);font-variant-numeric:tabular-nums;font-size:.9375rem}
+.mini button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.mini button small{display:block;font-size:.6875rem;color:var(--muted);margin-top:-2px}
+.tw{padding:0;overflow:hidden;margin-top:14px}
+.dtab{width:100%;border-collapse:collapse;font-size:.9375rem}
+.dtab th,.dtab td{padding:0 12px;height:36px;border-bottom:1px solid var(--border);text-align:left;font-weight:400}
+.dtab td+td,.dtab th+th{border-left:1px solid var(--border)}
+.dtab .c1{width:132px}
+.dtab thead th{height:auto;padding:12px;vertical-align:top;border-bottom:1px solid var(--border-strong);font-weight:400}
+.dtab thead th.first{vertical-align:bottom;color:var(--muted);font-weight:700;font-size:.8125rem}
+.dtab .ph{display:flex;align-items:center;gap:8px;font-size:1rem}
+.dtab .ph b{font-weight:700}
+.dtab .pk{margin-top:6px;font-variant-numeric:tabular-nums;font-size:.875rem;color:var(--muted)}
+.dtab .pk b{color:var(--text);font-size:1.0625rem}
+.dtab .bar{height:8px;margin-top:6px}
+.dtab tr.mh th,.dtab tr.mh td{background:var(--surface2);height:42px;font-weight:700}
+.dtab tr.mh td{text-align:right;font-variant-numeric:tabular-nums}
+.dtab .mhn{display:flex;align-items:center;gap:10px}
+.dtab .mhn small{color:var(--muted);font-weight:500;font-size:.8125rem}
+.dtab .mhn .lnk{margin-left:auto;min-height:32px;border:0;background:none;color:var(--accent);font-weight:700;font-size:.8125rem;display:inline-flex;align-items:center;gap:4px;padding:0 6px;border-radius:8px}
+.dtab th.it{font-weight:500}
+.dtab td.q{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;padding:0 6px}
+.dtab td.q.off{color:var(--muted);font-weight:500}
+.qb{min-height:32px;padding:0 8px;border:0;background:none;border-radius:8px;display:inline-flex;align-items:center;gap:6px;font-weight:inherit;font-variant-numeric:tabular-nums}
+.qb:hover{background:var(--surface2)}
+.qb .ic.ov{width:12px;height:12px;color:var(--muted)}
+.dtab tbody:last-child tr:last-child th,.dtab tbody:last-child tr:last-child td{border-bottom:0}
+.rtc .mac{margin-top:2px}
+.meal.hh{padding-bottom:4px}
+.hd .mm{margin-left:auto;margin-right:-10px;color:var(--muted)}
+.hd .k+.mm{margin-left:0}
+.dtab .mhn .lnk{color:var(--muted)}
+
+/* ===== Flusso Aggiungi ===== */
+.desk{height:820px}
+.chip[aria-checked=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.chips.wrap{flex-wrap:wrap;overflow:visible;padding:6px 16px 0}
+.fl{display:flex;justify-content:space-between;gap:8px;margin:10px 16px 0;font-size:.8125rem;font-weight:700;color:var(--muted)}
+.fl span{font-weight:500}
+.seg button[aria-selected=true]{background:var(--accent);color:var(--accent-fg)}
+.seg.opt{margin:6px 0 0;grid-template-columns:1.2fr 1fr 1fr}
+.seg.opt button{min-height:40px;font-size:.8125rem;padding:0 4px;line-height:1.15}
+.tabs{margin:8px 16px 0}
+.tog{display:flex;align-items:center;gap:12px;margin:10px 16px 0;padding:10px 12px;border:1px solid var(--border);border-radius:14px;background:var(--bg)}
+.tog .n{flex:1;min-width:0;font-weight:700;display:flex;align-items:center;gap:6px}
+.tog .n small{display:block;font-weight:500;color:var(--muted);font-size:.8125rem;line-height:1.3}
+.sw{width:52px;height:32px;border-radius:99px;border:1.5px solid var(--border-strong);background:var(--surface2);position:relative;padding:0;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--border-strong)}
+.sw[aria-checked=true]{background:var(--accent);border-color:var(--accent)}
+.sw[aria-checked=true]::after{left:23px;background:var(--accent-fg)}
+.pcard.cp{margin:10px 16px 0}
+.pr2{display:flex;align-items:center;gap:8px;min-height:40px}
+.pr2 .nm{flex:1;font-weight:700}
+.pr2 .kc{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.8125rem}
+.pr2 b.q{font-variant-numeric:tabular-nums}
+.qty.tight{margin:8px 16px 0;padding:8px 12px 10px}
+.qty.tight .step button{height:48px}
+.qty.tight .step .v input{font-size:1.75rem}
+.qty.tight .presets{margin-top:4px}
+.sh-back{display:flex;align-items:center;gap:2px}
+.toast{position:absolute;left:12px;right:12px;bottom:104px;background:var(--text);color:var(--bg);border-radius:14px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:8px;box-shadow:0 8px 24px rgb(0 0 0 / .3);z-index:4}
+.toast span{flex:1;font-size:.9375rem}
+.toast button{min-height:44px;padding:0 14px;border:0;background:none;color:inherit;font-weight:800;text-decoration:underline;border-radius:10px}
+.menu{position:absolute;right:8px;top:54px;width:268px;background:var(--surface);border:1px solid var(--border-strong);border-radius:14px;box-shadow:0 10px 28px rgb(0 0 0 / .25);padding:6px;z-index:5}
+.menu button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;border:0;background:none;text-align:left;border-radius:10px;padding:0 10px;font-weight:600}
+.menu button:first-child{background:var(--accent-soft);color:var(--accent)}
+.meal.hh{position:relative}
+.menu.up{top:auto;bottom:calc(100% - 12px)}
+.menu button.dn{color:var(--danger)}
+.menu hr{border:0;border-top:1px solid var(--border);margin:4px 6px}
+.menu .av2{width:20px;display:grid;place-items:center;flex:none}
+/* pasto con sgarro */
+.badge.sg{background:transparent;border:1px solid var(--danger);color:var(--danger)}
+.struck .n,.struck .q{text-decoration:line-through;color:var(--muted);font-weight:500}
+.srow{display:flex;align-items:center;gap:6px;min-height:52px}
+.srow .n{flex:1;min-width:0;font-size:.9375rem;line-height:1.3}
+.srow .n small{display:block;font-size:.75rem;color:var(--muted)}
+.srow .q{width:52px;flex:none;text-align:right;font-variant-numeric:tabular-nums;font-size:.9375rem;white-space:nowrap}
+.srow .kc{font-weight:700;color:var(--danger);font-variant-numeric:tabular-nums;white-space:nowrap}
+.struck .srow .n small{display:inline-block;width:100%;text-decoration:none}
+.srow .ib{margin-right:-10px;color:var(--muted)}
+.inst{border-left:3px solid var(--danger);padding:2px 0 2px 12px;margin:8px 0 10px}
+.inst .ih{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700;font-size:.875rem}
+.inst .ih button{min-height:44px;border:0;background:none;color:var(--accent);font-weight:700;font-size:.875rem;border-radius:10px;padding:0 8px}
+.irow.new{background:var(--accent-soft);border-radius:10px;padding-left:8px;padding-right:8px;margin:0 -8px;width:calc(100% + 16px)}
+.mm.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.fab.on{outline:3px solid var(--focus);outline-offset:3px}
+.dlgw{position:absolute;inset:0;display:grid;place-items:center}
+.dlg2{width:960px;height:780px;background:var(--surface);border:1px solid var(--border-strong);border-radius:20px;display:grid;grid-template-columns:380px 1fr;box-shadow:0 20px 60px rgb(0 0 0 / .35);overflow:hidden}
+.dlg2 .lc{border-right:1px solid var(--border);display:flex;flex-direction:column;min-height:0}
+.dlg2 .rc{display:flex;flex-direction:column;min-height:0;padding-bottom:16px}
+.dlg2 .sh-h{padding:14px 16px 6px}
+.dlg2 .rc .cta{margin:auto 16px 0}
+.dlg2 .kbdr{margin:8px 16px 0;color:var(--muted);font-size:.8125rem}
+.dlg2 kbd{font:inherit;font-size:.75rem;border:1px solid var(--border-strong);border-radius:6px;padding:0 6px}
+.dimmed{opacity:1}
+.ccap{margin:8px 2px 0;font-size:.8125rem;color:var(--muted);max-width:390px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></symbol>
+<symbol id="i-week" viewBox="0 0 24 24"><path d="M3 5h18v16H3zM3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2l2.5 11h11L21 7H6.5M9 20h.01M18 20h.01"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4h12a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3zM4 17a3 3 0 0 1 3-3h12"/></symbol>
+<symbol id="i-stats" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM20 20l-4-4"/></symbol>
+<symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.5C9 8 6.5 10.5 6.5 14a5.5 5.5 0 0 0 11 0c0-3.5-2.5-6-5.5-10.5z"/></symbol>
+<symbol id="i-meal" viewBox="0 0 24 24"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 2-2.5 5-2.5 8h2.5v10"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/></symbol>
+<symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19c0-8 6-14 14-14 0 8-6 14-14 14zM5 19l7-7"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2A6.5 6.5 0 0 1 21.5 20"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
+<symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 8v8M12 8v8M16 8v8"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+</defs></svg>
+<a class="skip" href="#main">Vai al contenuto</a>
+<header class="pagehead">
+  <div><h1>Nutreek &middot; Direzione A &ndash; Calma &middot; Flusso Aggiungi</h1><p>Un solo ingresso: il [+] (nella barra inferiore su telefono, pulsante primario su desktop) apre il foglio Aggiungi. Cerca, scegli giorno e pasto, regola quantità e persone, sgarro opzionale, conferma. Uno sgarro sostituisce il pasto pianificato (riquadro 3b). Nessun pulsante di aggiunta o di sgarro sulle card dei pasti. Dati di esempio fittizi.</p></div>
+  <button class="tgl" id="theme" type="button" aria-pressed="false">Tema scuro</button>
+</header>
+<main id="main">
+<div class="stage">
+<section class="fr" aria-labelledby="f0"><h2 id="f0">0 &middot; Oggi: nessun pulsante sui pasti, un solo [+] (telefono)</h2>
+<div class="phone"><header class="bar-top"><div><div class="d">Domenica</div><h3 class="t">20 dicembre</h3></div><div class="r"><button class="ib" type="button" aria-label="Giorno precedente"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-left"/></svg></button><button class="ib" type="button" aria-label="Giorno successivo"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button><button class="av" type="button" aria-label="Il tuo account: Luca">LU</button></div></header>
+<div class="scr" tabindex="0" role="region" aria-label="Oggi, contenuto scorrevole"><div class="segw"><div class="seg" role="radiogroup" aria-label="Persona"><button type="button" role="radio" aria-checked="true" data-p="all"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-users"/></svg>Tutti</button><button type="button" role="radio" aria-checked="false" data-p="a"><span class="pb sm2" aria-hidden="true">L</span>Luca</button><button type="button" role="radio" aria-checked="false" data-p="b"><span class="pb b sm2" aria-hidden="true">S</span>Sara</button></div></div><div class="pad">
+<div class="sec"><h3>Pasti</h3><span class="badge"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-users"/></svg> 2 persone</span></div>
+<section class="card meal hh" aria-label="Colazione"><div class="hd"><span class="i"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-meal"/></svg></span><div><h4>Colazione</h4><small>07:30</small></div><button class="ib mm" type="button" aria-label="Menu di Colazione: aggiungi, sgarro, ora, chi mangia, elimina" aria-haspopup="menu"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-more"/></svg></button></div>
+<div class="pcs"><span class="pc"><span class="pb sm2" aria-hidden="true">L</span>Luca <b>448</b> <small>kcal</small></span><span class="pc"><span class="pb b sm2" aria-hidden="true">S</span>Sara <b>236</b> <small>kcal</small></span></div>
+<ul><li><div class="irow colh" aria-hidden="true"><span class="n"></span><span class="q">Luca</span><span class="q">Sara</span><svg class="ic chv" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></div></li>
+<li><button class="irow" type="button" aria-label="Porridge d'avena: Luca 250 g, Sara 178 g. Modifica quantità"><span class="n">Porridge d'avena<span>cotto con latte</span></span><span class="q ">250 g</span><span class="q ">178 g</span><svg class="ic sm chv" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button></li><li><button class="irow" type="button" aria-label="Banana: Luca 120 g, Sara 85 g. Modifica quantità"><span class="n">Banana</span><span class="q ">120 g</span><span class="q ">85 g</span><svg class="ic sm chv" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button></li><li><button class="irow" type="button" aria-label="Mandorle: Luca 20 g, Sara non lo mangia. Modifica quantità"><span class="n">Mandorle</span><span class="q ">20 g</span><span class="q off">&mdash;</span><svg class="ic sm chv" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button></li></ul></section>
+<section class="card meal hh empty" aria-label="Pranzo, nessun alimento"><div class="hd"><span class="i"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-meal"/></svg></span><div><h4>Pranzo</h4><small>13:00 &middot; nessun alimento</small></div><span class="k muted" style="font-weight:600">0 kcal</span><button class="ib mm on" type="button" aria-label="Menu di Pranzo: aggiungi, sgarro, ora, chi mangia, elimina" aria-haspopup="menu" aria-expanded="true"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-more"/></svg></button></div><div class="menu up" role="menu" aria-label="Azioni di Pranzo"><button type="button" role="menuitem"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg>Aggiungi a Pranzo</button><button type="button" role="menuitem"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-flame"/></svg>Aggiungi uno sgarro a Pranzo</button><hr role="separator"><button type="button" role="menuitem"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-clock"/></svg>Cambia l&rsquo;ora (13:00)</button><button type="button" role="menuitemcheckbox" aria-checked="true"><span class="av2"><span class="pb sm2" aria-hidden="true">L</span></span>Luca mangia questo pasto<svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></button><button type="button" role="menuitemcheckbox" aria-checked="true"><span class="av2"><span class="pb b sm2" aria-hidden="true">S</span></span>Sara mangia questo pasto<svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></button><hr role="separator"><button type="button" role="menuitem" class="dn"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-trash"/></svg>Elimina pasto&hellip;</button></div></section>
+<section class="card meal hh empty" aria-label="Spuntino pomeriggio, nessun alimento"><div class="hd"><span class="i"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-meal"/></svg></span><div><h4>Spuntino pomeriggio</h4><small>16:30 &middot; nessun alimento</small></div><span class="k muted" style="font-weight:600">0 kcal</span><button class="ib mm" type="button" aria-label="Menu di Spuntino pomeriggio: aggiungi, sgarro, ora, chi mangia, elimina" aria-haspopup="menu"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-more"/></svg></button></div></section>
+</div></div>
+<nav class="bnav" aria-label="Navigazione principale"><a href="#oggi" aria-current="page"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-home"/></svg>Oggi</a><a href="#piano"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-week"/></svg>Piano</a><div class="fabl"><button class="fab on" type="button" aria-label="Aggiungi cibo"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button><span>Aggiungi</span></div><a href="#spesa"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-cart"/></svg>Spesa</a><a href="#lib"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-book"/></svg>Libreria</a></nav>
+</div><p class="ccap">Le card dei pasti hanno solo il menu &laquo;&hellip;&raquo; (qui aperto su Pranzo): &laquo;Aggiungi a Pranzo&raquo; apre il foglio Aggiungi con il pasto già scelto; &laquo;Aggiungi uno sgarro a Pranzo&raquo; lo apre con l&rsquo;interruttore Sgarro acceso. Seguono le altre azioni di oggi: cambiare l&rsquo;ora (inizio e fine facoltativa; riordina i pasti del giorno), chi mangia o salta il pasto, eliminare il pasto (con conferma); &laquo;Annulla sgarro&raquo; compare solo se c&rsquo;è uno sgarro. Anche la pressione lunga sulla card fa la stessa cosa. Il [+] in basso resta l&rsquo;ingresso principale.</p></section>
+<section class="fr" aria-labelledby="f1"><h2 id="f1">1 &middot; Cerca: campo, codice a barre, schede (telefono)</h2>
+<div class="phone"><header class="bar-top"><div><div class="d">Domenica</div><h3 class="t">20 dicembre</h3></div><div class="r"><button class="ib" type="button" aria-label="Giorno precedente" tabindex="-1"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-left"/></svg></button><button class="ib" type="button" aria-label="Giorno successivo" tabindex="-1"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button><button class="av" type="button" aria-label="Il tuo account: Luca" tabindex="-1">LU</button></div></header><div class="segw"><div class="seg" role="radiogroup" aria-label="Persona"><button type="button" role="radio" aria-checked="true" data-p="all" tabindex="-1"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-users"/></svg>Tutti</button><button type="button" role="radio" aria-checked="false" data-p="a" tabindex="-1"><span class="pb sm2" aria-hidden="true">L</span>Luca</button><button type="button" role="radio" aria-checked="false" data-p="b" tabindex="-1"><span class="pb b sm2" aria-hidden="true">S</span>Sara</button></div></div>
+<div class="scrim"></div>
+<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="t1"><div class="grab" aria-hidden="true"></div>
+<div class="sh-h"><div class="sh-back"><div><h3 id="t1">Aggiungi</h3></div></div><button class="ib" type="button" aria-label="Chiudi"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
+<div class="field" role="search"><label class="sr-only" for="q1">Cerca alimento o ricetta</label><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><input id="q1" type="search" value="pas" autocomplete="off" inputmode="search"><button class="ib" type="button" aria-label="Scansiona codice a barre"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-scan"/></svg></button></div>
+<div class="seg tabs" role="tablist" aria-label="Cosa aggiungere"><button type="button" role="tab" aria-selected="true">Ingredienti</button><button type="button" role="tab" aria-selected="false">Ricette</button><button type="button" role="tab" aria-selected="false">Recenti</button></div>
+<div class="sh-body" style="margin-top:6px"><ul class="res" aria-label="4 risultati"><li class="sel" aria-current="true"><div class="n">Pasta integrale<span>Mio &middot; peso a crudo</span></div><span class="kc">340 kcal<br>/100 g</span></li><li><div class="n">Pasta di semola<span>Condiviso &middot; peso a crudo</span></div><span class="kc">355 kcal<br>/100 g</span></li><li><div class="n">Pasta di farro integrale<span>Open Food Facts</span></div><span class="kc">335 kcal<br>/100 g</span></li><li><div class="n">Passata di pomodoro<span>Barattolo &middot; Open Food Facts</span></div><span class="kc">25 kcal<br>/100 g</span></li></ul>
+<p class="legend" style="margin:12px 16px 0">Tocca un alimento per sceglierlo. Giorno e pasto si scelgono al passo successivo: il pasto è preselezionato dall&rsquo;ora.</p></div>
+</div></div><p class="ccap">Con il campo vuoto la scheda Recenti mostra gli ultimi alimenti usati; &laquo;Ricette&raquo; elenca le ricette proprie e condivise.</p></section>
+<section class="fr" aria-labelledby="f2"><h2 id="f2">2 &middot; Dettagli: giorno, pasto, quantità, persone, sgarro (telefono)</h2>
+<div class="phone"><header class="bar-top"><div><div class="d">Domenica</div><h3 class="t">20 dicembre</h3></div><div class="r"><button class="ib" type="button" aria-label="Giorno precedente" tabindex="-1"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-left"/></svg></button><button class="ib" type="button" aria-label="Giorno successivo" tabindex="-1"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button><button class="av" type="button" aria-label="Il tuo account: Luca" tabindex="-1">LU</button></div></header><div class="segw"><div class="seg" role="radiogroup" aria-label="Persona"><button type="button" role="radio" aria-checked="true" data-p="all" tabindex="-1"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-users"/></svg>Tutti</button><button type="button" role="radio" aria-checked="false" data-p="a" tabindex="-1"><span class="pb sm2" aria-hidden="true">L</span>Luca</button><button type="button" role="radio" aria-checked="false" data-p="b" tabindex="-1"><span class="pb b sm2" aria-hidden="true">S</span>Sara</button></div></div>
+<div class="scrim"></div>
+<div class="sheet" style="top:40px" role="dialog" aria-modal="true" aria-labelledby="t2"><div class="grab" aria-hidden="true"></div>
+<div class="sh-h"><div class="sh-back"><button class="ib" type="button" aria-label="Indietro ai risultati" style="margin-left:-8px"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-left"/></svg></button><div><h3 id="t2">Pasta integrale</h3><div class="muted sm">340 kcal / 100 g &middot; peso a crudo</div></div></div><button class="ib" type="button" aria-label="Chiudi"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div>
+<div class="sh-body"><div class="fl">Giorno <span>domenica 20 dicembre</span></div><div class="chips wrap" role="radiogroup" aria-label="Giorno"><button class="chip" type="button" role="radio" aria-checked="false">Ieri</button><button class="chip" type="button" role="radio" aria-checked="true">Oggi</button><button class="chip" type="button" role="radio" aria-checked="false">Domani</button><button class="chip" type="button" role="radio" aria-checked="false" aria-label="Scegli un altro giorno"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-week"/></svg> Altro&hellip;</button></div><div class="fl">Pasto <span>preselezionato dall&rsquo;ora (12:40)</span></div><div class="chips wrap" role="radiogroup" aria-label="Pasto"><button class="chip" type="button" role="radio" aria-checked="false">Colazione</button><button class="chip" type="button" role="radio" aria-checked="false">Spuntino mattina</button><button class="chip" type="button" role="radio" aria-checked="true">Pranzo</button><button class="chip" type="button" role="radio" aria-checked="false">Spuntino pomeriggio</button><button class="chip" type="button" role="radio" aria-checked="false">Cena</button></div><div class="qty tight" role="group" aria-label="Quantità base (Luca)"><div class="step"><button type="button" aria-label="Diminuisci di 10 grammi"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-minus"/></svg></button><div class="v"><input type="text" inputmode="decimal" value="90" aria-label="Quantità in grammi"><small>grammi &middot; base (Luca)</small></div><button type="button" aria-label="Aumenta di 10 grammi"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button></div>
+<div class="presets" role="group" aria-label="Quantità rapide"><button class="chip" type="button" aria-pressed="false">50 g</button><button class="chip" type="button" aria-pressed="true">90 g</button><button class="chip" type="button" aria-pressed="false">100 g</button><button class="chip" type="button" aria-pressed="false">150 g</button></div></div><fieldset class="pcard cp" style="border:1px solid var(--border)"><legend><span class="ph2"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-users"/></svg> Quantità per persona <span class="x">solo se in casa siete in più</span></span></legend>
+<div class="rads"><div class="pr2"><span class="pb" aria-hidden="true">L</span><span class="nm">Luca <span class="badge">Base</span></span><b class="q">90 g</b><span class="kc">306 kcal</span></div>
+<div class="pr2"><span class="pb b" aria-hidden="true">S</span><span class="nm">Sara</span><b class="q">64 g</b><span class="kc">218 kcal</span></div>
+<div class="seg opt" role="radiogroup" aria-label="Quantità di Sara"><button type="button" role="radio" aria-checked="true" data-p="b">Fattore &times;0,71</button><button type="button" role="radio" aria-checked="false" data-p="b">Personalizzata</button><button type="button" role="radio" aria-checked="false" data-p="b">Non lo mangia</button></div></div></fieldset><div class="tog"><div class="n"><div><span style="display:flex;align-items:center;gap:6px"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-flame"/></svg>Sgarro</span><small id="sg-d">Mangiato al posto del piano: nei totali conta solo lo sgarro e il pasto non entra nella lista della spesa.</small></div></div><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Sgarro" aria-describedby="sg-d"></button></div></div>
+<button class="cta" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Aggiungi a Pranzo</button>
+</div></div><p class="ccap">Il blocco &laquo;persone&raquo; compare solo se la famiglia ha più di una persona. Con lo Sgarro acceso il blocco si nasconde (per gli altri vale il fattore) e, come oggi, l&rsquo;alimento prende il posto di <b>tutto</b> il pasto pianificato: gli alimenti del piano restano barrati e non contano, e l&rsquo;intero pasto è escluso dalla lista della spesa.</p></section>
+<section class="fr" aria-labelledby="f3"><h2 id="f3">3 &middot; Conferma: ritorno su Oggi con avviso (telefono)</h2>
+<div class="phone"><header class="bar-top"><div><div class="d">Domenica</div><h3 class="t">20 dicembre</h3></div><div class="r"><button class="ib" type="button" aria-label="Giorno precedente"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-left"/></svg></button><button class="ib" type="button" aria-label="Giorno successivo"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button><button class="av" type="button" aria-label="Il tuo account: Luca">LU</button></div></header>
+<div class="scr" tabindex="0" role="region" aria-label="Oggi dopo l'aggiunta, contenuto scorrevole"><div class="segw"><div class="seg" role="radiogroup" aria-label="Persona"><button type="button" role="radio" aria-checked="true" data-p="all"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-users"/></svg>Tutti</button><button type="button" role="radio" aria-checked="false" data-p="a"><span class="pb sm2" aria-hidden="true">L</span>Luca</button><button type="button" role="radio" aria-checked="false" data-p="b"><span class="pb b sm2" aria-hidden="true">S</span>Sara</button></div></div><div class="pad">
+<section class="card" aria-label="Calorie per persona"><h3 class="h-ttl">Calorie di oggi, per persona</h3>
+<div class="prg"><div class="pt"><span class="pb" aria-hidden="true">L</span><b>Luca</b><span class="v">957 / 2.400 kcal</span></div><div class="bar" role="progressbar" aria-label="Calorie di Luca" aria-valuemin="0" aria-valuemax="2400" aria-valuenow="957" aria-valuetext="957 di 2.400 kcal, ne restano 1.443"><i class="k-a" style="width:40%"></i></div></div>
+<div class="prg"><div class="pt"><span class="pb b" aria-hidden="true">S</span><b>Sara</b><span class="v">597 / 1.700 kcal</span></div><div class="bar" role="progressbar" aria-label="Calorie di Sara" aria-valuemin="0" aria-valuemax="1700" aria-valuenow="597" aria-valuetext="597 di 1.700 kcal, ne restano 1.103"><i class="k-b" style="width:35%"></i></div></div></section>
+<section class="card meal hh" aria-label="Spuntino mattina"><div class="hd"><span class="i"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-meal"/></svg></span><div><h4>Spuntino mattina</h4><small>10:30</small></div><button class="ib mm" type="button" aria-label="Menu di Spuntino mattina: aggiungi, sgarro, ora, chi mangia, elimina" aria-haspopup="menu"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-more"/></svg></button></div>
+<div class="pcs"><span class="pc"><span class="pb sm2" aria-hidden="true">L</span>Luca <b>203</b> <small>kcal</small></span><span class="pc"><span class="pb b sm2" aria-hidden="true">S</span>Sara <b>143</b> <small>kcal</small></span></div>
+<ul><li><div class="irow colh" aria-hidden="true"><span class="n"></span><span class="q">Luca</span><span class="q">Sara</span><svg class="ic chv" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></div></li>
+<li><button class="irow" type="button" aria-label="Mela: Luca 150 g, Sara 107 g. Modifica quantità"><span class="n">Mela</span><span class="q ">150 g</span><span class="q ">107 g</span><svg class="ic sm chv" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button></li><li><button class="irow" type="button" aria-label="Cracker integrali: Luca 30 g, Sara 21 g. Modifica quantità"><span class="n">Cracker integrali</span><span class="q ">30 g</span><span class="q ">21 g</span><svg class="ic sm chv" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button></li></ul></section>
+<section class="card meal hh" aria-label="Pranzo"><div class="hd"><span class="i"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-meal"/></svg></span><div><h4>Pranzo</h4><small>13:00</small></div><button class="ib mm" type="button" aria-label="Menu di Pranzo: aggiungi, sgarro, ora, chi mangia, elimina" aria-haspopup="menu"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-more"/></svg></button></div>
+<div class="pcs"><span class="pc"><span class="pb sm2" aria-hidden="true">L</span>Luca <b>306</b> <small>kcal</small></span><span class="pc"><span class="pb b sm2" aria-hidden="true">S</span>Sara <b>218</b> <small>kcal</small></span></div>
+<ul><li><div class="irow colh" aria-hidden="true"><span class="n"></span><span class="q">Luca</span><span class="q">Sara</span><svg class="ic chv" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></div></li>
+<li><button class="irow new" type="button" aria-label="Pasta integrale: Luca 90 g, Sara 64 g. Modifica quantità"><span class="n">Pasta integrale<span>peso a crudo &middot; appena aggiunto</span></span><span class="q ">90 g</span><span class="q ">64 g</span><svg class="ic sm chv" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button></li></ul></section>
+</div></div>
+<div class="toast" role="status"><span>Pasta integrale aggiunta a Pranzo</span><button type="button">Annulla</button></div>
+<nav class="bnav" aria-label="Navigazione principale"><a href="#oggi" aria-current="page"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-home"/></svg>Oggi</a><a href="#piano"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-week"/></svg>Piano</a><div class="fabl"><button class="fab" type="button" aria-label="Aggiungi cibo"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button><span>Aggiungi</span></div><a href="#spesa"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-cart"/></svg>Spesa</a><a href="#lib"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-book"/></svg>Libreria</a></nav>
+</div><p class="ccap">Il foglio si chiude, la riga appare evidenziata nel pasto scelto e i totali si aggiornano. &laquo;Annulla&raquo; resta disponibile alcuni secondi; &laquo;Aggiungi e continua&raquo; (non disegnato) tiene aperto il foglio.</p></section>
+<section class="fr" aria-labelledby="f3b"><h2 id="f3b">3b &middot; Pasto con sgarro: il piano è barrato (telefono)</h2>
+<div class="phone"><header class="bar-top"><div><div class="d">Domenica</div><h3 class="t">20 dicembre</h3></div><div class="r"><button class="ib" type="button" aria-label="Giorno precedente"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-left"/></svg></button><button class="ib" type="button" aria-label="Giorno successivo"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button><button class="av" type="button" aria-label="Il tuo account: Luca">LU</button></div></header>
+<div class="scr" tabindex="0" role="region" aria-label="Oggi con uno sgarro a Pranzo, contenuto scorrevole"><div class="segw"><div class="seg" role="radiogroup" aria-label="Persona"><button type="button" role="radio" aria-checked="true" data-p="all"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-users"/></svg>Tutti</button><button type="button" role="radio" aria-checked="false" data-p="a"><span class="pb sm2" aria-hidden="true">L</span>Luca</button><button type="button" role="radio" aria-checked="false" data-p="b"><span class="pb b sm2" aria-hidden="true">S</span>Sara</button></div></div><div class="pad">
+<section class="card" aria-label="Calorie per persona"><h3 class="h-ttl">Calorie di oggi, per persona</h3>
+<div class="prg"><div class="pt"><span class="pb" aria-hidden="true">L</span><b>Luca</b><span class="v">1.401 / 2.400 kcal</span></div><div class="bar" role="progressbar" aria-label="Calorie di Luca" aria-valuemin="0" aria-valuemax="2400" aria-valuenow="1401" aria-valuetext="1.401 di 2.400 kcal, ne restano 999"><i class="k-a" style="width:58%"></i></div></div>
+<div class="prg"><div class="pt"><span class="pb b" aria-hidden="true">S</span><b>Sara</b><span class="v">910 / 1.700 kcal</span></div><div class="bar" role="progressbar" aria-label="Calorie di Sara" aria-valuemin="0" aria-valuemax="1700" aria-valuenow="910" aria-valuetext="910 di 1.700 kcal, ne restano 790"><i class="k-b" style="width:54%"></i></div></div></section>
+<section class="card meal hh" aria-label="Pranzo, sgarro"><div class="hd"><span class="i"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-meal"/></svg></span><div><h4>Pranzo <span class="badge sg"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-flame"/></svg> Sgarro</span></h4><small>13:00</small></div><button class="ib mm" type="button" aria-label="Menu di Pranzo: aggiungi, sgarro, annulla sgarro, ora, chi mangia, elimina" aria-haspopup="menu"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-more"/></svg></button></div>
+<div class="pcs"><span class="pc"><span class="pb sm2" aria-hidden="true">L</span>Luca <b>750</b> <small>kcal</small></span><span class="pc"><span class="pb b sm2" aria-hidden="true">S</span>Sara <b>531</b> <small>kcal</small></span></div>
+<ul class="struck" aria-label="Dal piano, non contano: sostituiti dallo sgarro"><li><div class="srow"><span class="n">Pasta integrale<small>dal piano &middot; non conta</small></span><span class="q">90 g</span><span class="q">64 g</span><button class="ib" type="button" aria-label="Azioni di Pasta integrale: sposta, elimina" aria-haspopup="menu"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-more"/></svg></button></div></li><li><div class="srow"><span class="n">Pomodori<small>dal piano &middot; non conta</small></span><span class="q">150 g</span><span class="q">107 g</span><button class="ib" type="button" aria-label="Azioni di Pomodori: sposta, elimina" aria-haspopup="menu"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-more"/></svg></button></div></li></ul>
+<div class="inst"><div class="ih"><span>Mangiato al posto del piano</span><button type="button" aria-haspopup="dialog">Annulla sgarro</button></div>
+<div class="srow"><span class="n"><b>Pizza margherita</b><small>300 g &middot; Sara &times;0,71</small></span><span class="kc">750 kcal</span><button class="ib" type="button" aria-label="Elimina lo sgarro Pizza margherita"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-trash"/></svg></button></div></div></section>
+</div></div>
+<nav class="bnav" aria-label="Navigazione principale"><a href="#oggi" aria-current="page"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-home"/></svg>Oggi</a><a href="#piano"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-week"/></svg>Piano</a><div class="fabl"><button class="fab" type="button" aria-label="Aggiungi cibo"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button><span>Aggiungi</span></div><a href="#spesa"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-cart"/></svg>Spesa</a><a href="#lib"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-book"/></svg>Libreria</a></nav>
+</div><p class="ccap">Come nell&rsquo;app di oggi: con uno sgarro il pasto vale solo per ciò che è stato mangiato davvero. Gli alimenti pianificati restano visibili ma barrati (si possono solo spostare o eliminare), non contano nei totali e il pasto intero non entra nella lista della spesa. &laquo;Annulla sgarro&raquo; chiede conferma: &laquo;Tornano a contare i valori del piano&raquo;.</p></section>
+<section class="fr wide" aria-labelledby="f4"><h2 id="f4">4 &middot; Desktop (1280&times;820): finestra di dialogo a due colonne, aperta da &laquo;Aggiungi&raquo; o dal tasto N</h2>
+<div class="scrollx"><div class="desk"><div class="d-app"><aside class="side"><div class="brand"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-leaf"/></svg> Nutreek</div>
+<button class="sbtn" type="button" tabindex="-1"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-search"/></svg> Cerca <kbd>Ctrl K</kbd></button>
+<button class="sbtn addb" type="button" tabindex="-1" aria-haspopup="dialog" aria-expanded="true"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Aggiungi cibo <kbd style="border-color:currentColor">N</kbd></button>
+<nav aria-label="Navigazione principale (desktop)"><a href="#oggi" aria-current="page" tabindex="-1"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-home"/></svg>Oggi</a><a href="#piano" tabindex="-1"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-week"/></svg>Piano</a><a href="#spesa" tabindex="-1"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-cart"/></svg>Spesa<span class="badge" style="margin-left:auto">12</span></a><a href="#lib" tabindex="-1"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-book"/></svg>Libreria</a><a href="#prog" tabindex="-1"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-stats"/></svg>Progressi</a></nav>
+<div class="me"><span class="av" style="display:grid;place-items:center">LU</span><div><b>Luca</b><div class="muted sm">Impostazioni</div></div></div></aside>
+<div class="dmain"><div class="dh"><div><div class="muted sm">Domenica</div><h3>20 dicembre 2026</h3></div><div class="seg dsk" role="radiogroup" aria-label="Persona"><button type="button" role="radio" aria-checked="true" data-p="all"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-users"/></svg>Tutti</button><button type="button" role="radio" aria-checked="false" data-p="a"><span class="pb sm2" aria-hidden="true">L</span>Luca</button><button type="button" role="radio" aria-checked="false" data-p="b"><span class="pb b sm2" aria-hidden="true">S</span>Sara</button></div><div></div></div>
+<div class="mgrid" style="grid-template-columns:1fr"><section class="card meal hh" aria-label="Colazione"><div class="hd"><span class="i"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-meal"/></svg></span><div><h4>Colazione</h4><small>07:30</small></div><button class="ib mm" type="button" aria-label="Menu di Colazione: aggiungi, sgarro, ora, chi mangia, elimina" aria-haspopup="menu"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-more"/></svg></button></div>
+<div class="pcs"><span class="pc"><span class="pb sm2" aria-hidden="true">L</span>Luca <b>448</b> <small>kcal</small></span><span class="pc"><span class="pb b sm2" aria-hidden="true">S</span>Sara <b>236</b> <small>kcal</small></span></div>
+<ul><li><div class="irow colh" aria-hidden="true"><span class="n"></span><span class="q">Luca</span><span class="q">Sara</span><svg class="ic chv" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></div></li>
+<li><button class="irow" type="button" aria-label="Porridge d'avena: Luca 250 g, Sara 178 g. Modifica quantità"><span class="n">Porridge d'avena<span>cotto con latte</span></span><span class="q ">250 g</span><span class="q ">178 g</span><svg class="ic sm chv" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button></li><li><button class="irow" type="button" aria-label="Banana: Luca 120 g, Sara 85 g. Modifica quantità"><span class="n">Banana</span><span class="q ">120 g</span><span class="q ">85 g</span><svg class="ic sm chv" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button></li><li><button class="irow" type="button" aria-label="Mandorle: Luca 20 g, Sara non lo mangia. Modifica quantità"><span class="n">Mandorle</span><span class="q ">20 g</span><span class="q off">&mdash;</span><svg class="ic sm chv" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button></li></ul></section><section class="card meal hh" aria-label="Spuntino mattina"><div class="hd"><span class="i"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-meal"/></svg></span><div><h4>Spuntino mattina</h4><small>10:30</small></div><button class="ib mm" type="button" aria-label="Menu di Spuntino mattina: aggiungi, sgarro, ora, chi mangia, elimina" aria-haspopup="menu"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-more"/></svg></button></div>
+<div class="pcs"><span class="pc"><span class="pb sm2" aria-hidden="true">L</span>Luca <b>203</b> <small>kcal</small></span><span class="pc"><span class="pb b sm2" aria-hidden="true">S</span>Sara <b>143</b> <small>kcal</small></span></div>
+<ul><li><div class="irow colh" aria-hidden="true"><span class="n"></span><span class="q">Luca</span><span class="q">Sara</span><svg class="ic chv" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></div></li>
+<li><button class="irow" type="button" aria-label="Mela: Luca 150 g, Sara 107 g. Modifica quantità"><span class="n">Mela</span><span class="q ">150 g</span><span class="q ">107 g</span><svg class="ic sm chv" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button></li><li><button class="irow" type="button" aria-label="Cracker integrali: Luca 30 g, Sara 21 g. Modifica quantità"><span class="n">Cracker integrali</span><span class="q ">30 g</span><span class="q ">21 g</span><svg class="ic sm chv" aria-hidden="true" focusable="false"><use href="#i-right"/></svg></button></li></ul></section></div></div></div>
+<div class="scrim"></div>
+<div class="dlgw"><div class="dlg2" role="dialog" aria-modal="true" aria-labelledby="t5">
+<div class="lc"><div class="sh-h"><div class="sh-back"><div><h3 id="t5">Aggiungi</h3></div></div><button class="ib" type="button" aria-label="Chiudi"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div><div class="field" role="search"><label class="sr-only" for="q5">Cerca alimento o ricetta</label><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><input id="q5" type="search" value="pas" autocomplete="off" inputmode="search"><button class="ib" type="button" aria-label="Scansiona codice a barre"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-scan"/></svg></button></div><div class="seg tabs" role="tablist" aria-label="Cosa aggiungere"><button type="button" role="tab" aria-selected="true">Ingredienti</button><button type="button" role="tab" aria-selected="false">Ricette</button><button type="button" role="tab" aria-selected="false">Recenti</button></div><div class="sh-body" style="margin-top:6px"><ul class="res" aria-label="4 risultati"><li class="sel" aria-current="true"><div class="n">Pasta integrale<span>Mio &middot; peso a crudo</span></div><span class="kc">340 kcal<br>/100 g</span></li><li><div class="n">Pasta di semola<span>Condiviso &middot; peso a crudo</span></div><span class="kc">355 kcal<br>/100 g</span></li><li><div class="n">Pasta di farro integrale<span>Open Food Facts</span></div><span class="kc">335 kcal<br>/100 g</span></li><li><div class="n">Passata di pomodoro<span>Barattolo &middot; Open Food Facts</span></div><span class="kc">25 kcal<br>/100 g</span></li></ul></div><p class="kbdr"><kbd>Invio</kbd> aggiunge &middot; <kbd>Esc</kbd> chiude</p></div>
+<div class="rc"><div class="sh-h"><div class="sh-back"><div><h3 id="t6">Pasta integrale</h3><div class="muted sm">340 kcal / 100 g &middot; peso a crudo</div></div></div><button class="ib" type="button" aria-label="Chiudi"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button></div><div class="sh-body"><div class="fl">Giorno <span>domenica 20 dicembre</span></div><div class="chips wrap" role="radiogroup" aria-label="Giorno"><button class="chip" type="button" role="radio" aria-checked="false">Ieri</button><button class="chip" type="button" role="radio" aria-checked="true">Oggi</button><button class="chip" type="button" role="radio" aria-checked="false">Domani</button><button class="chip" type="button" role="radio" aria-checked="false" aria-label="Scegli un altro giorno"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-week"/></svg> Altro&hellip;</button></div><div class="fl">Pasto <span>preselezionato dall&rsquo;ora (12:40)</span></div><div class="chips wrap" role="radiogroup" aria-label="Pasto"><button class="chip" type="button" role="radio" aria-checked="false">Colazione</button><button class="chip" type="button" role="radio" aria-checked="false">Spuntino mattina</button><button class="chip" type="button" role="radio" aria-checked="true">Pranzo</button><button class="chip" type="button" role="radio" aria-checked="false">Spuntino pomeriggio</button><button class="chip" type="button" role="radio" aria-checked="false">Cena</button></div><div class="qty tight" role="group" aria-label="Quantità base (Luca)"><div class="step"><button type="button" aria-label="Diminuisci di 10 grammi"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-minus"/></svg></button><div class="v"><input type="text" inputmode="decimal" value="90" aria-label="Quantità in grammi"><small>grammi &middot; base (Luca)</small></div><button type="button" aria-label="Aumenta di 10 grammi"><svg class="ic lg" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button></div>
+<div class="presets" role="group" aria-label="Quantità rapide"><button class="chip" type="button" aria-pressed="false">50 g</button><button class="chip" type="button" aria-pressed="true">90 g</button><button class="chip" type="button" aria-pressed="false">100 g</button><button class="chip" type="button" aria-pressed="false">150 g</button></div></div><fieldset class="pcard cp" style="border:1px solid var(--border)"><legend><span class="ph2"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-users"/></svg> Quantità per persona <span class="x">solo se in casa siete in più</span></span></legend>
+<div class="rads"><div class="pr2"><span class="pb" aria-hidden="true">L</span><span class="nm">Luca <span class="badge">Base</span></span><b class="q">90 g</b><span class="kc">306 kcal</span></div>
+<div class="pr2"><span class="pb b" aria-hidden="true">S</span><span class="nm">Sara</span><b class="q">64 g</b><span class="kc">218 kcal</span></div>
+<div class="seg opt" role="radiogroup" aria-label="Quantità di Sara"><button type="button" role="radio" aria-checked="true" data-p="b">Fattore &times;0,71</button><button type="button" role="radio" aria-checked="false" data-p="b">Personalizzata</button><button type="button" role="radio" aria-checked="false" data-p="b">Non lo mangia</button></div></div></fieldset><div class="tog"><div class="n"><div><span style="display:flex;align-items:center;gap:6px"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-flame"/></svg>Sgarro</span><small id="sg-d2">Mangiato al posto del piano: nei totali conta solo lo sgarro e il pasto non entra nella lista della spesa.</small></div></div><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Sgarro" aria-describedby="sg-d2"></button></div></div><button class="cta" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg> Aggiungi a Pranzo</button></div>
+</div></div></div></div></section>
+</div>
+<p class="note"><b>Regole</b> &mdash; (1) Il [+] apre sempre il foglio Aggiungi: campo di ricerca con pulsante codice a barre e schede Ingredienti / Ricette / Recenti. (2) Dopo la scelta: giorno (predefinito oggi), pasto come selettore a chip (Colazione, Spuntino mattina, Pranzo, Spuntino pomeriggio, Cena) preselezionato dall&rsquo;ora, quantità con stepper e quantità rapide, quantità per persona (fattore, personalizzata, non lo mangia) solo se la famiglia ha più persone, interruttore Sgarro con una breve spiegazione. Basta uno sgarro perché nei totali contino solo gli sgarri di quel pasto; &laquo;Annulla sgarro&raquo; fa tornare a contare il piano. (3) Il pulsante di conferma ripete il pasto: &laquo;Aggiungi a Pranzo&raquo;. <b>Nulla va perso</b> &mdash; il menu &laquo;&hellip;&raquo; del pasto (o la pressione lunga sulla card) apre lo stesso foglio con il pasto già impostato, e con lo Sgarro acceso se si sceglie la voce sgarro; le azioni server restano le stesse di oggi (aggiunta di un alimento a un pasto, registrazione di uno sgarro), cambia solo il punto d&rsquo;ingresso. <b>Accessibilità</b> &mdash; chip e opzioni sono gruppi radio con stato esposto, l&rsquo;interruttore ha ruolo switch ed è descritto dalla sua spiegazione, bersagli da almeno 44 px, il foglio è un dialogo modale con focus ripristinato sul [+], l&rsquo;avviso di conferma è una regione di stato (non ruba il focus). <b>Contrasti</b> &mdash; token di direzione A invariati (vedi direction-a.html). Nessuna risorsa esterna; solo il pulsante del tema usa JavaScript.</p>
+</main>
+<script>
+(function(){var r=document.documentElement,b=document.getElementById('theme');
+function s(x){r.setAttribute('data-theme',x?'dark':'light');b.setAttribute('aria-pressed',x?'true':'false');}
+s(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
+b.addEventListener('click',function(){s(r.getAttribute('data-theme')!=='dark');});})();
+</script>
+</body>
+</html>
