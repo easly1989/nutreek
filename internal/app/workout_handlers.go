@@ -238,7 +238,7 @@ func (a *App) handleWorkoutActivityCreate(w http.ResponseWriter, r *http.Request
 	user := userFromContext(r.Context())
 	weekStart := parseWeekStart(r)
 	name := strings.TrimSpace(r.PostFormValue("new_name"))
-	kcal, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(r.PostFormValue("new_kcal")), ",", "."), 64)
+	kcal, err := parseFinite(strings.ReplaceAll(strings.TrimSpace(r.PostFormValue("new_kcal")), ",", "."))
 	if name == "" || !withinLen(name, 60) || err != nil || kcal < 1 || kcal > 2000 {
 		a.Sessions.Put(r.Context(), "flash", "week.flash.invalid_activity")
 		a.redirectToWeek(w, r, weekStart)

@@ -194,7 +194,7 @@ func (a *App) handleWeekImport(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		qty, err := strconv.ParseFloat(qtyStr, 64)
+		qty, err := parseFinite(qtyStr)
 		if err != nil || qty <= 0 {
 			continue
 		}
