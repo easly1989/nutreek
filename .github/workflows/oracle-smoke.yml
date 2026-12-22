@@ -1,0 +1,49 @@
+name: Oracle smoke
+
+# Starts the pinned Go oracle image (oracle/README.md) on an empty volume, registers a
+# fictional account and signs in. Builds nothing and uploads nothing. Runs on pull requests
+# that change the smoke test; the manual trigger works once this file is on the default branch.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - oracle/smoke/**
+      - .github/workflows/oracle-smoke.yml
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/easly1989/nutreek@sha256:f35648bdb6da0e4a0bc7a7727fce8d40a892ce2ac829dc05af80dd63d0347d44
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start the oracle on an empty volume
+        run: |
+          NUTREEK_SESSION_KEY=$(openssl rand -hex 32)
+          echo "::add-mask::$NUTREEK_SESSION_KEY"
+          export NUTREEK_SESSION_KEY
+          docker run -d --name oracle -p 127.0.0.1:8080:8080 -v oracle-data:/data \
+            -e NUTREEK_SESSION_KEY \
+            -e NUTREEK_OFF_SYNC_ENABLED=false \
+            -e NUTREEK_RECONCILE_ENABLED=false \
+            -e NUTREEK_UPDATE_CHECK=false \
+            "$IMAGE"
+
+      - name: Register and sign in
+        run: bash oracle/smoke/smoke.sh http://localhost:8080
+
+      - name: Logs
+        if: failure()
+        run: docker logs oracle
+
+      - name: Stop
+        if: always()
+        run: |
+          docker rm -f oracle || true
+          docker volume rm oracle-data || true

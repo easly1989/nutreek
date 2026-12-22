@@ -1,0 +1,29 @@
+{"err":null,"fn":"updates.IsRelease","in":{"version":""},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"1.2.3"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"V1.2.3"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v1.2"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v1.2.3.4"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v1.2.x"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v1.-2.3"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v-1.2.3"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v+1.2.3"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v01.02.003"},"out":true}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v1..3"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":" v1.2.3"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v1.2.3 "},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v1.2.3-rc1"},"out":true}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v1.2.3+build"},"out":true}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"dev"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"latest-abc1234"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v99999999999999999999.0.0"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v01.02.003v0.2.9"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"vv1.11.6-rc2"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v1.2.1"},"out":true}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"latest-abc1234v1.1.3"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"vv0.2.2-rc2"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"devv1.2.9+b1"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v1..3v0.8.9-rc2"},"out":false}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v2.11.2"},"out":true}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v1.9.9"},"out":true}
+{"err":null,"fn":"updates.IsRelease","in":{"version":"v1.2.3 v2.7.5"},"out":false}
