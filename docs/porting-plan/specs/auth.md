@@ -193,7 +193,7 @@ Mounted only when mail and the resets store are configured (`app/router.go:35,12
 
 Not one transaction. No limiter on `/reset`.
 
-> **Crash, confirmed by a scratch test.** `App.Identities` is set only when OIDC is configured (`cmd/nutreek/main.go:221-222`). With mail on and OIDC off, step 4 calls `UnlinkAll` on a nil store (`app/recovery_handlers.go:235`, `db/identities.go:52-54`) and panics. Observed end state: status 500; the **new password works**; the link is spent; API tokens are revoked; **the second step is still on and the passkeys are not deleted** (passkeys by reading order), although the password has already changed: a passkey added by an intruder still signs in. Existing tests miss it because the helper always sets `Identities` (`app/testhelper_test.go:62`). OQ-28 excludes crashes from replication: proposed target behaviour is step 4 skipping the store that is not configured. Needs an owner decision and a DV id.
+> **Crash, confirmed by a scratch test.** `App.Identities` is set only when OIDC is configured (`cmd/nutreek/main.go:221-222`). With mail on and OIDC off, step 4 calls `UnlinkAll` on a nil store (`app/recovery_handlers.go:235`, `db/identities.go:52-54`) and panics. Observed end state: status 500; the **new password works**; the link is spent; API tokens are revoked; **the second step is still on and the passkeys are not deleted** (passkeys by reading order), although the password has already changed: a passkey added by an intruder still signs in. Existing tests miss it because the helper always sets `Identities` (`app/testhelper_test.go:62`). OQ-28 excludes crashes from replication: proposed target behaviour is step 4 skipping the store that is not configured. Decided: DV-18.
 
 ## 8. Second step (`app/twofactor_handlers.go`, `internal/mfa/mfa.go`, `db/two_factor.go`, migration 0054)
 
@@ -337,7 +337,7 @@ Middleware order: token, then feature `api_access` (refusal as in premium-coach.
 
 ## 15. Open points
 
-1. Owner: target behaviour and DV id for the reset crash (section 7).
-2. Owner: `X-Forwarded-Proto` trusted from any peer. Replicate, or tie it to the trusted proxies? The plan assumes the second (plan-errata.md).
-3. Owner: passwords over 72 bytes on change (500 today). Proposal: 422, as in reset.
+1. Decided: DV-18 (reset crash, section 7).
+2. Owner: `X-Forwarded-Proto` trusted from any peer. Replicate, or tie it to the trusted proxies? The plan proposes the second; open: OQ-58.
+3. Owner: passwords over 72 bytes on change (500 today). Proposal: 422, as in reset; open: OQ-59.
 4. Runtime: passkey sign-in with a real authenticator and OIDC with a real provider were read, not run.

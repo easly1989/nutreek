@@ -121,12 +121,12 @@ They carry no ids there; most are the same questions.
 | # | Question | Proposal | Spec |
 |---|---|---|---|
 | 1 | Password reset ends in 500 with mail on and OIDC off; second step and passkeys stay | fixed: DV-18 (was: fix, new DV) | auth |
-| 2 | `X-Forwarded-Proto` believed from anyone | only from trusted proxies, new DV | auth |
-| 3 | Password over 72 bytes on change | 422, as in reset, new DV | auth |
+| 2 | `X-Forwarded-Proto` believed from anyone | only from trusted proxies, new DV; open: OQ-58 | auth |
+| 3 | Password over 72 bytes on change | 422, as in reset, new DV; open: OQ-59 | auth |
 | 4 | Changing the number of weeks shows old quantities | fixed: DV-19 (was: fix, new DV) | shopping |
 | 5 | Deleting a workout goes to year 1; the data export dates every workout year 1 | fixed: DV-20 (was: fix, new DV) | macros |
 | 6 | `NaN` and `Inf` typed in forms | refused at input: DV-15 (was: refuse at input, extend DV-15) | formats |
 | 7 | Recipe used in a cheat meal cannot be deleted | refused: DV-05 (was: add to DV-05) | integrations |
 | 8 | One address guard for all outgoing calls | done: DV-17 (was: yes, stricter recipe import, new DV) | integrations |
 | 9 | An assigned plan survives the coach's role and premium | keep | premium-coach |
-| 10 | Copy Go's random generator bit for bit (OQ-34) | decide after S3, as planned | planner-adherence |
+| 10 | Copy Go's random generator bit for bit (OQ-34) | decide after check 4 of `15` (P04b), before P06 | planner-adherence |

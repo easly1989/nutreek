@@ -1,289 +1,248 @@
-# 05 - Formal verification strategy
+# 05 - Domain core and correctness
 
-Status: strategy for owner review. No proof was written or checked; Rattle/AnTT were read from a documentation snapshot (main, fetched 2026-12-20). Where this document says "provable" it means "within what the documented language features suggest"; each family has a spike or a first deliverable that turns the claim into a measurement.
-Inputs: audit `domain.md` (rules R-01..R-39, R-08b with "formal proof candidate" notes), `database.md`, `http-ui.md`, architecture in `04-target-architecture.md`.
+Status: rewritten on 2026-12-22 for `15-decision-rust.md`. There are no formal proofs any more; the file keeps its old name because other documents link to it.
 
-## 1. Categories and what each claim means
+This page says what `nutreek-domain` and the code around it must guarantee, and how each guarantee is checked. The exact rules are in `specs/`; when this page and a spec disagree, the spec wins.
 
-| Category | Meaning | Evidence | Can silently be wrong when |
-|----------|---------|----------|---------------------------|
-| **proved** | Contract/theorem checked by the Rattle build, release build from a clean cache, no `--unproved`, no axioms beyond the reviewed lock | the build itself | the *specification* is wrong or incomplete; AnTT/Rattle has an open soundness hole (THREAT_MODEL: "dozens of bugs in the front end, foreign code support and contracts", some open and unlisted); stale cache; an FFI axiom is false |
-| **tested** | Unit, property, differential (vs Go oracle), fuzz, corpus replay | test run in CI | inputs not covered |
-| **assumed** | Relies on an external contract we cannot check (register A-xx in doc 04, section 6) | review of the axiom, helper tests | the external party violates its contract |
-| **NYV** (not yet verified) | Unknown or undecided; stated so nobody reads it as covered | an open question | - |
+## 1. Kinds of evidence
 
-Rules of honesty for this project:
-1. A function is labelled **proved** only for the properties in its contract; "proved" never means "equals the Go behaviour". Agreement with Go is **tested** (differential), because the specification is itself a transliteration of Go code and could repeat Go's bugs.
-2. Anything that crosses FFI or a process boundary is **assumed**, even if the wrapper around it is proved. A proof relative to an axiom is a conditional proof; the axiom list is printed and kept in `axioms.lock`.
-3. The executable that contains foreign code has no whole-program theorem (GUIDE: "no theorem covers the resulting executable"). We say so in release notes.
-4. `#[total]` code does no IO. Effectful code is at best `#[never_panics]` with `io` claims, so liveness of the server loop, background jobs, and anything blocking on a socket or SQLite is **not proved**.
-5. Constant-time behaviour, performance, and denial of service by slow input are not covered by any Rattle claim found in the docs: **NYV** unless tested.
+| Mark | Meaning |
+|---|---|
+| **T** | the types make the wrong state impossible to write |
+| **V** | golden vectors: same inputs, same output bits as the Go oracle |
+| **P** | property test over generated inputs |
+| **D** | test against a database or over HTTP, often compared with Go |
+| **A** | assumed; listed in `04` s6 |
 
-## 2. Method and conventions
+Agreement with Go comes from V and D only. A property test shows that the code is consistent, not that it does what Go does.
 
-- **Layering for provability** (doc 04, section 2): `nt_domain`, `nt_text`, `nt_time`, `nt_crypto`, `nt_shared` are pure: default `#![total]`, contracts with `requires`/`ensures`, ghost models where a spec needs history. Effect crates (`nt_app`, `nt_store`, `nt_http`, `nt_web`, `nt_jobs`, `nt_auth`, `nt_integrations`) default `#![never_panics]` with exceptions listed in the ledger (`#[partial]` / `#[unconfined]` need a recorded reason).
-- **Dialect**: Rust dialect for the bulk (overflow and bounds panic, floats may be NaN), plain Rattle with explicit contracts for the proof-heavy core. The two interoperate (GUIDE). The pure core uses bounded newtypes so that overflow freedom is a type-invariant, not a per-function proof.
-- **Specification style** (pseudo-Rattle; syntax illustrative, taken from the GUIDE's `requires {}` / `ensures {}` / `#[total]` forms, real syntax to be fixed in S3):
-  ```
-  #[total]
-  fn round_half_away(x: f64) -> f64
-      requires { x.is_finite() }
-      ensures  { result.is_finite() && spec_round_half_away(x) == result }
-  ```
-  Specs live in a `specs` module per crate, written over exact reals/integers with the float model from AnTT; implementations are checked against them.
-- **Panic-freedom as default**: every public function in the request path is `#[never_panics]`; the compiler's list of open goals for overflow/index/NaN is the to-do list.
-- **No `mul_add`, no `Iterator::sum` on floats, no generic `Add` on floats** in the domain (REFERENCE: only operators and `sqrt` have the no-NaN postcondition). Use explicit left-to-right operator chains mirroring the Go source.
-- **Ledger**: `verification/ledger.tsv` has one row per exported function/rule: `id, rule/feature, crate::fn, claimed (total/never_panics/contract), category per property, test ids, axioms used, owner, notes`. CI fails if a function in the pure crates is missing from the ledger or loses a proved property. The ledger is the single source for status tables in release notes.
-- **Release gating** (details doc 04 s.7): proofs on; `proved = False` allow-list unchanged; `*.verdict.axioms` diffed against `axioms.lock`; clean cache; recheck via the bootstrap's independent route where available for the toolchain itself.
-- **Order of work** (effort is unknown until S3 measures proof hours): (1) arithmetic families with tiny code and strong properties (R-05, R-18, R-20/21, R-26, R-35), (2) parsers on untrusted input (R-24, R-28, R-29, R-33, HTTP), (3) aggregation (R-14..R-16), (4) planner/RNG, (5) auth/session state machines, (6) migration runner and repository contracts.
+## 2. Conventions
 
-## 3. Per business-rule family
+- `nutreek-domain` does no I/O and reads no clock, no environment and no random source: they are arguments. `#![forbid(unsafe_code)]`.
+- Functions do not panic on any input. Indexing, `unwrap` and unchecked arithmetic on input data are not allowed; lints enforce it where they can, fuzzing covers the parsers.
+- Values with a range (ids, grams, cents, percentages) are types whose constructor validates. A handler gets a user id only from a verified session or token.
+- Float expressions are copied from the spec with the same order and the same parentheses: no `mul_add`, no iterator `sum`, no simplification.
+- Each rule has its V vectors before its handler is written.
 
-Legend for the "Category" column: P proved, T tested, A assumed, N NYV.
+## 3. Rule families
 
-### 3.1 Macros, units, activity (R-01, R-02, R-11, R-38, R-39; F-018, F-019, F-026)
-Facts: macros are raw `float64` (`Ingredient{KcalPer100, ProteinPer100, ...} -> Macros{Kcal, Protein, Carbs, Fat}`), no rounding in the domain, no validation, NaN/Inf propagate, kcal is stored separately and is not `4P+4C+9F`. Workout kcal `round(kcalPerHour/60*minutes*10)/10` half away from zero. Water default 2000 ml duplicated in 3+ places, no domain range check.
+### 3.1 Macros, units, activity (R-01, R-02, R-11, R-38, R-39)
+Rules: `specs/macros.md`.
 
-| Property | Cat. | Notes |
-|----------|------|-------|
-| Every function total, no panic, no overflow for **all** inputs (including NaN/Inf, because the Go code accepts them) | P | Float ops need no overflow proof; the dialect allows NaN. This is the cheap guarantee |
-| `Grams(q, unit, ing)`: for `unit in {g, ml}` returns `q`; for `pz` returns `q * unit_weight` iff `unit_weight > 0` (else the Go fallback; confirm with oracle) | P (shape) + T (values vs Go) | Piece rule R-02 edge: `pz` without unit weight |
-| Under the **decode precondition** `finite(x) && 0 <= x <= B` for stored nutrients and quantities: all Macros fields finite, `>= 0` | P | `B` = bounds enforced where values enter (HTTP validation / OFF plausibility: kcal <= 900, P+C+F <= 105 per 100 g; user-entered ranges to be read from the handlers: NYV). The decoder rejects non-finite stored values (DV-15) |
-| Monotonic in quantity and each nutrient (IEEE multiplication/addition by non-negative operands is monotone) | P if the AnTT float theory exposes monotonic rounding, else T (property test) | Do not claim linearity: float is not linear; claim "within k ulp of real linear" only as T |
-| Macros sum over a meal equals Go bit-for-bit | T | Same operation order; differential vectors; order of recipe items fixed by id, document if Go order is DB order |
-| Workout kcal: result finite, `result * 10` integral (within the float model), `result >= 0` for non-negative inputs; `|result - kcalPerHour/60*minutes| <= 0.05 + eps` | P (bounds) with `round_half_away` theorem | Range of inputs from handler validation (NYV) |
-| Water target default constant defined once; range validation stated | P (constant) / T | Go has no domain validation; HTTP-level range is to be extracted (audit gap) |
-| Display rounding of macros (templates) | T | Format functions in section 6.3 |
+| Guarantee | Check |
+|---|---|
+| Totals of items, recipes, meals, days and weeks equal Go bit for bit | V |
+| Finite, non-negative inputs within the accepted ranges give finite, non-negative macros | P |
+| A larger quantity never gives a smaller macro | P |
+| Pieces without a unit weight count as grams (quirk) | V |
+| Workout kcal is finite, rounded to one decimal, and not negative for non-negative input | V, P |
+| The water default of 2000 ml is one constant | T |
+| Stored non-finite values are refused when a row is decoded (DV-15, stored part open) | D |
 
-### 3.2 Profile indices and TDEE (R-05, R-06, R-07, R-08, R-08b, R-09, R-10; F-033..F-035)
-| Property | Cat. | Notes |
-|----------|------|-------|
-| `can_compute_indices(w,h,y,sex,now_year)` is a total decidable predicate: all present, `w,h,y > 0`, sex in {M,F}, `5 <= age <= 130` | P | The clock is a parameter (`now_year`), as audit asks |
-| `requires can_compute_indices` => `BMI` finite and `> 0`; `BMR` finite; `TDEE` finite | P | Without the guard `h = 0` yields +Inf in Go: the guard is the contract |
-| `BMICategory` boundaries: 18.5 -> normal, 25.0 -> overweight, 30.0 -> obese; NaN -> obese (Go quirk) | P (total mapping, boundary cases) | Replicate NaN behaviour as a documented quirk |
-| BMR monotone increasing in weight and height, decreasing in age; `ActivityFactor` table total with default 1.4 here and 1.2 in `TDEEService` (audit anomaly) | P if monotone rounding available, else T; table P | The two defaults stay as is, with a test that names both call sites |
-| `ProteinWeight`: `result == kg` unless `cm > 0 && sex in {M,F} && BMI >= 30`; otherwise `IBW + 0.25 (kg - IBW)`, `IBW >= 45.5` | P | Duplicate JS implementation `effectiveProteinWeight` in `profile.js` stays JS: **T** by a shared vector file run through both (Rattle and a Node/JS test) |
-| `Estimate(week)`: returns 0 or finite; 0 iff `AvgKcal == 0 || StartWeight == 0 || EndWeight == 0` | P | Zero-as-missing is preserved |
-| `EstimateFromHistory`: result in `{0}` or `(500, 8000)` exclusive; confidence in `{0,25,50,75,100}` and equals `min(100, 25*n)`; weights linear `i+1` | P | The doc comment says "exponential": linear weights are the behaviour |
-| Weighted mean lies **exactly** in `[min, max]` of the valid estimates | **not provable in floating point** (sum rounding can exceed max by an ulp). Prove: finite and within a stated relative error bound; test exact containment on corpora | An honest example of a property true over the reals and false over `f64` in general |
-| `InterpolateWeight`: result between the two neighbouring weights (inclusive), flat extrapolation, same-day shortcut, input order independence | P over an integer-seconds time model; ratio arithmetic in float with a bound; T vs Go | Zone handling (`sameDay` compares calendar fields, log dates at UTC midnight) is NYV until U-26 is closed |
-| Statistics aggregation, trend text thresholds (R-09, R-10), daily macro progress bars (R-08b) | P (totality, percent clamps) / T (text selection) | Text strings come from i18n; selection logic proved, wording tested |
-| Weight upsert / range reads (R-08) | T (repository) | SQL semantics assumed (A-01) |
+### 3.2 Body indices, TDEE, weight, statistics (R-05 to R-10, R-08b)
+Rules: `specs/profile-tdee.md`.
 
-### 3.3 Adherence, ranking, planner (R-03, R-04, R-12, R-13; F-022, F-024, F-025)
-| Property | Cat. | Notes |
-|----------|------|-------|
-| Adherence score, week average, streak: bounds (score in its documented range), streak <= days, empty-week behaviour | P | Exact formulas to be pinned from `domain.md` R-03 when writing the spec (not re-read in this pass) |
-| Replacement ranking: output is a permutation of candidates, sorted by the documented key, stable | P (permutation, sortedness) / T (ties vs Go) | Sorting with floats needs a no-NaN precondition: decode guarantees it |
-| `generate_day`: terminates; one selection per usable slot, in slot order; chosen variation belongs to its slot; skips empty slots; empty input gives empty output | P | Straightforward structural contract |
-| `score(m, share, target) >= 0` and equals the Go formula (weight 4 on kcal, only targets `> 0` contribute) | P (non-negativity, no NaN under finite inputs) / T (values) | |
-| Chosen variation is an argmin of `score` over the permuted order with first-wins on ties (strict `<`) | P | Needs a spec of "first minimum in sequence" |
-| `rng.Perm(n)` returns a permutation of `0..n-1` | P | Ghost multiset equality |
-| Determinism: same inputs and seed => same output | P by construction (pure function, no hidden state) | |
-| **Bit-exact equality with Go's `math/rand` (legacy source, additive lagged Fibonacci, 607 words, `Perm`) given `seed + d`** | T (differential, large seed range) | Decision: reproduce Go's generator exactly (the 607-word table is a pinned data file extracted from Go's source, license noted). Reason: it turns the planner into a deterministic oracle comparison instead of a statistical one. Fallback if infeasible: property-only tests and a deviation entry |
-| Closeness to target (`TestGenerateDayHitsTargetWithinTolerance`) | T (statistical), **not provable** (greedy heuristic) | Explicit non-claim |
-| Seed derivation `weekStart.Unix()` | T | Depends on the zone model (U-26) |
-| `GenerateWeek` service (R-13): `ErrNoTarget` when `target.Kcal <= 0`, `ErrNoNutritionistPool`, `ErrWeekNotEmpty` each imply **no write** | P as an ordering contract over the port trait (checks precede first mutating call) | Proved against the abstract repository model; the real repository is A-01 |
-| Atomicity of generation (`CreateMeals` then `SetSourcePlan`, two separate calls in Go) | Rattle runs both in one write transaction (deviation, improves failure behaviour only). Atomicity itself: A (SQLite) + T (fault-injection test) | |
-| Recipes that fail to load count as zero macros without aborting | T | Replicated quirk |
+| Guarantee | Check |
+|---|---|
+| Indices are computed only when "can compute" holds; then BMI, BMR and TDEE are finite | T, P |
+| BMI limits 18.5, 25 and 30; NaN gives "obese" (quirk) | V |
+| Two default activity factors, 1.4 and 1.2, each at its own call site (DV-12) | V |
+| Protein weight equals the JS version in `profile.js` | V, one vector file run through both |
+| A weekly estimate is 0 when average, start or end is 0; history keeps `500 < t < 8000`; weights are linear; confidence is `25*n` up to 100 | V |
+| The weighted mean is finite and close to the range of its inputs. Exact containment is not claimed: rounding can pass the maximum by a last bit | P |
+| An interpolated weight stays between its neighbours, within rounding; flat outside; ties as in Go | V, P |
+| Trend text, macro bars and statistics selection | V |
 
-### 3.4 Shopping (R-14..R-17; F-027)
-| Property | Cat. | Notes |
-|----------|------|-------|
-| Weeks `w in 0..week_count-1`, `week_count` clamped to `[1,4]`, week start normalised to Monday (`MondayOf`) | P | Civil-date model in `nt_time` |
-| Per-ingredient total equals the multiset sum of contributions: each plan item, recipe item (scaled `Quantity/Servings`), household need contributes exactly once; cheat meals and owner-skipped items contribute zero; `Servings <= 0` contributes zero | P over a **ghost exact model** (contributions as exact rationals) + T on f64 | Float totals are order-dependent. Go adds in map-iteration order (random run to run); Rattle fixes a deterministic order (by ingredient id then insertion), DV-16. Statement of tolerance: `|total - exact| <= n * 2^-52 * sum|terms|`, proved if the float theory permits, else T |
-| Conservation: `total == owner + sum(shares)` (household non-empty) | same split: structure P, float equality **not** claimed (the Go code does not guarantee it either); manual edits and merge-undo break it by design until next Generate (audit) | |
-| Idempotence: `Generate` twice on unchanged plans yields the same rows | P for the pure aggregation function (it is a function); T for the stored result (sort_order and `checked` rule) | |
-| `checked` preserved iff previously checked and `|qty - prev.qty| < 0.01`; `ignored` preserved unconditionally | P | Pure predicate over (prev, new) |
-| Merge chain follow: terminates for any acyclic or cyclic graph (8-hop fuel); stops when `next == from` | P (termination, result in chain) | Cycles of length > 2 terminate only by the hop bound: a property worth proving, matching the audit's comment |
-| `ApplyPrecheck`: state in `{have, some, need}` else `ErrShoppingPrecheckInvalid` and **no change** (all-or-nothing); "some" never increases the quantity; rows are never deleted; first duplicate key wins; unknown row skipped | P (arithmetic and decision parts: `left <= total` holds in IEEE for `have > 0`), T (transaction rollback, A-01) | Epsilons 0.05 and 0.005, bound `0 < have <= 1_000_000` as in Go |
-| Manual items / quantity edits bounds (`<= 1_000_000`, unit in `g/ml/pz`, pz needs unit weight `> 0`) | P | Error type inconsistency (`"descrizione obbligatoria"` text vs sentinel) kept for parity |
-| `MergeRows` semantic cases (a)(b)(c) | b, c: P for quantity conservation (c uses `Round((a+b)*1000)/1000`); a: T (rewrites weekly plan rows, destructive) + DB-diff scenario | |
-| Store price estimate (R-26): `packs >= 1`, `total == packs * price` (integer), `packs * size >= need - 1e-9`, minimality (`(packs-1) * size < need - 1e-9`), monotone in `need` | P | `int(math.Ceil(x - 1e-9))`: float-to-int cast domain proved so it never saturates (needs `need/size <= 2^31` style bound derived from input bounds) |
+### 3.3 Adherence, replacement, planner (R-03, R-04, R-12, R-13)
+Rules: `specs/planner-adherence.md`.
 
-### 3.5 Household (R-18, R-19; F-023, F-038)
-| Property | Cat. | Notes |
-|----------|------|-------|
-| `Ratio(person, base) = person/base` or `1` if either `<= 0`; result finite and `> 0` | P | |
-| `RoundTo(q, step)`: `0` iff `q <= 0 || step <= 0`; else result `>= step`, is `n * step` for an integer-valued `n >= 1`, and `|result - q| <= step/2` unless raised to the minimum step | P (needs `round_half_away` theorem) | Matches `max(round(q/step),1)*step` |
-| `Auto(it)`: `Ratio == 1` (exact float equality) returns `it.Quantity` unrounded; else `min(RoundTo(q*ratio, step), q*max(ratio,1))`; result `>= 0` | P | The exact-equality test is kept; a test names it as fragile |
-| `Person.Quantity` order of precedence: skipped meal -> 0; hand-set quantity (0 = not eaten) -> auto | P | |
-| `Factor = Quantity/it.Quantity` or 0 if `it.Quantity <= 0` (hand-set values lost, audit anomaly) | P | |
-| `MaxPeople = 6`, name 1..60 runes, `500 <= target_kcal <= 6000`, quantity override `0..100000` | P for `valid_person`; capacity invariant `count <= 6` P **at the model level when the check and insert are one write transaction**; the Go race (check then insert) is removed by design | Concurrency of two writers is serialised by SQLite `BEGIN IMMEDIATE` (A-01) |
-| Ownership checks (`ownsItem/ownsMeal` through joins) | T (cross-tenant matrix), A (SQL) | |
+| Guarantee | Check |
+|---|---|
+| Day score is within 0..100; streak never exceeds the number of days | V, P |
+| The replacement list is sorted by the documented key and stable; the current ingredient is not in it | V, P |
+| `generate_day` picks one variation per non-empty slot, in slot order, from that slot; empty input gives empty output | P |
+| The pick is the first lowest score in the shuffled order, strict `<` | V, P |
+| Same input and seed, same output; days are independent | P |
+| Go's `math/rand` sequence and `Perm`, bit for bit, if OQ-34 is decided that way. It only breaks ties. The 607-value table is copied from Go's source with its licence. Otherwise: the properties above, and a deviation | V |
+| `ErrNoTarget` writes nothing. The other two errors can leave a plan row behind, as in Go | D |
+| Proposal, open (OQ-60): create the meals and record their source plan in one transaction, and check for errors before any write. Go does neither | D |
+| How close a generated day comes to the target is measured, not guaranteed | statistics |
 
-### 3.6 Premium gating, subscriptions, coach (R-20, R-21, R-22; F-045, F-046)
-| Property | Cat. | Notes |
-|----------|------|-------|
-| `has_feature(cfg, user, key, features, sub, now) -> bool` is a **total pure function** equal to the audit's decision table (ordered rules: premium off -> allow; owner -> allow; list-load error -> allow; found: disabled -> deny; not premium -> allow; no user -> deny; active subscription -> allow; subscription error -> allow; unknown key -> allow) | P: encode the table as a spec and prove the implementation equals it | |
-| Invariants: premium disabled => never blocked; kill switch (`!Enabled`) dominates premium (applies to premium users too); owner dominates everything except the premium-off case (same result) | P | Straight consequences of the table |
-| Fail-open on DB errors | P as stated behaviour; **flagged** as security-relevant, owner decision D-17(5) | Replicated by default |
-| Subscription `is_active(now)`: `Status == "active" && (expires.is_none() || expires > now)`; strict at the instant; **monotone**: inactive by expiry at `t` implies inactive at every `t' >= t` | P | Integer timestamps |
-| Feature cache TTL 60 s with invalidation | P for cache state machine (entry age bound), T for concurrency | Multi-process staleness: documented (single process in the Rattle build) |
-| Middleware reaction (HTMX -> `HX-Redirect` + 403, HTML -> 303 to `/upgrade?da=<key>`, else JSON 403) | P (mapping total) / T (headers) | |
-| Coach link, assigned plan, effective plan resolution (R-22) | P for the resolution function (assigned plan wins else own active plan); T for DB side | R-22 details not re-read: finalise when writing the spec |
+### 3.4 Shopping (R-14 to R-17, R-26)
+Rules: `specs/shopping.md`.
 
-### 3.7 Authentication, session, CSRF, rate limit, API tokens (F-005..F-013, F-042, F-043)
-Note: authentication flows were not extracted in detail for this document (cross-check with `11-security-and-reliability.md` when specs are written). Not read in detail: password reset token rules, email-code format, recovery-code rules, API-token hash algorithm, WebAuthn and OIDC flows. They are listed as **NYV** until their spec is extracted (open question 9 in doc 04).
+| Guarantee | Check |
+|---|---|
+| 1 to 4 weeks, starting on a Monday; a change of the number recalculates the list (DV-19) | T, P, D |
+| Each plan item, recipe row and household need counts once. Cheat meals and `servings <= 0` count zero; a row the owner skips counts zero for the owner but still counts for the others | P, D |
+| With no household and no merges, totals equal Go bit for bit | V |
+| With household shares or merges Go adds in random order. The new app has one fixed order, ascending ingredient id, then source order (DV-16, open). Compared within 1e-9 relative, and equal as displayed | V, P |
+| Generating twice from the same plan gives the same rows | P, D |
+| `checked` stays only if the quantity moved by less than 0.01; `ignored` always stays | V |
+| Following merges always ends, at most 8 more hops, also in a loop | P |
+| Check before shopping: all or nothing; it never raises a quantity and never deletes a row; limits 0.05 for list rows and 0.005 for manual ones; amount above 0 and up to 1,000,000 | V, P, D |
+| Manual quantities `0 < q <= 100000`; a corrected meal row up to 1,000,000 | V |
+| Merging manual rows gives `round((a+b)*1000)/1000`; merging ingredients changes the plan rows as Go does | V, D |
+| Price: at least one pack; `packs * size >= need - 1e-9` and one pack fewer would not be enough, within rounding; total in whole cents | V, P |
 
-| Property | Cat. | Notes |
-|----------|------|-------|
-| Session validity predicate: `valid(s, now) == (now < created + abs_lifetime) && (now < last_seen + idle_timeout)`; production 30 d / 7 d; demo 24 h / 2 h; `now` monotone => once invalid always invalid; idle extension never exceeds the absolute bound | P | Integer seconds; config values validated `> 0` |
-| Session token: 32 random bytes from the RNG, base64url, stored hashed or raw as Go does (NYV) | length/format P; unpredictability **A** (A-09) | |
-| Cookie construction: `nutreek_session` always HttpOnly, SameSite=Lax, Path=/, Secure iff production; `csrf_token` always HttpOnly, Lax, Max-Age 12 h; no setter can drop a flag | P by constructor design (the cookie type has no public mutators) | |
-| Password change invalidates all other sessions of the user (F-007) | P at the model level (post-state has no other session for that user) / T (DB) | |
-| Password hash: bcrypt cost 12 verify of existing `$2a$/$2b$` hashes; wrong password never accepted; hash/verify round trip | **T** (vectors incl. Go-generated hashes, round trip); memory safety P; timing NYV | Verification by functional proof of bcrypt is out of reach for now: stated as such |
-| Constant-time comparison of secrets | NYV (no timing model in the docs found); implemented branch-free, tested for functional equality only | |
-| Login/registration rate limit: fixed window; `count <= limit` admitted per window; window prune at most once per window; IPv6 bucketed by /64 (mask correctness) | P (arith, bucket function), T (concurrency) | |
-| `client_ip(peer, xff, trusted)`: if peer not trusted -> peer; else walk the XFF chain right-to-left until the first untrusted/parsable address; stop at first unparsable entry; result is `peer` or an element of the chain | P | Proxy header sanitation is A-05 |
-| **CSRF structural guarantee**: every route with a mutating method carries a `Guard` that is `Csrf`, `Bearer`, or `AdminToken`; no route can be registered without | P (router constructor contract) | DV-01 decides whether Bearer routes are exempt |
-| CSRF token check: masked token, cookie vs form field/header; same-origin Referer rule using `X-Forwarded-Proto` only from trusted proxy | P (pure check), T (browser flows) | Implementation re-written, not a port of nosurf: correctness against the Go behaviour is T via the corpus |
-| Authorization: every repository call that takes a resource id also takes the authenticated `UserId`; handler cannot obtain `UserId` except from a verified session (`Authenticated<UserId>` newtype with private constructor) | P (type-level) / T (cross-tenant matrix) | Row-level isolation in SQL is A-01 |
-| TOTP (RFC 6238): window logic, 6 digits, base32 secret decoding | P (totality, window arithmetic), T (RFC vectors via S8) | HMAC-SHA1/256 correctness T |
-| Passkeys / OIDC (state, nonce, PKCE, issuer/audience/expiry checks) | P for the pure checkers over parsed claims, **A** for signature verification (`nt-native`, A-07), T flows against a local test IdP | |
-| API token auth: `missing token` / `invalid token` / `internal error` JSON mapping, feature gate `api_access` | P (mapping), T | |
-| Admin token endpoints: 404 if `NUTREEK_ADMIN_TOKEN` empty, 403 if wrong, 30/min/IP | P (decision), T | Constant-time compare NYV |
+### 3.5 Household (R-18, R-19)
+Rules: `specs/household.md`.
 
-### 3.8 Migrations and persistence (database audit, 57 goose migrations, 56 tables)
-The new app does not run the goose migrations on an existing file: that file is already at 57. It has its own forward-only runner with one version table, `schema_meta`; `goose_db_version` is read once and never written (doc 09 s2.3). The 57 files are replayed only to build the baseline snapshot for fresh installs and tests.
+| Guarantee | Check |
+|---|---|
+| Ratio is finite and above 0; it is 1 when either goal is missing | V, P |
+| `RoundTo` gives 0, or a whole number of steps, at least one | V, P |
+| A ratio of exactly 1 returns the owner's quantity unrounded | V |
+| Order of precedence: skipped meal, quantity set by hand (0 included), automatic | V |
+| Name 1..60 characters, goal 500..6000, override 0..100000 | T, V |
+| At most 6 people besides the owner, counted in the transaction that inserts. The visible rule is the same; Go can pass it when two requests race (open: OQ-60) | D |
+| Only the owner's own rows | D, two users |
 
-| Property | Cat. | Notes |
-|----------|------|-------|
-| Runner state machine: applies each pending version exactly once in ascending order; records version only after the migration succeeded; on failure the version table is unchanged and the process stops before serving | P at the model level (abstract executor trait) | Real atomicity is A-01 (DDL transactional in SQLite) |
-| Phase A rule: a migration that adds a foreign key, unique index, trigger or CHECK on or referencing a Go table, rebuilds or drops one, or updates its rows is refused | T (MG-17 compares schema and values before and after) | The rule is stated once, in doc 09 s2.3 |
-| Baseline snapshot = result of goose on the 57 files (all plain SQL, no Go function) | T (built with goose itself, dump compared) | No annotation parser is needed in Rattle |
-| Baseline SQL embedded verbatim: its SHA-256 equals the hash generated from the Go repo | T (CI check) | Not proved: it is a build artefact check |
-| Schema equivalence: a fresh install of the new app and goose on an empty DB give equal `sqlite_schema` dumps for the Go tables; `foreign_key_check` and `integrity_check` empty on fresh files, no new violation on migrated copies | T | |
-| Pre-flight on real data: FK violations from table-rebuild migrations 0008/0025/0039/0050 (audit suspects `foreign_keys` could not be toggled inside goose transactions) | **NYV** until run on a copy | Output decides whether start-up refuses or only reports |
-| Migration 0036 (`auto_vacuum=INCREMENTAL` + one-off `VACUUM`) already ran in every existing file; a fresh file sets `auto_vacuum` at creation, so the new app never runs a start-up `VACUUM` | T | |
-| Row decoders: total, reject NULL where NOT NULL, NaN/Inf (DV-15), out-of-range enum text | P (totality), T | |
-| SQL builders: placeholder-list builder yields exactly `n` `?` for `n >= 1`, chunk size below the variable limit; no user data concatenated in SQL | P (builder contracts); T (lint: no formatted SQL other than through the builders) | |
-| FTS match builder (R-29): output consists only of quoted tokens `"tok"*` joined by space, with `"` doubled; tokens are maximal letter/digit runs; empty -> none | P | Injection-safety property in the audit's words |
-| Transaction wrapper: exactly one of commit/rollback executed on every path, connection always returned to the pool | P (leveled-mutex usage and drop discipline), A (SQLite) | |
+### 3.6 Premium, subscriptions, coach (R-20 to R-22)
+Rules: `specs/premium-coach.md`.
 
-### 3.9 Parsers, validators and pure rules at trust boundaries
-| Rule | Property | Cat. |
-|------|----------|------|
-| R-24 SSRF predicate `blocked_ip(addr)` over the listed ranges (loopback, private, link-local, multicast, unspecified, CGNAT, special-use, IPv6 ULA, IPv4-mapped IPv6) | total; equals a CIDR-table spec; IPv4-mapped IPv6 normalised first (audit gap to check against the Go list in R-23) | P |
-| R-24 connect-time enforcement and redirect re-validation (<= 5) | decision logic P; DNS and connect behaviour A-06/A-10; the DNS-rebinding window is **closed by design** (connect by validated IP) but that is an architectural property, not a proof | P + A |
-| R-25 `CleanURL` (https, or http only if allowed; no userinfo/query/fragment; <= 300 bytes; trailing slash trimmed) | total, postconditions | P |
-| R-25 `wireProduct.product()` validation ranges, `cents` rounding, currency default, NaN rejection | total, ranges as in audit | P; `int(round(price*100))` cast domain proved |
-| R-27 sealed token box: `open(seal(t)) == t`; tamper => error | round trip T (needs AES-GCM correctness), memory safety P, key = SHA-256(secret), min secret 16 chars P | T |
-| R-28 OFF parsing: `HasFullNutrients` definition, bounds (kcal <= 900, P+C+F <= 105), `ParseUnitWeightG`/`ParseServingG` ranges (`> 0`, `<= 1000`), kJ/4.184 conversion, `ThumbURL` allow-list, `FrontImageURL` format | total; postconditions; lenient JSON: unknown shape never fails the product | P (predicates), T (JSON leniency, differential vs Go on OFF samples) |
-| R-29 `NormalizeBarcode` (8/12/13 digits, UPC-A prefix, GS1 mod-10 check) | exact spec, `normalize(x)` idempotent, check-digit theorem | P |
-| R-30 `pendingDeltas`, `bootstrapReason` | output chain contiguous, ordered, covers `(high_water, max_to]` or reports a gap; decision table | P; I/O orchestration T/A |
-| R-31 `significant_words`, `share_word` | total, stop-word set, length in bytes (replicate) | P; match quality NYV |
-| R-32 OFF name normalisation | audit says unverified in code: **NYV** until read; then P for totality + T | |
-| R-33 `parseYield` | Go returns negative servings for negative JSON numbers: replicate vs fix is a deviation decision; the contract either way is stated and proved (`result >= 0` after fix). Parse of JSON-LD: total, first recipe found, depth-bounded | P + T |
-| R-34 `fit`, `span`: `1 <= w',h' <= limit`, identity inside limit, aspect preserved within rounding; `Width*Height <= 16_000_000` without overflow; thumbnail crop offsets within image | P. Decoding/encoding itself A-07 |
-| R-35 `parse_semver`, `newer`: irreflexive, antisymmetric, transitive over comparable versions (prerelease vs release case); `v1.0.0-rc1` vs `rc2` incomparable; parts non-negative after fix (`v1.-2.3` quirk) | P |
-| R-36 mailer: no CR/LF reaches any header (subject refused if it contains one; `to`/`from` re-serialised), STARTTLS mode never silently downgrades, ports in `1..65535` | P for header builder; protocol behaviour A-06, T |
-| R-37 demo: `NextNightly(now)` is the smallest 03:00 UTC strictly after `now`; purge cutoff `last_seen < now - idle - 1 min`; `Prepare` refuses a DB containing any non-`@demo.invalid` user before writing anything | P (first two, pure) / T (third, effect ordering) |
-| R-23 notifications (reminder selection) | audit pass did not extract details here: NYV until spec written | N |
-| `Accept-Language` match (English wins), i18n key parity | T (corpus vs Go's `x/text/language`), P (parser total) | |
+| Guarantee | Check |
+|---|---|
+| `has_feature` is one pure function; every row of the decision table is a vector. It opens on database errors, as Go does (OQ-19) | V |
+| With premium off for the instance nobody is blocked. With premium on, a disabled feature blocks everyone but the owner | P |
+| A subscription that has expired stays expired as time goes on; strict at the instant of expiry | V, P |
+| The feature list is at most 60 s old and is dropped when the owner changes it | D |
+| A refusal answers in the three forms of the spec | D |
+| Effective plan: the one assigned by the coach, else the user's own | D |
 
-### 3.10 HTTP layer and HTML output
-| Property | Cat. |
-|----------|------|
-| Request parser: total and `never_panics` on arbitrary byte input; memory bounded by configured header/body limits; rejects (does not guess) duplicate/conflicting `Content-Length`, `Content-Length` with `Transfer-Encoding`, bare CR/LF in header values, invalid methods; header names case-insensitive | P (totality, bounds, rejection spec), T (fuzz, corpus of smuggling cases) |
-| Response serializer: no CR/LF in header names/values by construction; `Content-Length` equals body length | P |
-| Router: total match function; each registered route matches its example path; static/param precedence as chi | P (totality), T (route table equality and corpus) |
-| Escaping: `escape_text/attr/url/js` postconditions (no unescaped metacharacters in the right context); templates can only emit `Html` built from constants and escapes; generated template code passes the compiler | P (functions), P (types prevent raw string insertion), T (DOM parity with Go pages) |
-| `limitPhotoBody`: body capped at `maxPhotoBytes + 64 KiB` **before** CSRF parsing reads the multipart | P (ordering in middleware chain as a typed pipeline), T |
-| Gzip/Content-Encoding | handled by the proxy: **A-05**; not verified here |
-| Server loop liveness, slow-loris resistance, keep-alive handling | NYV (S11), partly A-05 |
-| Graceful shutdown | NYV (S15) |
+### 3.7 Sign-in, sessions, CSRF, limits, tokens (F-005 to F-013, F-042, F-043)
+Rules: `specs/auth.md`. Security reasons: `11` s2.
 
-### 3.11 Cryptography (primitives in Rattle)
-| Primitive | Memory safety / no panic | Functional correctness | Timing |
-|-----------|-------------------------|------------------------|--------|
-| SHA-1, SHA-256, HMAC, HKDF | P | T: RFC 4231, FIPS vectors; Go-generated vectors; (full functional proof desirable later) | NYV |
-| bcrypt | P | T: published vectors + hashes produced by the Go app | NYV |
-| AES-256-GCM | P | T: NIST GCM vectors, interop with sealed tokens written by Go | NYV (table lookups) |
-| TOTP | P | T: RFC 6238 | - |
-| Base32/64/hex | P, round trip `decode(encode(x)) == x` P | | - |
-| ECDSA/RSA/ECDH/Ed25519 (helper) | A-07 | A-07 + T (known-answer, negative tests) | A |
+| Guarantee | Check |
+|---|---|
+| A session is valid only before both its limits; using it never moves the absolute one | V, P |
+| Session tokens are 32 random bytes; the database holds only a hash (DV-10) | T, D |
+| Session and CSRF cookies are built in one place, always with their flags | T, D |
+| A password change ends every other session; a reset also clears the second step, passkeys, API tokens and linked identities (DV-18) | D |
+| Go's bcrypt hashes verify; a wrong password does not; more than 72 bytes behaves as in Go | V |
+| Rate limits: at most `max` per window; IPv6 by /64; the numbers of the spec | V, P |
+| Client address: the peer, or an entry of `X-Forwarded-For` read from the right through trusted proxies only | V, P |
+| CSRF: origin by `Sec-Fetch-Site`, `Origin`, `Referer` in this order, then the masked token | V, D |
+| Go believes `X-Forwarded-Proto` from any peer. Proposal: only from trusted proxies; open (OQ-58) | D |
+| No mutating route without a guard | T, route contract |
+| Every repository call for a user's object takes the user's id | T, two users |
+| TOTP: three steps, each usable once; five wrong tries lock for 5 minutes | V, D |
+| Email and recovery codes: Go's salted hashes, single use | V, D |
+| Passkeys and SSO: state, nonce, PKCE, issuer, audience, expiry, counter | D, local provider; signatures A |
+| API tokens and the admin token: answers of the spec | D |
 
-### 3.12 Jobs and long-running state machines
-`decide(state, now)` for OFF sync, reconciler, update check, demo purge, notification dispatch: **P** (total, state invariants such as `high_water` advances only after a file is fully applied, never later than now at bootstrap, `ErrSyncInProgress` when the flag is set, one sync at a time). Loops, sleeps, network and DB calls: never_panics at best, effects **A/T**. The audit notes a failed swap leaves `high_water = NULL` and a mix of rows: the recovery path (forces a bootstrap) is **T** by fault injection.
+### 3.8 Migrations and persistence
+Rule for schema changes: `09` s2.3.
 
-## 4. What stays tested-only on purpose (non-goals of proof)
-- Closeness of the greedy planner to the target; recommendation quality; OFF reconciliation match quality.
-- Pixel output of image processing; UI layout; Tailwind; client JS.
-- Behaviour of SQLite queries as a whole (join correctness, bm25 ranking, FTS tokenizer): A-01, T on a corpus.
-- Performance, memory, latency: doc 06.
-- Anything that needs wall-clock behaviour of the OS (timeouts, signals) before S11/S15.
+| Guarantee | Check |
+|---|---|
+| Each migration runs once, in order, in a transaction; the version moves only when it succeeds; on failure the app does not start | D, stopped half-way |
+| Phase A migrations change no Go value and add no constraint on a Go table | D (MG-17) |
+| A fresh install has the schema that goose builds from the 57 SQL files | D |
+| `foreign_key_check` and `integrity_check` find nothing new | D |
+| Decoding a row never panics; an unexpected `NULL`, a non-finite number or unknown text is an error that names the row | P, D |
+| Placeholder lists have the right length and stay below SQLite's limit; no user text in SQL | P, review |
+| Search text (R-29) becomes only quoted prefix words, so it cannot change the query | V, P |
+| A transaction ends in a commit or a rollback on every path, a panic included | D |
 
-## 5. Assumed via FFI and process boundaries (not proved)
-Full contracts are in doc 04, section 6. For verification purposes each boundary gets a **contract test suite owned by us** that exercises the assumed behaviour so that a violated assumption is detected rather than silently trusted:
+### 3.9 Parsers and rules at the edges
+Rules: `specs/integrations.md`, `specs/notifications.md`.
 
-| Boundary | Contract test suite | Axiom/lock |
-|----------|--------------------|-----------|
-| SQLite (A-01, A-02, A-04) | statement lifetime tests, NULL/blob/text length tests, WAL concurrency, FTS parity with Go on a corpus, `integrity_check` on migrated snapshots | `axioms.lock` entry per imported function |
-| `nt-tls` (A-06) | good/bad/expired/self-signed/wrong-name certs, IP pinning check (server name differs from IP), STARTTLS upgrade | RPC schema |
-| `nt-native` crypto/image (A-07) | known-answer vectors, negative vectors, fuzzed images, rlimit hits | RPC schema |
-| Kernel/CPU, libc, RNG, clock (A-03, A-08, A-09, A-12) | start-up self-checks and docs | - |
-| Reverse proxy (A-05) | integration tests through the proxy (headers, compression, XFF) | compose file |
-| Helper transport and supervisor (A-06, A-07, A-19) | framed-protocol codec is proved total and fuzzed; kill-and-recover tests for each helper, degraded start, socket permissions (doc 10 FX-helper). Rattle cannot spawn processes (std `process` has no spawn), so start, restart and health are the container supervisor's job (doc 04 D-18) | framed-protocol schema, compose / s6 configuration |
+| Rule | Guarantee | Check |
+|---|---|---|
+| R-24 | `blocked_ip` covers every range of the guard in easly1989/nutreek#394 and unwraps IPv4 inside IPv6 first; the connection goes to the address that was checked (DV-17) | V from `main` after #394, P, D |
+| R-25 | Plugin address and product fields: the limits of the spec; prices become whole cents | V, fuzz |
+| R-27 | Sealed values: Go's open here and ours open in Go; any changed byte fails | V |
+| R-28 | OFF products: complete only with all four nutrients, kcal <= 900, sum <= 105; odd JSON never stops the import | V, fuzz |
+| R-29 | Barcode: 8, 12 or 13 digits, check digit; normalising twice changes nothing | V, P |
+| R-30 | Chosen deltas leave no hole, or a gap is reported; the bootstrap reasons of the spec | V, P |
+| R-31, R-32 | Reconciler words, imported names, "aligned" flag | V |
+| R-33 | Recipe page: any input, limited depth; the page uses servings only above 0 | V, fuzz |
+| R-34 | Photo sizes: within 1..limit, no overflow, crop inside the picture | V, P |
+| R-35 | Versions: `newer` is never true both ways; `v1.-2.3` is refused | V, P |
+| R-36 | No CR or LF reaches a mail header; `starttls` never falls back | V, D |
+| R-37 | Demo: next 03:00 UTC is strictly later; `Prepare` refuses a database with real users before writing | V, D |
+| R-23 | Reminders due, quiet hours, keys, clock changes | V |
 
-Every axiom added or changed requires a reviewer to read the generated `.verdict.axioms` text; the THREAT_MODEL warns "a clause can assume more than it appears to".
+### 3.10 HTTP and HTML
 
-## 6. Numeric and float specification: matching the Go oracle
+| Guarantee | Check |
+|---|---|
+| Hostile requests (conflicting lengths, bad header characters, huge headers or bodies) are refused without exhausting memory | D; the HTTP crates are A |
+| Routes, precedence, 404 and 405 as Go | D, route contract |
+| Each value is escaped for its context: text, attribute, URL, script, style | T, D with hostile strings |
+| gzip as Go: same types, skipped for `Range` | D |
+| The photo limit is applied before the CSRF check reads the body | D |
+| A panic answers 500 and the next request works | D |
 
-### 6.1 What the oracle is
-The oracle is **the Go app built for amd64 with the default `GOAMD64`**, run through a small vector generator (`oracle/gen`), producing inputs and outputs as bit patterns (`u64` hex) so that comparison is exact. Rattle results must equal the oracle **bit for bit** for every deterministic function, except where the deviation register says otherwise.
+### 3.11 Cryptography
+Crates only (`04` D-05). Checks: published test vectors, values produced by Go, and wrong inputs that must fail (FX-crypto). Timing is measured for sign-in, not guaranteed.
 
-Facts to hold fixed (Go side from the Go specification, to be confirmed by experiment in S3 because the compiler behaviour is not in the audit):
-1. `float64` arithmetic is IEEE-754 binary64, round-to-nearest-even; same in Rattle (assumption A-15: the compiler does not check the float mode).
-2. **Fused multiply-add**: the Go spec allows fusing `x*y + z`; on amd64 the compiler does it only at a higher `GOAMD64` level (v3 and above). Only x86-64 is in scope (arm64 dropped, OQ-01/OQ-02), so the oracle is the amd64 build at the default `GOAMD64`. Rattle never fuses unless asked (`mul_add` is not used). Action: S3 checks the oracle's generated code and vectors for fused shapes (expressions of the form `x*y + z`) and records any shape-dependent difference per function.
-3. **Constant expressions**: Go evaluates constant expressions (such as `1.0/3`, or a product of literals) with arbitrary precision and rounds once; Rust/Rattle evaluate in `f64` operation by operation. Do not transcribe constant expressions: the spec file lists each Go constant as a **bit pattern**, generated by the oracle, with a test per constant. Known constants: `7700.0`, `4.184`, `1e-9`, `0.05`, `0.005`, `0.01`, `0.0005`, `1.2/1.375/1.55/1.725/1.9/1.4`, `0.91`, `0.25`, `152.4`, `45.5`, `50`, `18.5/25/30`.
-4. **Evaluation order**: transliterate each expression tree exactly (left-to-right, same parenthesisation, same temporary variables). No reassociation, no `sum()` iterator, no compiler-visible algebra.
-5. **Float to integer conversion**: Go's `int(f)` of an out-of-range float is implementation-defined; Rattle's `FloatCast` saturates and may use `MaybeNan`. Every such cast in the code base (`int(math.Round(price*100))`, `int(math.Ceil(need/size - 1e-9))`, `parseYield` `int(v)`) gets an explicit precondition range from which the cast is **exact**; the proof obligation is that the argument is within `i32`/`i64` range, and saturation is then unreachable.
-6. **NaN/Inf**: the Go code accepts them and propagates (`heightCm = 0` gives +Inf BMI, `BMICategory(NaN)` is "obese"). Rattle domain functions state finite-input contracts where a legitimate caller has validated, and for functions where Go defines behaviour on NaN/Inf that users could trigger (e.g. unvalidated form fields), the function is **total on all f64** and replicates the Go result. Two layers:
-   - Boundary (decode of DB/form/JSON): policy decides (reject vs accept); policy differences from Go are DV entries (DV-15).
-   - Core: preconditions `finite(x)` where the proof needs them; callers must discharge them, so a violation is a compile-time proof failure, not a run-time surprise.
-7. **Operators and NaN in Rattle**: as read from REFERENCE, floating operators and `sqrt` come with no-NaN postconditions (so an operand condition rules out `0/0`, `inf-inf`, `0*inf`); `mul_add`, `hypot`, iterator `sum`, and generic `Add` carry no such guarantee. We therefore (a) avoid those, (b) prove the "no NaN" side conditions as preconditions on the domain functions. To confirm exact wording in S3.
+### 3.12 Jobs
+`decide(state, now)` for OFF sync, reconciler, update check, reminders, backups and demo purge: V and P. The OFF high-water mark moves only after a file is fully applied and is never later than now; one sync at a time. An interrupted OFF swap is repaired by the next sync: D.
 
-### 6.2 Rounding specification
-- `round_half_away(x)` replicates `math.Round`: for finite `x`, the integral float nearest to `x`, ties away from zero; `round(-0.4) = -0` (negative zero preserved, matters only if printed); `|x| >= 2^52` returns `x`; NaN/Inf returned unchanged.
-- Spec over the reals: `r = round_half_away(x)` iff `r` is an integer, `|x - r| <= 1/2`, and `|x - r| = 1/2 => |r| > |x|`. Implementation: do **not** use `floor(x + 0.5)` (wrong for `0.49999999999999994` and for large values); use truncate-and-compare or bit manipulation, then prove the real-number spec for `|x| < 2^52` and the identity beyond. The proof depends on AnTT's float theory (the compiler backend ships dozens of float files: `Floats`, `FloatCasts`, `FloatRoundTrip`, ...); effort is a S3 deliverable.
-- Derived functions are specified by composition with their **own** float steps, not exact reals: `workout_kcal(k, m) = round_half_away(k/60*m*10)/10`: every intermediate is an `f64` operation in the stated order. The properties we prove are about ranges and the closeness bound; the value equality is by transliteration + differential test.
-- `RoundTo(q, step)` uses `round_half_away(q/step)`; theorem `result == n * step` with `n` integral and `n >= 1`.
-- `Round((a+b)*1000)/1000` (manual merge) and `cents`: same pattern.
-- Epsilons (`1e-9`, `0.05`, `0.005`, `0.01`) are bit-pattern constants.
+## 4. Not guaranteed on purpose
 
-### 6.3 Display formatting and parsing (not rounding in the domain, but part of observable output)
-Go's templates format floats via `strconv`/`fmt` (`%.0f`, `%.1f`, shortest `-1` precision, possibly custom funcs; **inventory of call sites is missing in the audit**, doc 04 open question 7).
-- Fixed precision: correct rounding of the **exact** binary value, ties (exactly representable half cases like 0.5, 2.5) to even, as Go's `strconv` does. Implementation by exact big-integer arithmetic. Category: **T** (exhaustive differential on decimals with up to the displayed precision over the UI value ranges, plus random doubles), partial P (never panics, output length bound).
-- Shortest round-trip printing (if used): Ryu/Grisu-class algorithm; **T** only (differential on random bit patterns, 10^7 samples planned, edge classes: subnormals, powers of two, boundaries).
-- Parsing `ParseFloat`: correct rounding (Eisel-Lemire fast path + exact fallback); grammar includes `inf`, `nan`, hex floats, exponent forms. **T** (round-trip with printer, differential on decimal strings with up to 20 digits, edge cases near halfway) - **not yet verified** for full conformance. User-typed forms with comma decimals are normalised before parsing according to the handler (inventory needed). Reject-vs-accept of `nan`/`inf` input is a boundary policy decision (DV).
-- SQLite float storage: bound as 8-byte IEEE, read back bit-exact (A-01); never rely on SQLite's float-to-text conversion (it prints 15 significant digits). NaN becomes NULL in SQLite, `Inf` is stored: decode rejects (DV-15).
+Closeness of a generated week to the target, quality of the reconciler's matches, the exact pixels of photos, the look of pages (compared by DOM), the correctness of SQLite's query engine, and performance (`06`).
 
-### 6.4 Integer arithmetic
-All counters, ids, cents and times are fixed-width integers with documented bounds in newtypes; Rust-dialect semantics panic on overflow, so every operation must be proved non-overflowing (this is the main routine proof burden). Money in integer cents; times in `i64` seconds; sizes in `u64`.
+## 5. Assumed
 
-## 7. Migrations as a verification target (summary)
-See 3.8. Three-layer approach: (1) proved runner model; (2) tested equality of the baseline snapshot with goose on the 57 files, and of old and new values on seeded DBs (MG-17); (3) assumed SQLite DDL semantics, plus a **mandatory dry run on a copy of the owner's database** (read-only copy, owner-approved) producing `foreign_key_check`, `integrity_check`, row-count and data-quality reports.
+`04` s6. Each assumed library gets tests of ours that fail if it stops behaving as we need (FX-* in `10` section 10): SQLite, TLS, crypto, images.
 
-## 8. Known gaps and risks in this strategy
-1. **Spec = Go transliteration.** Defects in the Go behaviour are re-proved faithfully. The deviation register is the only legitimate way to change behaviour. Candidate list from the audit: `parseYield` negative servings; `v1.-2.3` semver; fail-open gating; Recipe import DNS window; merge-cycle termination only by hop bound; `Ratio == 1` float equality.
-2. **Proof effort unknown.** S3 measures it on `round_half_away`, `RoundTo`, `workout_kcal`, one full rule. Prioritisation in section 2 is revised with data.
-3. **AnTT/Rattle soundness holes** (R-F7): proofs mean "no known error", not "no error". Counter-measures: clean-cache release builds, independent recheck where possible, tests for every proved property that can be tested.
-4. **Float theory coverage** may not expose the lemmas needed (monotonicity, error bounds). Then affected properties degrade from P to T and the ledger says so.
-5. **Concurrency**: only deadlock freedom (Leveled mutex) and data-race freedom by language design are claimed; functional concurrent correctness is T.
-6. **Unread audit parts**: R-03, R-04, R-07, R-09, R-10, R-22, R-23, R-32 contracts above are sketched from titles/summaries and must be re-derived from `domain.md` when specs are written; authentication flows beyond sessions are NYV.
-7. **Timing channels and DoS** are outside proofs.
+## 6. Numbers: matching the oracle
 
-## 9. Summary matrix (what each family ends up with, by target)
-| Family | Proved | Tested | Assumed | NYV |
-|--------|--------|--------|---------|-----|
-| Macros/units | totality, bounds under decode contract, monotonic (if theory allows) | bit-exact values vs Go, display format | float mode | input ranges from handlers |
-| TDEE/profile | guards, finiteness, windows, confidence, bounds | bit-exact values, JS parity of protein weight | float mode | time-zone semantics |
-| Planner | structure, argmin, permutation, determinism, service ordering | bit-exact RNG and picks vs Go, closeness to target | SQLite atomicity | R-03/R-04 details |
-| Shopping | structure, exact-model conservation, checked rule, merge termination, precheck monotone, store estimate | f64 totals vs tolerance, idempotence on DB, merge plan rewrite | SQLite | long-cycle behaviour data |
-| Household | all arithmetic contracts, validity, capacity at model level | ownership matrix | SQLite serialisation | - |
-| Premium/subscription | whole decision table, monotone expiry | cache concurrency | clock | fail-open policy decision |
-| Auth/session | session predicate, cookie flags, client IP, CSRF structure, authorization types | bcrypt/TOTP vectors, flows | RNG, proxy headers, helper crypto | reset/2FA/token specs, timing |
-| Migrations | runner model | baseline equals goose, Phase A rule, dry run | SQLite DDL, FTS compat | FK violations in live data |
-| Parsers/validators | totality + postconditions | differential on real samples, fuzz | helper codecs | R-23, R-32 |
-| HTTP/HTML | parser/serializer/escape/router totality, structural CSRF guard | corpus DOM parity, fuzz | proxy, std sockets | timeouts, shutdown |
+### 6.1 The oracle
+Go built for **amd64 at the default `GOAMD64`**. `oracle/gen` writes inputs and outputs as bit patterns, so the comparison is exact. Both release targets of the new app, amd64 and arm64, must match this one oracle.
+
+1. `float64` and `f64` are both IEEE binary64, rounding to nearest even.
+2. Go may fuse `x*y + z`. At the default amd64 level it does not; on arm64 it may, so today's Go arm64 image can already differ from amd64 in the last bit. Rust does not fuse unless told to, so the new arm64 image follows amd64. S3 runs the vectors on both.
+3. Go computes constant expressions with exact arithmetic and rounds once. Copy the resulting constant, checked against its bit pattern from the oracle, not the expression.
+4. Evaluate in the order written in the spec.
+5. `as` conversions in Rust saturate and turn NaN into 0; Go's result out of range differs. Check the range first, so that the difference cannot be reached.
+6. Input refuses NaN and infinity everywhere (DV-15). Functions stay defined for them all the same.
+
+### 6.2 Rounding
+- Go's `math.Round` rounds halves away from zero, and so does Rust's `f64::round`. Never write `floor(x + 0.5)` in its place.
+- Rounded expressions keep Go's steps, for example `round(perHour/60*minutes*10)/10`.
+- The API uses another rule, `int(f*100+0.5)/100`; keep it there only.
+- Tolerances (1e-9, 0.05, 0.005, 0.01, 0.0005) are constants with the values of the spec.
+
+### 6.3 Printing and reading
+Call sites and rules: `specs/formats.md`.
+
+- **Two roundings exist side by side**: `num` rounds halves away from zero; `dec`, and Go's `%.nf`, round the exact binary value with ties to even. The example table of the spec is the first test.
+- Rust's fixed-precision and shortest output are expected to equal Go's; vectors decide (S3). Negative zero, the grouping of thousands and the U+2212 minus are ours to write.
+- **Reading**: Rust's `parse::<f64>` does not accept everything Go's `ParseFloat` does, for example hexadecimal floats. The accepted text is the grammar of the spec minus NaN and infinity. Accepting less than Go needs a deviation.
+- A comma becomes a dot where the spec says so. Browser scripts stay as they are, so the server must agree with them.
+- SQLite stores the 8 bytes of a number; never use its number-to-text conversion.
+
+### 6.4 Integers
+Ids, cents, counters and times are fixed-width integers. Arithmetic on input uses checked operations and returns an error. Money is whole cents; durations are whole seconds or minutes, as in the spec.
+
+## 7. Migrations
+See 3.8. Before cutover the owner's database is copied and the migration is run on the copy, with the checks of `09` s12 and s14.
+
+## 8. Known limits
+
+1. **The specification is Go's behaviour**, defects included. Only the deviation register changes it. Nothing is left to decide on two old candidates, negative servings and `v1.-2.3`: neither reaches the user (`specs/plan-errata.md`).
+2. Withdrawn (proof effort).
+3. Withdrawn (soundness of the prover).
+4. Withdrawn (float theory).
+5. Concurrency is covered by tests with parallel requests and by one writer, not by a general argument.
+6. Closed: the rules the audit had not read are now in `specs/`.
+7. Timing and resource exhaustion are covered by `11`, not here.
+
+## 9. Summary
+
+| Family | Main evidence | Still open |
+|---|---|---|
+| Macros, units | V, P | stored part of DV-15 |
+| Body, TDEE | V, P | zone model (OQ-43) |
+| Planner | V, P | random sequence (OQ-34); one transaction (OQ-60) |
+| Shopping | V, P, D | DV-12, DV-16 |
+| Household | V, P, D | - |
+| Premium | V | open on errors (OQ-19) |
+| Sign-in | D, V | DV-01, DV-02, DV-08; forwarded protocol (OQ-58); passkey and SSO crates |
+| Persistence | D | stored-format census on a real copy |
+| Edges | V, P, fuzz | - |
+| HTTP, HTML | D | router differences, escaping in `askama` |

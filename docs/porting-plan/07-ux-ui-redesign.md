@@ -12,7 +12,7 @@ Basis: templates and CSS of the current Go/HTMX app (`internal/web/templates`, `
 - Italian is the primary locale; English second. Strings are catalog keys, never concatenated; layouts tolerate +35% text length.
 - Light + dark, `prefers-color-scheme` default, manual override kept (F-017).
 - WCAG 2.2 AA, installable PWA, offline capability of today kept (shopping list + week plan queues, F-027/F-020) and extended only where safe (section 7).
-- Legacy Italian URLs (`/piano-nutrizionale`, `/allenamento`, `/shopping-list`, `/profile/peso`, ...) remain as redirects to the new routes (contract noted in F-016/F-025). New routes below are indicative; the final route table belongs to 03/04.
+- Legacy Italian URLs (`/piano-nutrizionale`, `/allenamento`, `/shopping-list`, `/profile/peso`, ...) remain as redirects to the new routes (contract noted in F-016/F-025). New routes below are indicative; the final route table is fixed in P20, after cutover (until then `contract/routes.tsv`).
 
 ## 2. Observations on the current UI (what the redesign fixes)
 
@@ -465,8 +465,8 @@ Verification
 1. Visual direction: **DECIDED 2026-12-20: direction A "Calma"** (`mockups/direction-a.html`, household view in `mockups/direction-a-household.html`); B and C are kept for reference only. Applied after cutover as a skin on the parity UI (OQ-09).
 2. Bottom nav: keep Libreria as a tab (proposed) or give the slot to Progressi?
 3. Keep the four accent presets (assumed yes, F-017) or drop to one brand accent plus mode?
-4. Weight 7-day moving average: new computed series (not in the current app; inventory says first-vs-last delta only). Confirm it is wanted before 03/04 specify it.
+4. Weight 7-day moving average: new computed series (not in the current app; inventory says first-vs-last delta only). Confirm it is wanted before it is specified (`14` OQ-13).
 5. Shopping: confirm the stale-list banner replaces silent regeneration, and the offline policy "server wins on conflict".
 6. Offline logging of food from recents (new capability) is optional; confirm it is within "safe" scope.
 7. Macro rounding rule (7.x F-018) to confirm with the domain owner; do not change stored values.
-8. Replay-auth design (7.3) depends on the new stack's CSRF strategy (document 03/04).
+8. Replay-auth design (7.3) depends on the new stack's CSRF strategy (`04` D-09; `14` OQ-17, OQ-18).

@@ -36,7 +36,7 @@ A list with no rows is generated on every GET. Generating creates an empty `week
 | Corrected quantities, "I have some" reductions and hand-made items merged into a row are lost at the next generation | quirk |
 | Items added by hand are untouched | rule |
 | `servings <= 0` contributes nothing | rule |
-| Totals over several people and merges are added in Go map order, so the last bits can differ from run to run | **DV-16**: the rewrite fixes the order (person order, then ingredient id) and the oracle comparison needs a tolerance here |
+| Totals over several people and merges are added in Go map order, so the last bits can differ from run to run | **DV-16**: the rewrite proposes one fixed order (ascending ingredient id, then source order) and the oracle comparison needs a tolerance here |
 | `sort_order` of the rows is the map order | random; never used for display |
 
 Without people and merges the order is fixed: totals are the left-to-right sum in plan order and must match bit for bit.
@@ -138,5 +138,5 @@ See integrations.md for `Estimate`. The list total adds the cents of the rows th
 
 ## Open points
 
-1. Owner: week selector defect: replicate for parity or fix? Proposal: fix, with its own DV id, since the page shows a wrong quantity.
+1. Decided: DV-19 (week selector defect: fixed).
 2. Owner: DV-12 (variations ignored) kept in Phase A as planned; confirm for later.

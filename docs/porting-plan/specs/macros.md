@@ -80,8 +80,8 @@ Validation failures are a flash and a redirect to the week, never a 4xx.
 - HTMX: 200 with the wrong day's card, and an empty plan row for week `0001-01-01` is created.
 - The workout itself **is** deleted.
 
-`ListWorkoutLogs` has the same parse (`db/workout.go:142`), and `GET /settings/export` writes its result: **every exported workout has `"LoggedAt":"0001-01-01T00:00:00Z"`**, so its date is lost (`app/settings_handlers.go:209,232`; run). `GetWorkoutLog` cuts the text to 10 characters and is right (`:215-218`). No DV id exists: see Open points.
+`ListWorkoutLogs` has the same parse (`db/workout.go:142`), and `GET /settings/export` writes its result: **every exported workout has `"LoggedAt":"0001-01-01T00:00:00Z"`**, so its date is lost (`app/settings_handlers.go:209,232`; run). `GetWorkoutLog` cuts the text to 10 characters and is right (`:215-218`). Decided: DV-20.
 
 ## Open points
 
-1. Owner: fix the redirect after deleting a workout in the port (recommended: go to the workout's own week) and give it a DV id; the same DV should give the export the real workout date. OQ-28 says replicate defects, but this one writes a junk row.
+1. Decided: DV-20 (redirect after deleting a workout, dates in the export).

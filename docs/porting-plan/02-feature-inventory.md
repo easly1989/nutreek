@@ -10,8 +10,8 @@ Raw inputs: [audit/http-ui.md](audit/http-ui.md) (F-HTTP-01..43), [audit/domain.
 - **Tables**: names are the final-schema names from audit/database.md; the HTTP audit sometimes uses informal names (`two_factor` = `user_2fa`, `templates/slots` = `meal_templates/meal_template_slots`, `recipe_items` = `recipe_ingredients`).
 - **Tests**: names as reported by the audits; "unverified" where the audit said so. Only the 13 domain packages were actually run by the audit (all passed); app and db tests were not run.
 - **Criticality**: porting/operational risk (what breaks if wrong), not business value. **DEF-nn** refers to the defect table in 01; **U-nn** to the unverified list in 01.
-- **Priority** is a proposal for 03/04, to be confirmed by the owner: P0 = core daily use or needed to run/ship, P1 = important but optional per deployment or weekly use, P2 = optional, admin, niche or non-core.
-- **New implementation**: TBD for every row, pending documents 03 and 04.
+- **Priority** is a proposal, to be confirmed by the owner: P0 = core daily use or needed to run/ship, P1 = important but optional per deployment or weekly use, P2 = optional, admin, niche or non-core.
+- **New implementation**: the "TBD (pending 03/04)" of each block predates the Rust decision (`15`); the answer is in `10` section 3 and `04` section 4.
 
 Totals: 50 merged features (P0 24, P1 14, P2 12) from 43 F-HTTP + 24 F-DOM source entries.
 
