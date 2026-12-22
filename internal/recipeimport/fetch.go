@@ -5,11 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/amon2126/nutreek/internal/notify"
 )
 
 // DefaultTimeout limits the page fetch to 10s (the user waits inline).
@@ -31,20 +32,19 @@ type Fetcher struct {
 	HTTP *http.Client
 }
 
-// NewFetcher builds a Fetcher with a sane timeout and SSRF protection: it
-// blocks redirects to private/loopback hosts.
+// NewFetcher builds a Fetcher with a sane timeout and SSRF protection: the same
+// client as web push and the store plugins, which checks every address it dials
+// (so redirects too) and uses no proxy. Unlike them it follows a few redirects.
 func NewFetcher() *Fetcher {
-	return &Fetcher{
-		HTTP: &http.Client{
-			Timeout: DefaultTimeout,
-			CheckRedirect: func(req *http.Request, via []*http.Request) error {
-				if len(via) >= 5 {
-					return errors.New("troppi redirect")
-				}
-				return validatePublicURL(req.URL)
-			},
-		},
+	c := notify.SafeClient(DefaultTimeout)
+	c.Transport.(*http.Transport).ForceAttemptHTTP2 = true
+	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return errors.New("troppi redirect")
+		}
+		return validateURL(req.URL)
 	}
+	return &Fetcher{HTTP: c}
 }
 
 // FetchAndParse downloads the page and extracts the structured recipe.
@@ -53,7 +53,7 @@ func (f *Fetcher) FetchAndParse(ctx context.Context, rawURL string) (*ParsedReci
 	if err != nil {
 		return nil, ErrInvalidURL
 	}
-	if err := validatePublicURL(u); err != nil {
+	if err := validateURL(u); err != nil {
 		return nil, err
 	}
 
@@ -64,7 +64,11 @@ func (f *Fetcher) FetchAndParse(ctx context.Context, rawURL string) (*ParsedReci
 	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml")
 
+	defer f.HTTP.CloseIdleConnections() // a Fetcher lives for one import
 	resp, err := f.HTTP.Do(req)
+	if errors.Is(err, notify.ErrNotPublic) {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidURL, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("fetch pagina: %w", err)
 	}
@@ -81,35 +85,11 @@ func (f *Fetcher) FetchAndParse(ctx context.Context, rawURL string) (*ParsedReci
 	return Parse(body)
 }
 
-// validatePublicURL accepts only http/https to hosts that do not resolve to
-// private/loopback/link-local addresses. An SSRF defense: even though the app
-// is self-hosted and single-user, a public URL could redirect to the host's
-// internal network.
-func validatePublicURL(u *url.URL) error {
-	if u.Scheme != "http" && u.Scheme != "https" {
+// validateURL accepts only http/https URLs with a host. Whether the address is
+// public is checked when connecting, on the address actually dialled.
+func validateURL(u *url.URL) error {
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
 		return ErrInvalidURL
-	}
-	host := u.Hostname()
-	if host == "" {
-		return ErrInvalidURL
-	}
-	// Resolve and check every IP associated with the host.
-	ips, err := net.LookupIP(host)
-	if err != nil {
-		return fmt.Errorf("host non risolvibile: %w", err)
-	}
-	for _, ip := range ips {
-		if isBlockedIP(ip) {
-			return ErrInvalidURL
-		}
 	}
 	return nil
-}
-
-func isBlockedIP(ip net.IP) bool {
-	return ip.IsLoopback() ||
-		ip.IsPrivate() ||
-		ip.IsLinkLocalUnicast() ||
-		ip.IsLinkLocalMulticast() ||
-		ip.IsUnspecified()
 }
