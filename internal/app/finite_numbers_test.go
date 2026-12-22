@@ -79,7 +79,9 @@ func TestNumberFieldsRefuseNaNAndInf(t *testing.T) {
 		if code := post(a.handleNutritionistAddItem, url.Values{"variation_id": {"999"}, "ingredient_id": {"1"}, "quantity": {bad}}); code != http.StatusSeeOther {
 			t.Errorf("nutrition plan %s: code %d, want 303", bad, code)
 		}
-		post(a.handleWorkoutActivityCreate, url.Values{"new_name": {"Attivita " + bad}, "new_kcal": {bad}})
+		if code := post(a.handleWorkoutActivityCreate, url.Values{"new_name": {"Attivita " + bad}, "new_kcal": {bad}}); code != http.StatusSeeOther {
+			t.Errorf("activity %s: code %d, want 303", bad, code)
+		}
 		importCSV(bad)
 	}
 	if n := count("workout_activities"); n != activities {
