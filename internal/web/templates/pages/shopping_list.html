@@ -65,9 +65,9 @@
 
   <div class="flex flex-wrap items-center gap-2">
     <div class="inline-flex rounded-[10px] border border-border bg-surface overflow-hidden">
-      <a href="/shopping-list?week={{.PrevWeek}}&weeks={{$wc}}" class="w-9 h-9 grid place-items-center text-muted hover:bg-surface-2" aria-label="{{t "shopping.prev_week"}}" title="{{t "shopping.prev_week"}}">{{template "icon" "i-chevron-left"}}</a>
+      <a href="/shopping-list?week={{.PrevWeek}}" class="w-9 h-9 grid place-items-center text-muted hover:bg-surface-2" aria-label="{{t "shopping.prev_week"}}" title="{{t "shopping.prev_week"}}">{{template "icon" "i-chevron-left"}}</a>
       <span class="h-9 px-3 grid place-items-center border-x border-border text-[13px] font-semibold">{{weeksRange .List.WeekStart $wc}}</span>
-      <a href="/shopping-list?week={{.NextWeek}}&weeks={{$wc}}" class="w-9 h-9 grid place-items-center text-muted hover:bg-surface-2" aria-label="{{t "shopping.next_week"}}" title="{{t "shopping.next_week"}}">{{template "icon" "i-chevron-right"}}</a>
+      <a href="/shopping-list?week={{.NextWeek}}" class="w-9 h-9 grid place-items-center text-muted hover:bg-surface-2" aria-label="{{t "shopping.next_week"}}" title="{{t "shopping.next_week"}}">{{template "icon" "i-chevron-right"}}</a>
     </div>
     <nav class="segmented" aria-label="{{t "shopping.weeks_nav"}}">
       {{range $n := (list "1" "2" "3" "4")}}

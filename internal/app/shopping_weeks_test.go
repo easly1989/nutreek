@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -33,9 +34,12 @@ func TestShoppingWeekSelectorRecalculates(t *testing.T) {
 		}
 	}
 
-	open := func(query string, weeks int, grams float64) {
+	open := func(query string, weeks int, grams float64, header ...string) {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodGet, "/shopping-list?week=2026-10-12"+query, nil)
+		for _, h := range header {
+			r.Header.Set(h, "1")
+		}
 		w := httptest.NewRecorder()
 		a.Sessions.LoadAndSave(http.HandlerFunc(a.handleShoppingList)).ServeHTTP(w, requestWithUser(r, alice))
 		if w.Code != http.StatusOK {
@@ -57,4 +61,15 @@ func TestShoppingWeekSelectorRecalculates(t *testing.T) {
 	open("&weeks=2", 2, 200)
 	open("", 2, 200)
 	open("&weeks=1", 1, 100)
+	open("&weeks=2", 1, 100, "X-Shop-Refresh") // an old tab refreshing itself changes nothing
+
+	// The arrows to the other weeks name no count: browsing recalculates nothing.
+	r := httptest.NewRequest(http.MethodGet, "/shopping-list?week=2026-10-12&weeks=2", nil)
+	w := httptest.NewRecorder()
+	a.Sessions.LoadAndSave(http.HandlerFunc(a.handleShoppingList)).ServeHTTP(w, requestWithUser(r, alice))
+	for _, week := range []string{"2026-10-05", "2026-10-19"} {
+		if body := w.Body.String(); !strings.Contains(body, `href="/shopping-list?week=`+week+`"`) {
+			t.Errorf("the arrow to %s carries a count", week)
+		}
+	}
 }

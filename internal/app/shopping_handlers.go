@@ -74,8 +74,10 @@ func nextMonday(t time.Time) time.Time {
 func (a *App) handleShoppingList(w http.ResponseWriter, r *http.Request) {
 	user := userFromContext(r.Context())
 	weekStart, weeks := parseShoppingWeek(r)
-	if r.URL.Query().Get("weeks") == "" {
-		weeks = 0 // the menu links name no count: keep the list's one
+	// Links to a list name no count, and the page's own refresh may carry an old one:
+	// both keep the list's count, only the selector changes it.
+	if r.URL.Query().Get("weeks") == "" || r.Header.Get("X-Shop-Refresh") != "" {
+		weeks = 0
 	}
 	list, err := a.ShoppingLists.GetOrCreateList(r.Context(), user.ID, weekStart, weeks)
 	if err != nil {
