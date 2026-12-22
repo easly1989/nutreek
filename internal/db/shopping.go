@@ -38,11 +38,9 @@ func NewShoppingLists(db *sql.DB, plans *WeeklyPlans) *ShoppingLists {
 // GetOrCreateList returns the list for (user, weekStart). When it does not
 // exist it creates it with the given weekCount; when it exists and weekCount
 // differs from the record, it updates the DB (the user changed the number of
-// weeks in the dropdown).
+// weeks in the dropdown) and says so in Resized: the items are then stale.
+// A weekCount below 1 keeps the stored one (1 for a new list).
 func (r *ShoppingLists) GetOrCreateList(ctx context.Context, userID int64, weekStart time.Time, weekCount int) (*domain.ShoppingList, error) {
-	if weekCount < 1 {
-		weekCount = 1
-	}
 	if weekCount > 4 {
 		weekCount = 4
 	}
@@ -51,16 +49,21 @@ func (r *ShoppingLists) GetOrCreateList(ctx context.Context, userID int64, weekS
 
 	if _, err := r.db.ExecContext(ctx,
 		`INSERT OR IGNORE INTO shopping_lists (user_id, week_start, week_count) VALUES (?, ?, ?)`,
-		userID, dateStr, weekCount,
+		userID, dateStr, max(weekCount, 1),
 	); err != nil {
 		return nil, fmt.Errorf("upsert shopping list: %w", err)
 	}
 	// Update week_count when the record existed with a different value.
-	if _, err := r.db.ExecContext(ctx,
-		`UPDATE shopping_lists SET week_count = ? WHERE user_id = ? AND week_start = ? AND week_count != ?`,
-		weekCount, userID, dateStr, weekCount,
-	); err != nil {
-		return nil, fmt.Errorf("update shopping list week_count: %w", err)
+	var resized int64
+	if weekCount > 0 {
+		res, err := r.db.ExecContext(ctx,
+			`UPDATE shopping_lists SET week_count = ? WHERE user_id = ? AND week_start = ? AND week_count != ?`,
+			weekCount, userID, dateStr, weekCount,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("update shopping list week_count: %w", err)
+		}
+		resized, _ = res.RowsAffected()
 	}
 
 	row := r.db.QueryRowContext(ctx,
@@ -78,6 +81,7 @@ func (r *ShoppingLists) GetOrCreateList(ctx context.Context, userID int64, weekS
 	} else {
 		list.WeekStart = weekStart
 	}
+	list.Resized = resized > 0
 	return &list, nil
 }
 

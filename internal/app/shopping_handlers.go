@@ -74,11 +74,15 @@ func nextMonday(t time.Time) time.Time {
 func (a *App) handleShoppingList(w http.ResponseWriter, r *http.Request) {
 	user := userFromContext(r.Context())
 	weekStart, weeks := parseShoppingWeek(r)
+	if r.URL.Query().Get("weeks") == "" {
+		weeks = 0 // the menu links name no count: keep the list's one
+	}
 	list, err := a.ShoppingLists.GetOrCreateList(r.Context(), user.ID, weekStart, weeks)
 	if err != nil {
 		a.serverError(w, r, err)
 		return
 	}
+	weeks = list.WeekCount
 	// When the list has no auto items yet, generate it on demand on the first
 	// load. Also when the user changes the weeks dropdown.
 	full, err := a.ShoppingLists.LoadFull(r.Context(), list.ID, user.ID)
@@ -86,7 +90,7 @@ func (a *App) handleShoppingList(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
-	if len(full.Items) == 0 || full.WeekCount != weeks {
+	if len(full.Items) == 0 || list.Resized {
 		if err := a.ShoppingLists.Generate(r.Context(), list.ID, user.ID); err != nil {
 			a.serverError(w, r, err)
 			return
