@@ -1,13 +1,15 @@
 name: Oracle smoke
 
-# Starts the pinned Go oracle image (oracle/README.md) on an empty volume, registers a
-# fictional account and signs in. Builds nothing and uploads nothing. Runs on pull requests
-# that change the smoke test; the manual trigger works once this file is on the default branch.
+# Starts the pinned Go oracle image (oracle/README.md) on a synthetic snapshot made by
+# perf/gen and signs in as one of its users. Uploads nothing. Runs on pull requests that
+# change the smoke test or the generator; the manual trigger works once this file is on the
+# default branch.
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - oracle/smoke/**
+      - perf/gen/**
       - .github/workflows/oracle-smoke.yml
 
 permissions:
@@ -23,20 +25,36 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Start the oracle on an empty volume
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # The image knows migrations up to 0057. A snapshot migrated further would not be
+      # what the pinned commit writes.
+      - name: Build the snapshot
+        run: |
+          test "$(ls internal/db/migrations/*.sql | wc -l)" -eq 57
+          mkdir "$RUNNER_TEMP/data"
+          go run ./perf/gen --seed 1 --profile small \
+            --out "$RUNNER_TEMP/data/nutreek.db" --secrets "$RUNNER_TEMP/users.tsv"
+          # The image runs as a non-root user, which must write the database and its journal.
+          chmod -R a+rwX "$RUNNER_TEMP/data"
+
+      - name: Start the oracle on the snapshot
         run: |
           NUTREEK_SESSION_KEY=$(openssl rand -hex 32)
           echo "::add-mask::$NUTREEK_SESSION_KEY"
           export NUTREEK_SESSION_KEY
-          docker run -d --name oracle -p 127.0.0.1:8080:8080 -v oracle-data:/data \
+          docker run -d --name oracle -p 127.0.0.1:8080:8080 -v "$RUNNER_TEMP/data:/data" \
             -e NUTREEK_SESSION_KEY \
             -e NUTREEK_OFF_SYNC_ENABLED=false \
             -e NUTREEK_RECONCILE_ENABLED=false \
             -e NUTREEK_UPDATE_CHECK=false \
             "$IMAGE"
 
-      - name: Register and sign in
-        run: bash oracle/smoke/smoke.sh http://localhost:8080
+      - name: Sign in as a snapshot user
+        run: bash oracle/smoke/smoke.sh http://localhost:8080 "$RUNNER_TEMP/users.tsv"
 
       - name: Logs
         if: failure()
@@ -46,4 +64,3 @@ jobs:
         if: always()
         run: |
           docker rm -f oracle || true
-          docker volume rm oracle-data || true

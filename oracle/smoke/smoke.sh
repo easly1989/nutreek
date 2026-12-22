@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Registers a fictional account on an empty Nutreek and signs in with it.
-# Usage: smoke.sh [base URL]. The server is the caller's to start and stop.
-# The password is made here and never printed: no `set -x`, no `curl -v`.
+# Signs in to a running Nutreek. With a logins file from perf/gen it uses the first user of
+# that snapshot; without one it registers a fictional account on an empty instance.
+# Usage: smoke.sh [base URL] [logins file]. The server is the caller's to start and stop.
+# The password is never printed: no `set -x`, no `curl -v`.
 set -euo pipefail
 # Git Bash on Windows would rewrite a token starting with "/" into a Windows path.
 export MSYS2_ARG_CONV_EXCL='csrf_token='
@@ -42,18 +43,25 @@ expect() {
   echo "smoke: $step ok"
 }
 
-# The password reaches curl on stdin, so it is in no file and no process list.
-password=$(openssl rand -hex 24)
-email=smoke@example.test
+# The password reaches curl on stdin, so it is in no process list.
+users=${2:-}
+if [ -n "$users" ]; then
+  IFS=$'\t' read -r email password <"$users"
+else
+  password=$(openssl rand -hex 24)
+  email=smoke@example.test
+fi
 
 # The POSTs carry Origin, as a browser's do: without it (or a Referer) the CSRF check
 # refuses the form.
-token=$(csrf /register "$tmp/reg")
-printf '%s' "$password" | expect register "303 $base/onboarding" -b "$tmp/reg" -c "$tmp/reg" \
-  --data-urlencode "csrf_token=$token" --data-urlencode "display_name=Smoke Test" \
-  --data-urlencode "email=$email" --data-urlencode "password@-" -H "Origin: $base" "$base/register"
+if [ -z "$users" ]; then
+  token=$(csrf /register "$tmp/reg")
+  printf '%s' "$password" | expect register "303 $base/onboarding" -b "$tmp/reg" -c "$tmp/reg" \
+    --data-urlencode "csrf_token=$token" --data-urlencode "display_name=Smoke Test" \
+    --data-urlencode "email=$email" --data-urlencode "password@-" -H "Origin: $base" "$base/register"
+fi
 
-# A second cookie jar: nothing is left of the session the registration opened.
+# A second cookie jar: nothing is left of the session a registration opened.
 token=$(csrf /login "$tmp/login")
 printf '%s' "$password" | expect login "303 $base/" -b "$tmp/login" -c "$tmp/login" \
   --data-urlencode "csrf_token=$token" --data-urlencode "email=$email" \

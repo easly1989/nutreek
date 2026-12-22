@@ -85,8 +85,9 @@ sends nothing; the recipe importer through literal addresses and a canned transp
 
 ## Smoke test: `smoke`
 
-`smoke/smoke.sh <base URL>` registers a fictional account on an empty instance, signs in with a
-second cookie jar and opens a signed-in page. A POST needs the CSRF token of the form and an
+`smoke/smoke.sh <base URL> [logins file]` signs in and opens a signed-in page. With the logins
+file written by `perf/gen` it uses the first user of the snapshot; without it, it first registers
+a fictional account on an empty instance. A POST needs the CSRF token of the form and an
 `Origin` (or `Referer`) header. To run it against a binary built from the pin:
 
 ```bash
@@ -96,8 +97,8 @@ export NUTREEK_OFF_SYNC_ENABLED=false NUTREEK_RECONCILE_ENABLED=false NUTREEK_UP
 bash oracle/smoke/smoke.sh http://localhost:8080
 ```
 
-`.github/workflows/oracle-smoke.yml` runs it against the pinned image on pull requests that
-change `oracle/smoke/` or the workflow itself. The manual trigger (`workflow_dispatch`) is
+`.github/workflows/oracle-smoke.yml` runs it against the pinned image on a small `perf/gen`
+snapshot, on pull requests that change `oracle/smoke/`, `perf/gen/` or the workflow itself. The manual trigger (`workflow_dispatch`) is
 available only once the file is on the default branch.
 
 ## Notes and patches

@@ -16,6 +16,10 @@ Statements of the plan documents that the code at `3ed29a0` contradicts, or that
 | 8 | 10 DV-05 | covers a used template and a recipe in a nutrition plan | a recipe used in a **cheat meal** fails too (run) | integrations.md, "Deletions" |
 | 9 | 10 DV-15 | non-finite values are refused when a row is **read** | several forms accept them as **input**. Both: profile targets (protein only `NaN`), onboarding, nutrition plan quantity, CSV import. `NaN` only: profile weight and height, weight log, workout activity, accepted TDEE. Ingredient, recipe and meal quantities refuse both. SQLite stores `NaN` as NULL (value cleared, or NOT NULL broken) and `Inf` as it is, so with DV-15 alone the port could write a row it then refuses | formats.md, section 4 |
 | 10 | `01-current-state-audit.md:174-211` and `audit/domain.md` s6 | U-ids and the numbered list of s6 look like the same list | s6 has 18 points without ids; the ids exist only in doc 01 | README.md, triage |
+| 16 | 09 s6.2 | the census shape query prints the smallest and largest value of a shape | that prints stored values, against the counts-only rule; `oracle/census/census.sql` leaves it out | census.sql |
+| 17 | 09 s6.2 | one query per column, generated from `PRAGMA table_info` | a static `.sql` file cannot do that; the columns are written out as of migration 0057 | census.sql |
+| 18 | 06 s3.3 | every profile has a few coach links | the small profile has one user and a link needs two, so it has none | `perf/gen` |
+| 19 | 06 s3.5 | a report records the dataset seed and hash | password salts are random, so the file hash does not follow from the seed; it has to be taken per produced file | `perf/gen` |
 
 ## Defects missing from the DEF list
 

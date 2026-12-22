@@ -89,7 +89,7 @@ What the Go application does today, at oracle commit `3ed29a0`, as a contract th
 | U-34 | number of queries per page |
 | U-37 | connection pool under load |
 
-**Still open**: U-10 (not every handler was read for ownership; the route contract and the two-user tests cover it), U-15 (the Go suites were not run in this task), U-27 (`CONTEXT.md` and `ARCHITECTURE.md` not read in full; the specs come from code).
+**Still open**: U-10 (not every handler was read for ownership; the route contract and the two-user tests cover it), U-27 (`CONTEXT.md` and `ARCHITECTURE.md` not read in full; the specs come from code). U-15 is closed: the suites of `internal/app` and `internal/db` were run at the oracle commit (`oracle/notes/s-t6-baseline.md`).
 
 ### The 18 points of `audit/domain.md` section 6
 
@@ -97,7 +97,7 @@ They carry no ids there; most are the same questions.
 
 | Point | Item | State |
 |---|---|---|
-| 1 tests not run | U-15 | open |
+| 1 tests not run | U-15 | closed |
 | 2 week of 6 or 7 days, "exponential" | U-16 | owner; the weights are linear |
 | 3 two factor tables | U-17 | closed |
 | 4 shopping against variations and cheats | U-18 | owner |
