@@ -231,7 +231,7 @@ Priority from `02`: P0 24, P1 14, P2 12. "Rules" are R-xx from the domain audit.
 | G15 Commercial and social | F-045 premium + subscriptions, F-046 coach mode | R-20..R-22 | `nt_domain::{premium, subscription, coach}`, `nt_app::gating` | M5 |
 | G16 Meta | F-047 update notice, F-048 demo | R-35, R-37 | `nt_integrations::updates`, `nt_demo`, `nt_jobs` | M6 |
 
-Persistence additionally covers the 56 tables (including the `off_products_fts` FTS5 virtual table) and 57 migrations; migration runner details are in doc 05, sections 3.8 and 7; what a migration may do is in doc 09, section 2.3.
+Persistence additionally covers the 56 tables plus the `off_products_fts` FTS5 virtual table and 57 migrations; migration runner details are in doc 05, sections 3.8 and 7; what a migration may do is in doc 09, section 2.3.
 
 ---
 

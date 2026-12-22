@@ -18,7 +18,7 @@ Statements of the plan documents that the code at `3ed29a0` contradicts, or that
 | 10 | `01-current-state-audit.md:174-211` and `audit/domain.md` s6 | U-ids and the numbered list of s6 look like the same list | s6 has 18 points without ids; the ids exist only in doc 01 | README.md, triage |
 | 16 | 09 s6.2 | the census shape query prints the smallest and largest value of a shape | that prints stored values, against the counts-only rule; `oracle/census/census.sql` leaves it out | census.sql |
 | 17 | 09 s6.2 | one query per column, generated from `PRAGMA table_info` | a static `.sql` file cannot do that; the columns are written out as of migration 0057 | census.sql |
-| 18 | 06 s3.3 | every profile has a few coach links | the small profile has one user and a link needs two, so it has none | `perf/gen` |
+| 18 | 06 s3.3 | the small profile has a few coach links | it has one user and a link needs two, so it has none | `perf/gen` |
 | 19 | 06 s3.5 | a report records the dataset seed and hash | password salts are random, so the file hash does not follow from the seed; it has to be taken per produced file | `perf/gen` |
 
 ## Defects missing from the DEF list
