@@ -43,3 +43,4 @@ coverage.html
 
 # Rust build output
 /rust/target/
+/rust/spikes/*/target/
