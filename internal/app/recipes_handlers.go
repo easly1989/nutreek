@@ -794,6 +794,9 @@ func (a *App) handleRecipeDelete(w http.ResponseWriter, r *http.Request) {
 // heldPlacesMax is how many places the refusal names before it just says there are more.
 const heldPlacesMax = 5
 
+// defaultPlanName is what the database calls a plan nobody named, in any language.
+const defaultPlanName = "Piano Nutrizionista"
+
 // refuseHeldRecipes answers a deletion of recipes that cheat meals or nutrition plans
 // still use: nothing is deleted and the message says where to remove them from.
 func (a *App) refuseHeldRecipes(w http.ResponseWriter, r *http.Request, ids []int64) bool {
@@ -807,11 +810,7 @@ func (a *App) refuseHeldRecipes(w http.ResponseWriter, r *http.Request, ids []in
 	}
 	lang := i18n.FromContext(r.Context())
 	var list strings.Builder
-	for i, h := range holds {
-		if i == heldPlacesMax {
-			list.WriteString(", …")
-			break
-		}
+	for i, h := range holds[:min(len(holds), heldPlacesMax)] {
 		switch {
 		case i == 0:
 			list.WriteString("“" + h.Recipe + "” (")
@@ -825,13 +824,16 @@ func (a *App) refuseHeldRecipes(w http.ResponseWriter, r *http.Request, ids []in
 			list.WriteString(a.t(r, "recipes.flash.held_other"))
 		case err == nil:
 			list.WriteString(a.t(r, "recipes.flash.held_cheat", "Date", web.ShortDate(lang, day)+" "+strconv.Itoa(day.Year())))
-		case h.Plan != "":
-			list.WriteString(a.t(r, "recipes.flash.held_plan", "Name", h.Plan))
+		case h.Plan != "" && h.Plan != defaultPlanName:
+			list.WriteString(a.t(r, "recipes.flash.held_plan", "Meal", h.Meal, "Name", h.Plan))
 		default:
-			list.WriteString(a.t(r, "recipes.flash.held_plan_unnamed"))
+			list.WriteString(a.t(r, "recipes.flash.held_plan_unnamed", "Meal", h.Meal))
 		}
 	}
 	list.WriteString(")")
+	if len(holds) > heldPlacesMax {
+		list.WriteString(" …")
+	}
 	a.Sessions.Put(r.Context(), "flash", a.t(r, "recipes.flash.delete_held", "List", list.String()))
 	http.Redirect(w, r, "/recipes", http.StatusSeeOther)
 	return true

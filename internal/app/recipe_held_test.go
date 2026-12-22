@@ -87,8 +87,24 @@ func TestRecipeInUseIsNotDeleted(t *testing.T) {
 		t.Errorf("bulk: code %d, flash %q", code, flash)
 	}
 	left(3)
+
+	// Another account's meal keeps a public recipe, without saying whose or when.
+	bob := mustCreateTestUser(t, a, "bob@x.com", "password-di-prova")
+	shared := must(a.Recipes.Create(ctx, alice.ID, "Focaccia", nil, 1, true))
+	bobPlan, err := a.WeeklyPlans.GetOrCreateForWeek(ctx, bob.ID, monday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bobMeal := must(a.WeeklyPlans.AddMeal(ctx, bobPlan.ID, bob.ID, 0, "Cena segreta"))
+	must(a.WeeklyPlans.AddCheat(ctx, bobMeal, bob.ID, &shared, nil, 1))
+	_, flash = post(a.handleRecipeDelete, shared, nil)
+	if !strings.Contains(flash, "account") || strings.Contains(flash, "2026") {
+		t.Errorf("another account: flash %q", flash)
+	}
+	left(4)
+
 	if code, _ := post(a.handleRecipeDelete, free, nil); code != http.StatusSeeOther {
 		t.Fatalf("free recipe: code %d", code)
 	}
-	left(2)
+	left(3)
 }
