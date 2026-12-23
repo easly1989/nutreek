@@ -1,0 +1,90 @@
+{"err":null,"fn":"web.money","in":{"cents":0,"currency":"EUR","lang":"it"},"out":"0,00 €"}
+{"err":null,"fn":"web.money","in":{"cents":0,"currency":"EUR","lang":"en"},"out":"€0.00"}
+{"err":null,"fn":"web.money","in":{"cents":0,"currency":"USD","lang":"it"},"out":"0,00 $"}
+{"err":null,"fn":"web.money","in":{"cents":0,"currency":"USD","lang":"en"},"out":"$0.00"}
+{"err":null,"fn":"web.money","in":{"cents":0,"currency":"GBP","lang":"it"},"out":"0,00 £"}
+{"err":null,"fn":"web.money","in":{"cents":0,"currency":"GBP","lang":"en"},"out":"£0.00"}
+{"err":null,"fn":"web.money","in":{"cents":0,"currency":"CHF","lang":"it"},"out":"0,00 CHF"}
+{"err":null,"fn":"web.money","in":{"cents":0,"currency":"CHF","lang":"en"},"out":"CHF 0.00"}
+{"err":null,"fn":"web.money","in":{"cents":0,"currency":"","lang":"it"},"out":"0,00 "}
+{"err":null,"fn":"web.money","in":{"cents":0,"currency":"","lang":"en"},"out":" 0.00"}
+{"err":null,"fn":"web.money","in":{"cents":1,"currency":"EUR","lang":"it"},"out":"0,01 €"}
+{"err":null,"fn":"web.money","in":{"cents":1,"currency":"EUR","lang":"en"},"out":"€0.01"}
+{"err":null,"fn":"web.money","in":{"cents":1,"currency":"USD","lang":"it"},"out":"0,01 $"}
+{"err":null,"fn":"web.money","in":{"cents":1,"currency":"USD","lang":"en"},"out":"$0.01"}
+{"err":null,"fn":"web.money","in":{"cents":1,"currency":"GBP","lang":"it"},"out":"0,01 £"}
+{"err":null,"fn":"web.money","in":{"cents":1,"currency":"GBP","lang":"en"},"out":"£0.01"}
+{"err":null,"fn":"web.money","in":{"cents":1,"currency":"CHF","lang":"it"},"out":"0,01 CHF"}
+{"err":null,"fn":"web.money","in":{"cents":1,"currency":"CHF","lang":"en"},"out":"CHF 0.01"}
+{"err":null,"fn":"web.money","in":{"cents":1,"currency":"","lang":"it"},"out":"0,01 "}
+{"err":null,"fn":"web.money","in":{"cents":1,"currency":"","lang":"en"},"out":" 0.01"}
+{"err":null,"fn":"web.money","in":{"cents":109,"currency":"EUR","lang":"it"},"out":"1,09 €"}
+{"err":null,"fn":"web.money","in":{"cents":109,"currency":"EUR","lang":"en"},"out":"€1.09"}
+{"err":null,"fn":"web.money","in":{"cents":109,"currency":"USD","lang":"it"},"out":"1,09 $"}
+{"err":null,"fn":"web.money","in":{"cents":109,"currency":"USD","lang":"en"},"out":"$1.09"}
+{"err":null,"fn":"web.money","in":{"cents":109,"currency":"GBP","lang":"it"},"out":"1,09 £"}
+{"err":null,"fn":"web.money","in":{"cents":109,"currency":"GBP","lang":"en"},"out":"£1.09"}
+{"err":null,"fn":"web.money","in":{"cents":109,"currency":"CHF","lang":"it"},"out":"1,09 CHF"}
+{"err":null,"fn":"web.money","in":{"cents":109,"currency":"CHF","lang":"en"},"out":"CHF 1.09"}
+{"err":null,"fn":"web.money","in":{"cents":109,"currency":"","lang":"it"},"out":"1,09 "}
+{"err":null,"fn":"web.money","in":{"cents":109,"currency":"","lang":"en"},"out":" 1.09"}
+{"err":null,"fn":"web.money","in":{"cents":-5,"currency":"EUR","lang":"it"},"out":"-0,05 €"}
+{"err":null,"fn":"web.money","in":{"cents":-5,"currency":"EUR","lang":"en"},"out":"-€0.05"}
+{"err":null,"fn":"web.money","in":{"cents":-5,"currency":"USD","lang":"it"},"out":"-0,05 $"}
+{"err":null,"fn":"web.money","in":{"cents":-5,"currency":"USD","lang":"en"},"out":"-$0.05"}
+{"err":null,"fn":"web.money","in":{"cents":-5,"currency":"GBP","lang":"it"},"out":"-0,05 £"}
+{"err":null,"fn":"web.money","in":{"cents":-5,"currency":"GBP","lang":"en"},"out":"-£0.05"}
+{"err":null,"fn":"web.money","in":{"cents":-5,"currency":"CHF","lang":"it"},"out":"-0,05 CHF"}
+{"err":null,"fn":"web.money","in":{"cents":-5,"currency":"CHF","lang":"en"},"out":"-CHF 0.05"}
+{"err":null,"fn":"web.money","in":{"cents":-5,"currency":"","lang":"it"},"out":"-0,05 "}
+{"err":null,"fn":"web.money","in":{"cents":-5,"currency":"","lang":"en"},"out":"- 0.05"}
+{"err":null,"fn":"web.money","in":{"cents":-109,"currency":"EUR","lang":"it"},"out":"-1,09 €"}
+{"err":null,"fn":"web.money","in":{"cents":-109,"currency":"EUR","lang":"en"},"out":"-€1.09"}
+{"err":null,"fn":"web.money","in":{"cents":-109,"currency":"USD","lang":"it"},"out":"-1,09 $"}
+{"err":null,"fn":"web.money","in":{"cents":-109,"currency":"USD","lang":"en"},"out":"-$1.09"}
+{"err":null,"fn":"web.money","in":{"cents":-109,"currency":"GBP","lang":"it"},"out":"-1,09 £"}
+{"err":null,"fn":"web.money","in":{"cents":-109,"currency":"GBP","lang":"en"},"out":"-£1.09"}
+{"err":null,"fn":"web.money","in":{"cents":-109,"currency":"CHF","lang":"it"},"out":"-1,09 CHF"}
+{"err":null,"fn":"web.money","in":{"cents":-109,"currency":"CHF","lang":"en"},"out":"-CHF 1.09"}
+{"err":null,"fn":"web.money","in":{"cents":-109,"currency":"","lang":"it"},"out":"-1,09 "}
+{"err":null,"fn":"web.money","in":{"cents":-109,"currency":"","lang":"en"},"out":"- 1.09"}
+{"err":null,"fn":"web.money","in":{"cents":100000,"currency":"EUR","lang":"it"},"out":"1.000,00 €"}
+{"err":null,"fn":"web.money","in":{"cents":100000,"currency":"EUR","lang":"en"},"out":"€1,000.00"}
+{"err":null,"fn":"web.money","in":{"cents":100000,"currency":"USD","lang":"it"},"out":"1.000,00 $"}
+{"err":null,"fn":"web.money","in":{"cents":100000,"currency":"USD","lang":"en"},"out":"$1,000.00"}
+{"err":null,"fn":"web.money","in":{"cents":100000,"currency":"GBP","lang":"it"},"out":"1.000,00 £"}
+{"err":null,"fn":"web.money","in":{"cents":100000,"currency":"GBP","lang":"en"},"out":"£1,000.00"}
+{"err":null,"fn":"web.money","in":{"cents":100000,"currency":"CHF","lang":"it"},"out":"1.000,00 CHF"}
+{"err":null,"fn":"web.money","in":{"cents":100000,"currency":"CHF","lang":"en"},"out":"CHF 1,000.00"}
+{"err":null,"fn":"web.money","in":{"cents":100000,"currency":"","lang":"it"},"out":"1.000,00 "}
+{"err":null,"fn":"web.money","in":{"cents":100000,"currency":"","lang":"en"},"out":" 1,000.00"}
+{"err":null,"fn":"web.money","in":{"cents":123456789,"currency":"EUR","lang":"it"},"out":"1.234.567,89 €"}
+{"err":null,"fn":"web.money","in":{"cents":123456789,"currency":"EUR","lang":"en"},"out":"€1,234,567.89"}
+{"err":null,"fn":"web.money","in":{"cents":123456789,"currency":"USD","lang":"it"},"out":"1.234.567,89 $"}
+{"err":null,"fn":"web.money","in":{"cents":123456789,"currency":"USD","lang":"en"},"out":"$1,234,567.89"}
+{"err":null,"fn":"web.money","in":{"cents":123456789,"currency":"GBP","lang":"it"},"out":"1.234.567,89 £"}
+{"err":null,"fn":"web.money","in":{"cents":123456789,"currency":"GBP","lang":"en"},"out":"£1,234,567.89"}
+{"err":null,"fn":"web.money","in":{"cents":123456789,"currency":"CHF","lang":"it"},"out":"1.234.567,89 CHF"}
+{"err":null,"fn":"web.money","in":{"cents":123456789,"currency":"CHF","lang":"en"},"out":"CHF 1,234,567.89"}
+{"err":null,"fn":"web.money","in":{"cents":123456789,"currency":"","lang":"it"},"out":"1.234.567,89 "}
+{"err":null,"fn":"web.money","in":{"cents":123456789,"currency":"","lang":"en"},"out":" 1,234,567.89"}
+{"err":null,"fn":"web.money","in":{"cents":998548,"currency":"CHF","lang":"it"},"out":"9.985,48 CHF"}
+{"err":null,"fn":"web.money","in":{"cents":998548,"currency":"CHF","lang":"en"},"out":"CHF 9,985.48"}
+{"err":null,"fn":"web.money","in":{"cents":-136382,"currency":"GBP","lang":"it"},"out":"-1.363,82 £"}
+{"err":null,"fn":"web.money","in":{"cents":-136382,"currency":"GBP","lang":"en"},"out":"-£1,363.82"}
+{"err":null,"fn":"web.money","in":{"cents":865149,"currency":"GBP","lang":"it"},"out":"8.651,49 £"}
+{"err":null,"fn":"web.money","in":{"cents":865149,"currency":"GBP","lang":"en"},"out":"£8,651.49"}
+{"err":null,"fn":"web.money","in":{"cents":-269869,"currency":"GBP","lang":"it"},"out":"-2.698,69 £"}
+{"err":null,"fn":"web.money","in":{"cents":-269869,"currency":"GBP","lang":"en"},"out":"-£2,698.69"}
+{"err":null,"fn":"web.money","in":{"cents":730501,"currency":"CHF","lang":"it"},"out":"7.305,01 CHF"}
+{"err":null,"fn":"web.money","in":{"cents":730501,"currency":"CHF","lang":"en"},"out":"CHF 7,305.01"}
+{"err":null,"fn":"web.money","in":{"cents":-152981,"currency":"GBP","lang":"it"},"out":"-1.529,81 £"}
+{"err":null,"fn":"web.money","in":{"cents":-152981,"currency":"GBP","lang":"en"},"out":"-£1,529.81"}
+{"err":null,"fn":"web.money","in":{"cents":236013,"currency":"USD","lang":"it"},"out":"2.360,13 $"}
+{"err":null,"fn":"web.money","in":{"cents":236013,"currency":"USD","lang":"en"},"out":"$2,360.13"}
+{"err":null,"fn":"web.money","in":{"cents":196094,"currency":"EUR","lang":"it"},"out":"1.960,94 €"}
+{"err":null,"fn":"web.money","in":{"cents":196094,"currency":"EUR","lang":"en"},"out":"€1,960.94"}
+{"err":null,"fn":"web.money","in":{"cents":-802259,"currency":"CHF","lang":"it"},"out":"-8.022,59 CHF"}
+{"err":null,"fn":"web.money","in":{"cents":-802259,"currency":"CHF","lang":"en"},"out":"-CHF 8,022.59"}
+{"err":null,"fn":"web.money","in":{"cents":-391459,"currency":"USD","lang":"it"},"out":"-3.914,59 $"}
+{"err":null,"fn":"web.money","in":{"cents":-391459,"currency":"USD","lang":"en"},"out":"-$3,914.59"}

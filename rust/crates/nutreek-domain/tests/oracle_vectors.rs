@@ -5,8 +5,13 @@ use std::collections::BTreeMap;
 use std::{fs, path::PathBuf};
 
 use jiff::{Timestamp, ZonedDateTime, tz};
+use nutreek_domain::address::blocked_ip;
 use nutreek_domain::body::{self, Sex};
+use nutreek_domain::date;
+use nutreek_domain::format::{Lang, delta_tone, ring_dash};
 use nutreek_domain::household::{self, Person};
+use nutreek_domain::i18n;
+use nutreek_domain::number::decimal;
 use nutreek_domain::nutrition::*;
 use nutreek_domain::off;
 use nutreek_domain::planner::{self, Selection, Slot, Variation};
@@ -16,11 +21,10 @@ use nutreek_domain::tdee::{self, WeighIn};
 use nutreek_domain::workout::workout_kcal;
 use serde_json::Value;
 
-/// Functions whose answer is not a number: the phase that ports them checks them.
-const NOT_NUMERIC: [&str; 7] = [
+/// Functions not ported yet, and `isBlockedIP`: the new app has the one guard of `publicOnly`.
+const NOT_CHECKED: [&str; 6] = [
     "app.HasFeature",
     "domain.Subscription.IsActive",
-    "notify.publicOnly",
     "off.NormalizeBarcode",
     "recipeimport.isBlockedIP",
     "updates.IsRelease",
@@ -36,7 +40,11 @@ fn dir() -> PathBuf {
 
 /// Calls `check` with the input and the output of every vector of `function`.
 fn vectors(function: &str, check: impl Fn(&Value, &Value)) {
-    let path = dir().join(format!("{function}.jsonl"));
+    vectors_in(dir(), function, check);
+}
+
+fn vectors_in(dir: PathBuf, function: &str, check: impl Fn(&Value, &Value)) {
+    let path = dir.join(format!("{function}.jsonl"));
     let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     assert!(!text.is_empty(), "{function}: no vectors");
     for line in text.lines() {
@@ -514,7 +522,158 @@ fn targets_match_the_oracle() {
     });
 }
 
-/// A new vector file must be checked above or listed as not numeric.
+fn lang(i: &Value) -> Lang {
+    Lang::parse(i["lang"].as_str().unwrap()).unwrap()
+}
+
+fn text(v: &Value) -> &str {
+    v.as_str().unwrap()
+}
+
+fn int(v: &Value) -> i64 {
+    v.as_i64().unwrap()
+}
+
+#[test]
+fn shown_numbers_match_the_oracle() {
+    vectors("web.num", |i, out| {
+        assert_eq!(lang(i).num(float(&i["v"])), text(out));
+    });
+    vectors("web.dec", |i, out| {
+        let digits = i["digits"].as_u64().unwrap() as usize;
+        assert_eq!(lang(i).dec(float(&i["v"]), digits), text(out));
+    });
+    vectors("web.delta", |i, out| {
+        let digits = int(&i["digits"]) as i32;
+        assert_eq!(lang(i).delta(float(&i["v"]), digits), text(out));
+    });
+    vectors("web.deltaTone", |i, out| {
+        let digits = int(&i["digits"]) as i32;
+        let good_up = i["goodUp"] == true;
+        assert_eq!(delta_tone(float(&i["v"]), good_up, digits), text(out));
+    });
+    vectors("web.money", |i, out| {
+        let got = lang(i).money(int(&i["cents"]), text(&i["currency"]));
+        assert_eq!(got, text(out));
+    });
+    vectors("web.liters", |i, out| {
+        assert_eq!(lang(i).liters(int(&i["ml"])), text(out));
+    });
+    vectors("web.ringDash", |i, out| {
+        assert_eq!(ring_dash(float(&i["pct"])), text(out));
+    });
+    // Rust's own formatting stands for Go's.
+    vectors("strconv.FormatFloat", |i, out| {
+        let v = float(&i["v"]);
+        assert_eq!(v.to_string(), text(&out["-1"]));
+        for digits in [0, 1, 3] {
+            assert_eq!(format!("{v:.digits$}"), text(&out[digits.to_string()]));
+        }
+    });
+}
+
+#[test]
+fn dates_match_the_oracle() {
+    let day = |v: &Value| date::parse_day(text(v)).unwrap();
+    let written = |d: Option<jiff::civil::Date>| d.map(|d| d.to_string());
+    vectors("time.Parse.day", |i, out| {
+        assert_eq!(
+            written(date::parse_day(text(&i["text"]))).as_deref(),
+            out.as_str()
+        );
+    });
+    vectors("time.Parse.clock", |i, out| {
+        let got = date::parse_clock(text(&i["text"]));
+        assert_eq!(
+            got.map(|t| t.strftime("%H:%M").to_string()).as_deref(),
+            out.as_str()
+        );
+    });
+    vectors("sqlite.time", |i, out| {
+        let got = date::stored_time(text(&i["text"]));
+        assert_eq!(got.map(|t| t.to_string()).as_deref(), out.as_str());
+    });
+    vectors("db.MondayOf", |i, out| {
+        assert_eq!(date::monday_of(day(&i["date"])).to_string(), text(out));
+    });
+    vectors("web.dayName", |i, out| {
+        assert_eq!(date::day_name(lang(i), int(&i["day"])), text(&out["name"]));
+        assert_eq!(
+            date::day_label(lang(i), int(&i["day"])),
+            text(&out["label"])
+        );
+    });
+    vectors("web.ShortDate", |i, out| {
+        assert_eq!(date::short_date(lang(i), day(&i["date"])), text(out));
+    });
+    vectors("web.weeksRange", |i, out| {
+        let got = date::weeks_range(lang(i), day(&i["start"]), int(&i["weeks"]));
+        assert_eq!(got, text(out));
+    });
+    assert_eq!(
+        written(date::stored_day("2026-11-04T00:00:00Z")).unwrap(),
+        "2026-11-04"
+    );
+}
+
+#[test]
+fn typed_numbers_match_the_oracle() {
+    vectors("strconv.ParseFloat", |i, out| {
+        let typed = text(&i["text"]);
+        let want = float(&out["value"]);
+        // Refused here, read by Go: NaN and infinities (DV-15), hexadecimal numbers and
+        // underscores (DV-22).
+        let read = out["ok"] == true && want.is_finite() && !typed.contains(['x', 'X', '_']);
+        assert_eq!(
+            decimal(typed).ok().map(f64::to_bits),
+            read.then(|| want.to_bits())
+        );
+    });
+}
+
+#[test]
+fn translations_match_the_oracle() {
+    let names = ["Name", "Kcal", "Range", "Date", "Value", "Servings"];
+    let values = names.map(|n| (n, format!("{{{{.Count}}}} <{n}>")));
+    let args: Vec<_> = values.iter().map(|(n, v)| (*n, v.as_str())).collect();
+    vectors("i18n.T", |i, out| {
+        let (lang, key) = (lang(i), text(&i["key"]));
+        let got = match i["count"].as_i64() {
+            Some(count) => i18n::fill_count(lang, key, count, &args),
+            None => i18n::fill(lang, key, &args),
+        };
+        assert_eq!(got, text(out));
+    });
+    // DV-23: a variant that does not exist, a region in digits, tags registered whole,
+    // Latin after a region whose language is taken for English or after Hausa in Arabic script,
+    // weights in hexadecimal.
+    let other = [
+        ("it-variant", "it"),
+        ("it-variant,it", "it"),
+        ("it-380,en,it-CH", "en"),
+        ("und-IS,la", "it"),
+        ("ha-SD,la", "en"),
+        ("it;q=0x1p-1", "en"),
+        ("i-klingon,it", "en"),
+    ];
+    vectors("i18n.Match", |i, out| {
+        let header = text(&i["header"]);
+        let ours = other.iter().find(|(h, _)| *h == header);
+        let want = ours.map_or(text(out), |(_, want)| want);
+        assert_eq!(Lang::from_accept_language(header).code(), want);
+    });
+}
+
+/// The answers of Go after easly1989/nutreek#394 (DV-17), not those of the pinned commit.
+#[test]
+fn refused_addresses_match_go_after_the_pin() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../oracle/after-pin");
+    vectors_in(dir, "notify.publicOnly", |i, out| {
+        assert_eq!(blocked_ip(text(&i["ip"]).parse().unwrap()), out["blocked"]);
+    });
+}
+
+/// A new vector file must be checked above or listed as not checked.
 #[test]
 fn no_vector_is_forgotten() {
     let source = include_str!("oracle_vectors.rs");
@@ -526,7 +685,7 @@ fn no_vector_is_forgotten() {
             "{function} is not checked"
         );
     }
-    for function in NOT_NUMERIC {
+    for function in NOT_CHECKED {
         let checked = source.contains(&format!("vectors({function:?}"));
         assert!(!checked, "{function} is checked: take it off the list");
     }

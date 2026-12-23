@@ -1,4 +1,5 @@
-//! Numbers as the page writes them (specs/formats.md, section 1).
+//! Numbers as the page writes them (specs/formats.md, section 1). The shortest decimal, with a dot,
+//! is `to_string`; Go's `%.nf` is `{:.n}`.
 
 /// A language of the interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -8,6 +9,22 @@ pub enum Lang {
 }
 
 impl Lang {
+    /// In the order of the language picker.
+    pub const ALL: [Self; 2] = [Self::It, Self::En];
+
+    /// The language with this code, as in the database and in the language cookie.
+    pub fn parse(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|l| l.code() == code)
+    }
+
+    /// The name in the language itself.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::It => "Italiano",
+            Self::En => "English",
+        }
+    }
+
     pub fn code(self) -> &'static str {
         match self {
             Self::It => "it",
@@ -48,8 +65,55 @@ impl Lang {
         s.replacen('.', self.separators().1, 1)
     }
 
+    /// A difference: "+17", "−1,5" with a real minus sign, "±0" when it rounds to zero.
+    pub fn delta(self, v: f64, digits: i32) -> String {
+        if rounds_to_zero(v, digits) {
+            return "±0".to_owned();
+        }
+        let sign = if v > 0.0 { '+' } else { '\u{2212}' };
+        format!(
+            "{sign}{}",
+            self.dec(v.abs(), digits.unsigned_abs() as usize)
+        )
+    }
+
+    /// A price in cents: "1,09 €" and "€1.09"; a currency without a symbol is written with its code.
+    pub fn money(self, cents: i64, currency: &str) -> String {
+        let sign = if cents < 0 { "-" } else { "" };
+        let cents = cents.unsigned_abs();
+        let whole = self.num((cents / 100) as f64);
+        let amount = format!("{whole}{}{:02}", self.separators().1, cents % 100);
+        let symbol = match currency {
+            "EUR" => "€",
+            "USD" => "$",
+            "GBP" => "£",
+            code => code,
+        };
+        match self {
+            Self::It => format!("{sign}{amount} {symbol}"),
+            Self::En if symbol == currency => format!("{sign}{symbol} {amount}"),
+            Self::En => format!("{sign}{symbol}{amount}"),
+        }
+    }
+
     pub fn liters(self, ml: i64) -> String {
         self.dec(ml as f64 / 1000.0, 2) + " l"
+    }
+}
+
+fn rounds_to_zero(v: f64, digits: i32) -> bool {
+    v.abs() < 0.5 / 10f64.powi(digits)
+}
+
+/// How a difference reads: "good", "bad" or "even". More is good when `good_up` (protein), bad
+/// otherwise (energy, carbs, fat).
+pub fn delta_tone(v: f64, good_up: bool, digits: i32) -> &'static str {
+    if rounds_to_zero(v, digits) {
+        "even"
+    } else if (v > 0.0) == good_up {
+        "good"
+    } else {
+        "bad"
     }
 }
 

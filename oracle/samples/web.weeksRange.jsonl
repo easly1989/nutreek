@@ -1,0 +1,60 @@
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2026-10-12","weeks":0},"out":"12–18 ottobre"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2026-10-12","weeks":0},"out":"October 12–18"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2026-10-12","weeks":1},"out":"12–18 ottobre"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2026-10-12","weeks":1},"out":"October 12–18"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2026-10-12","weeks":2},"out":"12–25 ottobre"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2026-10-12","weeks":2},"out":"October 12–25"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2026-10-12","weeks":3},"out":"12 ottobre – 1 novembre"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2026-10-12","weeks":3},"out":"October 12 – November 1"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2026-10-12","weeks":4},"out":"12 ottobre – 8 novembre"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2026-10-12","weeks":4},"out":"October 12 – November 8"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2025-09-29","weeks":0},"out":"29 settembre – 5 ottobre"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2025-09-29","weeks":0},"out":"September 29 – October 5"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2025-09-29","weeks":1},"out":"29 settembre – 5 ottobre"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2025-09-29","weeks":1},"out":"September 29 – October 5"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2025-09-29","weeks":2},"out":"29 settembre – 12 ottobre"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2025-09-29","weeks":2},"out":"September 29 – October 12"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2025-09-29","weeks":3},"out":"29 settembre – 19 ottobre"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2025-09-29","weeks":3},"out":"September 29 – October 19"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2025-09-29","weeks":4},"out":"29 settembre – 26 ottobre"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2025-09-29","weeks":4},"out":"September 29 – October 26"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2025-12-29","weeks":0},"out":"29 dicembre 2025 – 4 gennaio 2026"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2025-12-29","weeks":0},"out":"December 29, 2025 – January 4, 2026"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2025-12-29","weeks":1},"out":"29 dicembre 2025 – 4 gennaio 2026"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2025-12-29","weeks":1},"out":"December 29, 2025 – January 4, 2026"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2025-12-29","weeks":2},"out":"29 dicembre 2025 – 11 gennaio 2026"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2025-12-29","weeks":2},"out":"December 29, 2025 – January 11, 2026"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2025-12-29","weeks":3},"out":"29 dicembre 2025 – 18 gennaio 2026"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2025-12-29","weeks":3},"out":"December 29, 2025 – January 18, 2026"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2025-12-29","weeks":4},"out":"29 dicembre 2025 – 25 gennaio 2026"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2025-12-29","weeks":4},"out":"December 29, 2025 – January 25, 2026"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2024-02-26","weeks":0},"out":"26 febbraio – 3 marzo"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2024-02-26","weeks":0},"out":"February 26 – March 3"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2024-02-26","weeks":1},"out":"26 febbraio – 3 marzo"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2024-02-26","weeks":1},"out":"February 26 – March 3"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2024-02-26","weeks":2},"out":"26 febbraio – 10 marzo"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2024-02-26","weeks":2},"out":"February 26 – March 10"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2024-02-26","weeks":3},"out":"26 febbraio – 17 marzo"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2024-02-26","weeks":3},"out":"February 26 – March 17"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"2024-02-26","weeks":4},"out":"26 febbraio – 24 marzo"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"2024-02-26","weeks":4},"out":"February 26 – March 24"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"4257-03-23","weeks":2},"out":"23 marzo – 5 aprile"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"4257-03-23","weeks":2},"out":"March 23 – April 5"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"5430-07-26","weeks":1},"out":"26 luglio – 1 agosto"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"5430-07-26","weeks":1},"out":"July 26 – August 1"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"4345-10-22","weeks":3},"out":"22 ottobre – 11 novembre"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"4345-10-22","weeks":3},"out":"October 22 – November 11"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"6255-04-23","weeks":1},"out":"23–29 aprile"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"6255-04-23","weeks":1},"out":"April 23–29"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"0483-05-10","weeks":3},"out":"10–30 maggio"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"0483-05-10","weeks":3},"out":"May 10–30"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"5560-08-01","weeks":3},"out":"1–21 agosto"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"5560-08-01","weeks":3},"out":"August 1–21"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"7917-07-30","weeks":4},"out":"30 luglio – 26 agosto"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"7917-07-30","weeks":4},"out":"July 30 – August 26"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"3900-06-25","weeks":1},"out":"25 giugno – 1 luglio"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"3900-06-25","weeks":1},"out":"June 25 – July 1"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"8992-03-05","weeks":4},"out":"5 marzo – 1 aprile"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"8992-03-05","weeks":4},"out":"March 5 – April 1"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"it","start":"0969-07-17","weeks":4},"out":"17 luglio – 13 agosto"}
+{"err":null,"fn":"web.weeksRange","in":{"lang":"en","start":"0969-07-17","weeks":4},"out":"July 17 – August 13"}

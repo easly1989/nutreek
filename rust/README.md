@@ -6,9 +6,9 @@ on the SQLite file of the Go app. There is **no sign-in**: it shows the page of 
 
 | Crate | What it holds |
 |---|---|
-| `nutreek-domain` | the rules the page shows and its number formats, checked on the vectors of `oracle/samples` |
+| `nutreek-domain` | the rules, number and date formats, readers of typed text, translations (embedded from `internal/`), sealed secrets and the address guard, checked on the vectors of `oracle/samples` |
 | `nutreek-store` | the page's queries, on a connection that cannot write |
-| `nutreek-web` | routes, templates, translations and `/static` (embedded from `internal/`) |
+| `nutreek-web` | routes, templates and `/static` (embedded from `internal/`) |
 | `nutreek` | the binary; its variables are listed in `src/main.rs` |
 
 ```bash

@@ -3,6 +3,7 @@
 use std::{fs, path::Path};
 
 use jiff::civil::date;
+use nutreek_domain::id::UserId;
 use nutreek_domain::nutrition::Food;
 use nutreek_store::{Error, Store};
 use rusqlite::Connection;
@@ -24,6 +25,10 @@ fn migrated(path: &Path) -> Connection {
             .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
     }
     conn
+}
+
+fn user(id: i64) -> UserId {
+    UserId::new(id).unwrap()
 }
 
 #[test]
@@ -48,7 +53,7 @@ fn reads_a_week_and_refuses_bad_numbers() {
 
     let store = Store::open(&path).unwrap();
     let monday = date(2026, 12, 21);
-    let week = store.week(7, monday).unwrap();
+    let week = store.week(user(7), monday).unwrap();
     assert_eq!(week.user.targets.kcal, Some(2000.0));
     assert_eq!(week.water_ml, [0, 0, 750, 0, 0, 0, 0]);
     let items = &week.meals[2][0].items;
@@ -57,12 +62,12 @@ fn reads_a_week_and_refuses_bad_numbers() {
     assert_eq!(items[0].macros().kcal, items[1].macros().kcal);
 
     // Another user, or a week without a plan: nothing is shown, and nothing is written.
-    for (user, monday) in [(8, monday), (7, date(2026, 12, 14))] {
-        let got = store.week(user, monday);
+    for (id, monday) in [(8, monday), (7, date(2026, 12, 14))] {
+        let got = store.week(user(id), monday);
         assert!(matches!(got, Err(Error::NotInTheSkeleton(_))), "{got:?}");
     }
 
     db.execute_batch("UPDATE ingredients SET kcal_per_100 = 9e999")
         .unwrap();
-    assert!(matches!(store.week(7, monday), Err(Error::Db(_))));
+    assert!(matches!(store.week(user(7), monday), Err(Error::Db(_))));
 }

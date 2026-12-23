@@ -17,6 +17,7 @@ unsafe_code = "deny"
 base64 = "0.22"
 http = "1"
 lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs", "builder", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
+nutreek-domain = { path = "../../crates/nutreek-domain" }
 openidconnect = { version = "4.1.0", default-features = false, features = ["accept-rfc3339-timestamps"] }
 p256 = { version = "0.14", features = ["ecdsa"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "system-proxy"] }

@@ -145,6 +145,13 @@ func generate(seed uint64, n int) (map[string]*bytes.Buffer, error) {
 	g.household()
 	g.off()
 	g.ssrf()
+	g.i18n()
+	if err := g.formats(); err != nil {
+		return nil, err
+	}
+	if err := g.parsers(); err != nil {
+		return nil, err
+	}
 	if err := g.semver(); err != nil {
 		return nil, err
 	}

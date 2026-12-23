@@ -7,6 +7,7 @@
 
 use std::{env, error::Error, path::Path};
 
+use nutreek_domain::id::UserId;
 use nutreek_store::Store;
 use tokio::net::TcpListener;
 
@@ -20,6 +21,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let user_id = user_id
         .parse()
         .map_err(|e| format!("NUTREEK_USER_ID: {e}"))?;
+    let user_id = UserId::new(user_id).ok_or("NUTREEK_USER_ID: not an id")?;
     let store = Store::open(Path::new(&var("NUTREEK_DB_PATH")?))?;
     let mut addr = env::var("NUTREEK_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".to_owned());
     if addr.starts_with(':') {

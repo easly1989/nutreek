@@ -1,0 +1,47 @@
+{"err":null,"fn":"sqlite.time","in":{"text":""},"out":null}
+{"err":null,"fn":"sqlite.time","in":{"text":"soon"},"out":null}
+{"err":null,"fn":"sqlite.time","in":{"text":"2026-12-31"},"out":"2026-12-31T00:00:00Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2026-12-31 23:59:59"},"out":"2026-12-31T23:59:59Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2026-12-31T23:59:59Z"},"out":"2026-12-31T23:59:59Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2026-11-04T00:00:00Z"},"out":"2026-11-04T00:00:00Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2026-12-31 23:59"},"out":"2026-12-31T23:59:00Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2026-12-31 23:59:59.5"},"out":"2026-12-31T23:59:59.5Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2026-12-31 23:59:59 +0000 UTC"},"out":"2026-12-31T23:59:59Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2026-12-31 23:59:59.123456789 +0100 CET m=+0.000000001"},"out":"2026-12-31T22:59:59.123456789Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2026-07-01 08:00:00 -0330 -0330"},"out":null}
+{"err":null,"fn":"sqlite.time","in":{"text":"2026-12-31 23:59:59+02:00"},"out":"2026-12-31T21:59:59Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2026-12-31T23:59:59.25-05:00"},"out":"2027-01-01T04:59:59.25Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2026-02-30 10:00:00"},"out":null}
+{"err":null,"fn":"sqlite.time","in":{"text":"2026-12-31 24:00:00"},"out":null}
+{"err":null,"fn":"sqlite.time","in":{"text":"2026-12-31 23:60:00"},"out":null}
+{"err":null,"fn":"sqlite.time","in":{"text":"0001-01-01 00:00:00 +0000 UTC"},"out":"0001-01-01T00:00:00Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2017-02-15 17:41:23 -0330 -0330"},"out":null}
+{"err":null,"fn":"sqlite.time","in":{"text":"2017-02-15 21:11:23"},"out":"2017-02-15T21:11:23Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2017-02-15T21:11:23Z"},"out":"2017-02-15T21:11:23Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2081-10-15 08:46:23.381717139 +0100 CET"},"out":"2081-10-15T07:46:23.381717139Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2081-10-15 07:46:23"},"out":"2081-10-15T07:46:23Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2081-10-15T07:46:23.381717139Z"},"out":"2081-10-15T07:46:23.381717139Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2038-03-22 00:14:31.126521869 +0100 CET"},"out":"2038-03-21T23:14:31.126521869Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2038-03-21 23:14:31"},"out":"2038-03-21T23:14:31Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2038-03-21T23:14:31.126521869Z"},"out":"2038-03-21T23:14:31.126521869Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2054-09-06 12:19:27 +0000 UTC"},"out":"2054-09-06T12:19:27Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2054-09-06 12:19:27"},"out":"2054-09-06T12:19:27Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2054-09-06T12:19:27Z"},"out":"2054-09-06T12:19:27Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2032-08-22 03:04:46 -0330 -0330"},"out":null}
+{"err":null,"fn":"sqlite.time","in":{"text":"2032-08-22 06:34:46"},"out":"2032-08-22T06:34:46Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2032-08-22T06:34:46Z"},"out":"2032-08-22T06:34:46Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2045-06-19 08:20:40 +0100 CET"},"out":"2045-06-19T07:20:40Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2045-06-19 07:20:40"},"out":"2045-06-19T07:20:40Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2045-06-19T07:20:40Z"},"out":"2045-06-19T07:20:40Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2008-03-28 16:41:50 -0300 -0300"},"out":null}
+{"err":null,"fn":"sqlite.time","in":{"text":"2008-03-28 19:41:50"},"out":"2008-03-28T19:41:50Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2008-03-28T19:41:50Z"},"out":"2008-03-28T19:41:50Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2000-11-10 21:23:59.947184784 -0330 -0330"},"out":null}
+{"err":null,"fn":"sqlite.time","in":{"text":"2000-11-11 00:53:59"},"out":"2000-11-11T00:53:59Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2000-11-11T00:53:59.947184784Z"},"out":"2000-11-11T00:53:59.947184784Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2095-12-27 04:27:34 +0000 UTC"},"out":"2095-12-27T04:27:34Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2095-12-27 04:27:34"},"out":"2095-12-27T04:27:34Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2095-12-27T04:27:34Z"},"out":"2095-12-27T04:27:34Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2036-10-13 02:15:35 -0300 -0300"},"out":null}
+{"err":null,"fn":"sqlite.time","in":{"text":"2036-10-13 05:15:35"},"out":"2036-10-13T05:15:35Z"}
+{"err":null,"fn":"sqlite.time","in":{"text":"2036-10-13T05:15:35Z"},"out":"2036-10-13T05:15:35Z"}

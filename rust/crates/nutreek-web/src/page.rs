@@ -9,35 +9,11 @@ use jiff::{ToSpan, civil::Date};
 use nutreek_domain::format::{Lang, ring_dash};
 use nutreek_domain::nutrition::{self, Adherence, Macros, Meal, MealItem};
 use nutreek_domain::progress::{Bar, Progress, Water};
+use nutreek_domain::{date, i18n};
 use nutreek_store::{Week, Workout};
 
+use crate::assets;
 use crate::escape::filters;
-use crate::{assets, i18n};
-
-const WEEKDAYS: [&str; 7] = [
-    "format.weekday.monday",
-    "format.weekday.tuesday",
-    "format.weekday.wednesday",
-    "format.weekday.thursday",
-    "format.weekday.friday",
-    "format.weekday.saturday",
-    "format.weekday.sunday",
-];
-
-const MONTHS: [&str; 12] = [
-    "format.month.january",
-    "format.month.february",
-    "format.month.march",
-    "format.month.april",
-    "format.month.may",
-    "format.month.june",
-    "format.month.july",
-    "format.month.august",
-    "format.month.september",
-    "format.month.october",
-    "format.month.november",
-    "format.month.december",
-];
 
 /// A number in a template: askama passes fields by reference and results by value.
 trait Number {
@@ -144,11 +120,7 @@ impl Today {
         });
         Self {
             // Go follows the browser when the user chose no language; here it is English.
-            lang: if user.locale == "it" {
-                Lang::It
-            } else {
-                Lang::En
-            },
+            lang: Lang::parse(&user.locale).unwrap_or(Lang::En),
             user_name: user.display_name,
             keep_awake: user.keep_awake,
             week_start: monday,
@@ -207,27 +179,7 @@ impl Today {
     }
 
     fn title(&self) -> String {
-        let (start, end) = (self.week_start, self.week_start.saturating_add(6.days()));
-        let key = if start.year() != end.year() {
-            "format.range.cross_year"
-        } else if start.month() != end.month() {
-            "format.range.cross_month"
-        } else {
-            "format.range.same_month"
-        };
-        let month = |d: Date| self.t(MONTHS[usize::from(d.month().unsigned_abs()) - 1]);
-        let range = i18n::fill(
-            self.lang,
-            key,
-            &[
-                ("StartDay", &start.day().to_string()),
-                ("StartMonth", &month(start)),
-                ("StartYear", &start.year().to_string()),
-                ("EndDay", &end.day().to_string()),
-                ("EndMonth", &month(end)),
-                ("EndYear", &end.year().to_string()),
-            ],
-        );
+        let range = date::weeks_range(self.lang, self.week_start, 1);
         self.t1("week.title", "Range", range)
     }
 
@@ -259,22 +211,18 @@ impl Today {
         i18n::fill_count(
             self.lang,
             "week.summary",
-            self.planned_days,
+            self.planned_days as i64,
             &[("Kcal", &kcal)],
         )
     }
 
-    fn weekday(&self, date: Date) -> String {
-        self.t(WEEKDAYS[usize::from(date.weekday().to_monday_zero_offset().unsigned_abs())])
-    }
-
     fn day_title(&self, day: &Day) -> String {
-        format!("{} {}", self.weekday(day.date), day.date.day())
+        format!("{} {}", date::weekday(self.lang, day.date), day.date.day())
     }
 
     /// The first `letters` of the day's name.
     fn day_name(&self, day: &Day, letters: usize) -> String {
-        self.weekday(day.date).chars().take(letters).collect()
+        date::prefix(&date::weekday(self.lang, day.date), letters)
     }
 
     fn ring_label(&self, kcal: &Bar) -> String {

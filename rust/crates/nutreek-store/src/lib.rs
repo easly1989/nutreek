@@ -7,6 +7,7 @@ use std::time::Duration;
 use std::{fmt, path::Path};
 
 use jiff::{ToSpan, civil::Date};
+use nutreek_domain::id::UserId;
 use nutreek_domain::nutrition::{
     Food, Ingredient, Macros, Meal, MealItem, Recipe, RecipeRow, Unit,
 };
@@ -156,7 +157,8 @@ impl Store {
 
     /// The week of `user_id` that starts on `monday`. Unlike Go it never creates the plan row:
     /// the week must be in the file.
-    pub fn week(&self, user_id: i64, monday: Date) -> Result<Week, Error> {
+    pub fn week(&self, user_id: UserId, monday: Date) -> Result<Week, Error> {
+        let user_id = user_id.get();
         self.with(|tx| {
             let user = user(tx, user_id)?;
             let household: bool = tx.query_row(

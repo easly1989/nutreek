@@ -5,7 +5,6 @@
 
 mod assets;
 pub mod escape;
-mod i18n;
 mod page;
 
 use std::sync::Arc;
@@ -15,25 +14,22 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse, Response};
 use axum::{Router, routing::get};
-use jiff::{ToSpan, ZonedDateTime, civil::Date};
+use jiff::ZonedDateTime;
+use nutreek_domain::date::{monday_of, parse_day};
+use nutreek_domain::id::UserId;
 use nutreek_store::{Error, Store};
 
 struct App {
     store: Store,
-    user_id: i64,
+    user_id: UserId,
 }
 
-pub fn router(store: Store, user_id: i64) -> Router {
+pub fn router(store: Store, user_id: UserId) -> Router {
     Router::new()
         .route("/", get(today))
         .route("/healthz", get(healthz))
         .route("/static/{*path}", get(assets::serve))
         .with_state(Arc::new(App { store, user_id }))
-}
-
-/// A date written exactly as YYYY-MM-DD.
-fn parse_date(s: &str) -> Option<Date> {
-    s.parse::<Date>().ok().filter(|d| d.to_string() == s)
 }
 
 /// `?start=` is any day of the week to show, `?day=` the day to open; both default to today.
@@ -49,10 +45,10 @@ async fn today(
             .find(|(n, _)| n == name)
             .map(|(_, v)| v.as_str())
     };
-    let start = get("start").and_then(|s| parse_date(s.trim()));
+    let start = get("start").and_then(|s| parse_day(s.trim()));
     let start = start.unwrap_or(today);
-    let monday = start.saturating_sub(start.weekday().to_monday_zero_offset().days());
-    let open = get("day").and_then(parse_date);
+    let monday = monday_of(start);
+    let open = get("day").and_then(parse_day);
 
     let html = tokio::task::spawn_blocking(move || {
         let week = app.store.week(app.user_id, monday)?;
