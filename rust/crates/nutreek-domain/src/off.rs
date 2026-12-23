@@ -125,25 +125,36 @@ impl TryFrom<Fields> for Picture {
     type Error = serde_json::Error;
 
     fn try_from(f: Fields) -> serde_json::Result<Self> {
-        let revision = f.read::<Raw>("rev")?;
-        let revision = revision.as_ref().map_or("", |r| r.get());
-        // A number, also in a string.
-        let text = if revision.starts_with('"') {
-            let text: String = serde_json::from_str(revision)?;
+        Ok(Self {
+            revision: f.read::<Revision>("rev")?.0,
+            sizes: f.read("sizes")?,
+        })
+    }
+}
+
+/// A number, also in a string, as written. Read through a type so that each one written is checked.
+#[derive(Default, Deserialize)]
+#[serde(try_from = "Box<RawValue>")]
+struct Revision(String);
+
+impl TryFrom<Box<RawValue>> for Revision {
+    type Error = serde_json::Error;
+
+    fn try_from(written: Box<RawValue>) -> serde_json::Result<Self> {
+        let written = written.get();
+        let text = if written.starts_with('"') {
+            let text: String = serde_json::from_str(written)?;
             serde_json::from_str::<&RawValue>(&text)?;
             text
         } else {
-            revision.to_owned()
+            written.to_owned()
         };
         if !text.is_empty() && !text.starts_with(|c: char| c == '-' || c.is_ascii_digit())
             || text.ends_with(char::is_whitespace)
         {
             return Err(serde::de::Error::custom("the revision is not a number"));
         }
-        Ok(Self {
-            revision: text,
-            sizes: f.read("sizes")?,
-        })
+        Ok(Self(text))
     }
 }
 

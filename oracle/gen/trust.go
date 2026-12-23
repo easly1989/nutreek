@@ -199,7 +199,7 @@ func (g *gen) off() {
 		get("4006381333931", 200, `{"status":1,"product":{"code":"4006381333931",`+p+`}}`)
 	}
 	for _, front := range []string{`"it":{"rev":1e400,"sizes":{"200":1}},"en":{"rev":"4","sizes":{"200":{}}}`, `"it":{"rev":"1e400","sizes":{"200":1}},"en":{"rev":4,"sizes":{"200":{}}}`, `"it":{"rev":"x"},"en":{"rev":4,"sizes":{"200":{}}}`,
-		`"it":{"rev":""},"en":{"rev":4,"sizes":{"200":{}}}`, `"it":{"rev":" 4"},"en":{"rev":4,"sizes":{"200":{}}}`, `"it":{"rev":true},"en":{"rev":4,"sizes":{"200":{}}}`, `"it":{"rev":5,"Rev":6,"sizes":{"200":1e400}}`, `"it":null,"de":{"rev":4.0,"sizes":{"200":{}}},"fr":{"rev":4,"sizes":{"200":null}}`} {
+		`"it":{"rev":""},"en":{"rev":4,"sizes":{"200":{}}}`, `"it":{"rev":" 4"},"en":{"rev":4,"sizes":{"200":{}}}`, `"it":{"rev":true},"en":{"rev":4,"sizes":{"200":{}}}`, `"it":{"rev":5,"Rev":6,"sizes":{"200":1e400}}`, `"it":{"rev":"x","Rev":"4","sizes":{"200":{}}}`, `"it":null,"de":{"rev":4.0,"sizes":{"200":{}}},"fr":{"rev":4,"sizes":{"200":null}}`} {
 		get("4006381333931", 200, `{"status":1,"product":{"code":"4006381333931","images":{"selected":{"front":{`+front+`}}}}}`)
 	}
 	for range g.n {

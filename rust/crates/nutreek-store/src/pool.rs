@@ -7,10 +7,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
+use nutreek_domain::sealed::SecretBox;
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
 use crate::migrate::{self, Manifest};
-use crate::{Error, Result};
+use crate::{Error, Result, secret};
 
 /// How long a call waits for a connection or for SQLite's lock, as Go's `busy_timeout`.
 pub(crate) const WAIT: Duration = Duration::from_secs(5);
@@ -31,6 +32,11 @@ pub struct Options {
     pub backup_dir: PathBuf,
     /// Needed once, for the first migration of a file of the Go app.
     pub manifest: Option<Manifest>,
+    /// `NUTREEK_SECRET_KEY`: needed when the database holds sealed secrets.
+    pub secret: Option<SecretBox>,
+    /// Start although the key does not open what is sealed: those authenticator apps and stores
+    /// have to be set up again.
+    pub allow_unreadable_sealed: bool,
 }
 
 impl Options {
@@ -40,6 +46,8 @@ impl Options {
             readers: 4,
             backup_dir: backup_dir.into(),
             manifest: None,
+            secret: None,
+            allow_unreadable_sealed: false,
         }
     }
 }
@@ -119,10 +127,12 @@ impl Deref for Write<'_> {
 
 impl Db {
     /// Opens `path`, creating the database when there is none, and brings its schema up to date.
-    /// A second process that opens the same file is refused.
+    /// A second process that opens the same file is refused, and so is a secret key that is not the
+    /// one of the database.
     pub fn open(path: &Path, options: &Options) -> Result<Self> {
         let lock = lock(path)?;
         let writer = migrate::open(path, options)?;
+        secret::check(&writer, options)?;
         let readers = (0..options.readers.max(1))
             .map(|_| connect(path, true, options.synchronous))
             .collect::<Result<_>>()?;

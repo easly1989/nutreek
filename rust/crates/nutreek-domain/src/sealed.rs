@@ -44,7 +44,14 @@ impl fmt::Display for SealedError {
 
 impl std::error::Error for SealedError {}
 
+#[derive(Clone)]
 pub struct SecretBox(Aes256Gcm);
+
+impl fmt::Debug for SecretBox {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SecretBox")
+    }
+}
 
 impl SecretBox {
     pub fn new(secret: &str) -> Result<Self, SealedError> {

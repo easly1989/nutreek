@@ -465,12 +465,12 @@ fn product_numbers_match_the_oracle() {
     vectors("off.ParseUnitWeightG", |i, out| {
         same_optional(off::unit_weight_g(i["quantity"].as_str().unwrap()), out);
     });
+    #[derive(serde::Deserialize)]
+    struct Answer {
+        #[serde(default)]
+        product: Option<off::RawProduct>,
+    }
     vectors("off.Client.GetByBarcode", |i, out| {
-        #[derive(serde::Deserialize)]
-        struct Answer {
-            #[serde(default)]
-            product: Option<off::RawProduct>,
-        }
         let answer: Answer = serde_json::from_str(i["body"].as_str().unwrap()).unwrap();
         let product = answer.product.unwrap_or_default();
         let got = product.texts();
@@ -493,6 +493,15 @@ fn product_numbers_match_the_oracle() {
         same_optional(got.saturated_fat, &out["SaturatedFat"]);
         same_optional(got.sodium, &out["Sodium"]);
     });
+    // What Go cannot decode is refused too: `vectors` leaves the errors out.
+    let path = dir().join("off.Client.GetByBarcode.jsonl");
+    for line in fs::read_to_string(path).unwrap().lines() {
+        let v: Value = serde_json::from_str(line).unwrap();
+        if v["err"] == "decode" {
+            let body = v["in"]["body"].as_str().unwrap();
+            assert!(serde_json::from_str::<Answer>(body).is_err(), "{line}");
+        }
+    }
 }
 
 #[test]

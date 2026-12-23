@@ -6,6 +6,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use common::{fresh, why};
+use nutreek_domain::sealed::SecretBox;
 use nutreek_store::{Constraint, Db, Error, Options, backup};
 use rusqlite::{Connection, params};
 
@@ -287,4 +288,54 @@ fn a_backup_is_a_whole_database_and_the_old_ones_go() {
     assert_eq!(parts.each_ref().map(|p| p.exists()), [false, true]);
     assert_eq!(names.each_ref().map(|n| n.exists()), [false, true, true]);
     assert!(other.exists(), "only the files of the app are removed");
+}
+
+#[test]
+fn a_secret_key_that_is_not_the_one_of_the_database_stops_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("nutreek.db");
+    let key = |k: &str| Some(SecretBox::new(k).unwrap());
+    let (first, second) = ("a made-up first key", "a made-up second key");
+    let mut options = Options::new(dir.path().join("backups"));
+    let db = Db::open(&path, &options).unwrap();
+    db.write_blocking(|tx| {
+        tx.execute_batch(
+            "INSERT INTO users (id, email, password_hash, display_name)
+                 VALUES (1, 'a@example.com', '', 'Ada');
+             INSERT INTO store_plugins (user_id, name, base_url, token_sealed, position)
+                 VALUES (1, 'Built in', 'builtin://a', 'builtin', 0);",
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    drop(db);
+    // A store built in the app holds no secret.
+    let db = Db::open(&path, &options).unwrap();
+    let sealed = key(first).unwrap().seal("token", [1; 12]).unwrap();
+    db.write_blocking(|tx| {
+        let sql = "INSERT INTO store_plugins (user_id, name, base_url, token_sealed, position)
+                   VALUES (1, 'Own', 'https://a.example', ?, 1)";
+        tx.execute(sql, [&sealed])?;
+        Ok(())
+    })
+    .unwrap();
+    drop(db);
+
+    assert!(why(Db::open(&path, &options)).contains("set NUTREEK_SECRET_KEY"));
+    options.secret = key(second);
+    assert!(why(Db::open(&path, &options)).contains("not the key"));
+    options.secret = key(first);
+    let db = Db::open(&path, &options).unwrap();
+    db.write_blocking(|tx| Ok(tx.execute_batch("DELETE FROM store_plugins")?))
+        .unwrap();
+    drop(db);
+    // Nothing else is sealed now: the value of the first start still tells.
+    options.secret = key(second);
+    assert!(why(Db::open(&path, &options)).contains("not the key"));
+    options.allow_unreadable_sealed = true;
+    drop(Db::open(&path, &options).unwrap());
+    options.allow_unreadable_sealed = false;
+    drop(Db::open(&path, &options).unwrap());
+    options.secret = key(first);
+    assert!(why(Db::open(&path, &options)).contains("not the key"));
 }

@@ -47,13 +47,20 @@ struct Migration {
 }
 
 /// Forward only. The version is the position, from 1; a released one never changes.
-const MIGRATIONS: &[Migration] = &[Migration {
-    // Each is the only way to these rows from their parent (06, OC-03).
-    name: "missing_indexes",
-    sql: "CREATE INDEX idx_shopping_user_items_list ON shopping_user_items(shopping_list_id);
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        // Each is the only way to these rows from their parent (06, OC-03).
+        name: "missing_indexes",
+        sql: "CREATE INDEX idx_shopping_user_items_list ON shopping_user_items(shopping_list_id);
           CREATE INDEX idx_ingredients_created_by ON ingredients(created_by);
           CREATE INDEX idx_meal_template_slots_template ON meal_template_slots(template_id);",
-}];
+    },
+    Migration {
+        // See `secret.rs`.
+        name: "secret_check",
+        sql: "CREATE TABLE secret_check (id INTEGER PRIMARY KEY CHECK (id = 1), sealed TEXT NOT NULL);",
+    },
+];
 
 /// What is in the file before anything is written to it.
 struct Found {
