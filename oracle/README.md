@@ -83,6 +83,10 @@ sends nothing; the recipe importer through literal addresses and a canned transp
   two runs (DV-16).
 - Vectors from another architecture or `GOAMD64` level: the generator refuses to run.
 
+## Recordings: `escape`, `router`, `zone`
+
+What `html/template`, chi and `time.Date` answer, for the Rust tests: `go test ./oracle/<name>` checks the committed JSON, `-update` writes it again. Notes in [docs/porting-plan/spikes](../docs/porting-plan/spikes).
+
 ## Smoke test: `smoke`
 
 `smoke/smoke.sh <base URL> [logins file]` signs in and opens a signed-in page. With the logins

@@ -96,33 +96,34 @@ fn optional_number(row: &Row<'_>, i: usize) -> rusqlite::Result<Option<f64>> {
 /// The columns `ingredient` reads, in its order; the table is aliased `i`.
 macro_rules! ingredient_columns {
     () => {
-        "i.name, i.unit, i.kcal_per_100, i.protein_per_100, i.carbs_per_100, i.fat_per_100, i.unit_weight_g"
+        "i.id, i.name, i.unit, i.kcal_per_100, i.protein_per_100, i.carbs_per_100, i.fat_per_100, i.unit_weight_g"
     };
 }
 
 fn ingredient(row: &Row<'_>, first: usize) -> rusqlite::Result<Ingredient> {
-    let unit: String = row.get(first + 1)?;
+    let unit: String = row.get(first + 2)?;
     Ok(Ingredient {
-        name: row.get(first)?,
+        id: row.get(first)?,
+        name: row.get(first + 1)?,
         unit: match unit.as_str() {
             "g" => Unit::Gram,
             "ml" => Unit::Milliliter,
             _ => {
                 let e = format!("unknown unit {unit:?}").into();
                 return Err(rusqlite::Error::FromSqlConversionFailure(
-                    first + 1,
+                    first + 2,
                     Type::Text,
                     e,
                 ));
             }
         },
         per_100: Macros {
-            kcal: number(row, first + 2)?,
-            protein: number(row, first + 3)?,
-            carbs: number(row, first + 4)?,
-            fat: number(row, first + 5)?,
+            kcal: number(row, first + 3)?,
+            protein: number(row, first + 4)?,
+            carbs: number(row, first + 5)?,
+            fat: number(row, first + 6)?,
         },
-        unit_weight_g: optional_number(row, first + 6)?,
+        unit_weight_g: optional_number(row, first + 7)?,
     })
 }
 

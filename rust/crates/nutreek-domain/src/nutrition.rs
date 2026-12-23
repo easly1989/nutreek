@@ -1,6 +1,9 @@
 //! R-01 and R-02 of specs/macros.md, and the day's adherence (R-03).
 
+use std::collections::HashMap;
 use std::fmt;
+
+use crate::float::go_max;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Macros {
@@ -11,6 +14,17 @@ pub struct Macros {
 }
 
 impl Macros {
+    /// `f` on each of the four numbers.
+    #[must_use]
+    pub fn each(self, f: impl Fn(f64) -> f64) -> Self {
+        Self {
+            kcal: f(self.kcal),
+            protein: f(self.protein),
+            carbs: f(self.carbs),
+            fat: f(self.fat),
+        }
+    }
+
     #[must_use]
     pub fn plus(self, o: Self) -> Self {
         Self {
@@ -22,13 +36,23 @@ impl Macros {
     }
 
     #[must_use]
+    pub fn minus(self, o: Self) -> Self {
+        self.plus(o.each(|v| -v))
+    }
+
+    #[must_use]
     pub fn scale(self, f: f64) -> Self {
-        Self {
-            kcal: self.kcal * f,
-            protein: self.protein * f,
-            carbs: self.carbs * f,
-            fat: self.fat * f,
+        self.each(|v| v * f)
+    }
+
+    /// The percentages of the energy that come from protein, carbs and fat; zeros without any.
+    pub fn energy_shares(self) -> [f64; 3] {
+        let parts = [self.protein * 4.0, self.carbs * 4.0, self.fat * 9.0];
+        let total = parts[0] + parts[1] + parts[2];
+        if total <= 0.0 {
+            return [0.0; 3];
         }
+        parts.map(|p| p / total * 100.0)
     }
 
     /// The left fold from zero that every total is.
@@ -63,6 +87,7 @@ impl fmt::Display for Unit {
 
 #[derive(Clone, Debug)]
 pub struct Ingredient {
+    pub id: i64,
     pub name: String,
     pub unit: Unit,
     pub per_100: Macros,
@@ -149,6 +174,11 @@ impl MealItem {
         if self.owner_skip {
             return Macros::default();
         }
+        self.macros_eaten()
+    }
+
+    /// The macros of the row for who does eat it.
+    pub fn macros_eaten(&self) -> Macros {
         match &self.food {
             Food::Ingredient(i) => i.macros(i.grams(self.quantity, self.pieces)),
             Food::Recipe {
@@ -264,37 +294,83 @@ pub fn week_total(days: &[Vec<Meal>; 7]) -> Macros {
     Macros::total(days.iter().map(|d| day_total(d)))
 }
 
+/// What a row of the nutritionist's plan holds.
+#[derive(Clone, Debug)]
+pub enum PlanFood {
+    Ingredient(Ingredient),
+    Recipe(i64),
+}
+
+#[derive(Clone, Debug)]
+pub struct PlanItem {
+    /// `None` counts for nothing.
+    pub food: Option<PlanFood>,
+    /// Servings of a recipe; grams, ml or pieces of an ingredient.
+    pub quantity: f64,
+    pub pieces: bool,
+}
+
+/// A variation of the plan. `per_serving` has the recipes by id: a missing one counts for nothing.
+pub fn variation_total(items: &[PlanItem], per_serving: &HashMap<i64, Macros>) -> Macros {
+    Macros::total(items.iter().filter_map(|item| match item.food.as_ref()? {
+        PlanFood::Ingredient(i) => Some(i.macros(i.grams(item.quantity, item.pieces))),
+        PlanFood::Recipe(id) => Some(per_serving.get(id)?.scale(item.quantity)),
+    }))
+}
+
 /// How far a day went from its plan.
 #[derive(Clone, Copy, Debug)]
 pub struct Adherence {
     pub has_cheats: bool,
+    pub planned: Macros,
+    pub actual: Macros,
     pub kcal_diff_pct: f64,
+    pub protein_diff_pct: f64,
     /// 0 to 100; 100 without cheats.
     pub score: f64,
 }
 
 pub fn adherence(meals: &[Meal]) -> Adherence {
-    if meals.iter().all(|m| m.cheats.is_empty()) {
-        return Adherence {
-            has_cheats: false,
-            kcal_diff_pct: 0.0,
-            score: 100.0,
-        };
+    let planned = Macros::total(meals.iter().map(|m| meal_total(&m.items)));
+    let mut out = Adherence {
+        has_cheats: meals.iter().any(|m| !m.cheats.is_empty()),
+        planned,
+        actual: day_total(meals),
+        kcal_diff_pct: 0.0,
+        protein_diff_pct: 0.0,
+        score: 100.0,
+    };
+    if out.has_cheats {
+        out.kcal_diff_pct = diff_pct(planned.kcal, out.actual.kcal);
+        out.protein_diff_pct = diff_pct(planned.protein, out.actual.protein);
+        out.score = go_max(0.0, 100.0 - out.kcal_diff_pct.abs());
     }
-    let planned = Macros::total(meals.iter().map(|m| meal_total(&m.items))).kcal;
-    let actual = day_total(meals).kcal;
-    let kcal_diff_pct = if planned != 0.0 {
+    out
+}
+
+fn diff_pct(planned: f64, actual: f64) -> f64 {
+    if planned != 0.0 {
         (actual - planned) / planned * 100.0
     } else if actual == 0.0 {
         0.0
     } else {
         100.0
-    };
-    let score = 100.0 - kcal_diff_pct.abs();
-    Adherence {
-        has_cheats: true,
-        kcal_diff_pct,
-        // Not f64::max, which would turn NaN into 0; Go's math.Max keeps it.
-        score: if score < 0.0 { 0.0 } else { score },
     }
+}
+
+/// The mean score of the days that planned something; 0 without any.
+pub fn week_score(days: &[Adherence]) -> f64 {
+    let (mut sum, mut n) = (0.0, 0_u32);
+    for day in days.iter().filter(|d| d.planned != Macros::default()) {
+        sum += day.score;
+        n += 1;
+    }
+    if n == 0 { 0.0 } else { sum / f64::from(n) }
+}
+
+/// The last days in a row with a score of `threshold` or more; `scores` is oldest first.
+pub fn streak(scores: &[f64], threshold: f64) -> usize {
+    // Not `>=`: a NaN does not break the streak in Go.
+    let missed = |s: &f64| *s < threshold;
+    scores.iter().rev().take_while(|s| !missed(s)).count()
 }

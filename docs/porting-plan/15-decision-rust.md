@@ -28,8 +28,8 @@ Choices made at plan stage, cheap to change until P04 confirms them.
 | Time zones | `jiff` |
 | Database | `rusqlite` with bundled SQLite (FTS5), hand-written SQL |
 | Templates | `askama`, keeping the current DOM, HTMX and Tailwind 3.4.17 |
-| Passwords and second factor | `bcrypt` (cost 12), `totp-rs`, `webauthn-rs` |
-| SSO, mail, push | `openidconnect`, `lettre`, `web-push` |
+| Passwords and second factor | `bcrypt` (cost 12), `totp-rs`, `passkey-auth` (owner, 2026-12-22; `spikes/passkeys.md`) |
+| SSO, mail, push | `openidconnect`, `lettre`, `web-push-native` |
 | Sealed store tokens | `aes-gcm`, same stored format as Go |
 | Images | `image`, `kamadak-exif` |
 | Build | static musl binary, distroless image |
@@ -46,7 +46,7 @@ A Cargo workspace in `rust/`, beside the Go code until cutover, so the oracle st
 
 ## To verify early (P04)
 
-1. Passkeys stored by `go-webauthn` can be read and used with `webauthn-rs`.
+1. Passkeys stored by `go-webauthn` can be read and used in Rust (done: `spikes/passkeys.md`).
 2. `askama` reproduces the DOM of the Go pages closely enough for the comparison of `10`.
 3. Floating point results match the oracle bit for bit on the golden vectors.
 4. Go's random sequence, where a result depends on it (OQ-34).

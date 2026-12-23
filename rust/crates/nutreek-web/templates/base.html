@@ -119,11 +119,11 @@
     }
     document.body.addEventListener('htmx:responseError', function (e) {
       var code = e.detail.xhr ? e.detail.xhr.status : '';
-      if (code === 429) { showToast({{ self.js(self.t("layout.toast.too_many"))|safe }}); }
-      else { showToast({{ self.js(self.t1("layout.toast.server", "Code", "%CODE%"))|safe }}.replace("%CODE%", code)); }
+      if (code === 429) { showToast({{ self.t("layout.toast.too_many")|js|safe }}); }
+      else { showToast({{ self.t1("layout.toast.server", "Code", "%CODE%")|js|safe }}.replace("%CODE%", code)); }
     });
     document.body.addEventListener('htmx:sendError', function () {
-      showToast({{ self.js(self.t("layout.toast.offline"))|safe }});
+      showToast({{ self.t("layout.toast.offline")|js|safe }});
     });
   })();
   </script>

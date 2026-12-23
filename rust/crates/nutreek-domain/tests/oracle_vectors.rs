@@ -1,21 +1,30 @@
 //! The golden vectors of oracle/gen (oracle/README.md), bit for bit. By default the committed
 //! sample; NUTREEK_VECTORS names the directory of a bigger set.
 
+use std::collections::BTreeMap;
 use std::{fs, path::PathBuf};
 
+use jiff::{Timestamp, ZonedDateTime, tz};
+use nutreek_domain::body::{self, Sex};
+use nutreek_domain::household::{self, Person};
 use nutreek_domain::nutrition::*;
+use nutreek_domain::off;
+use nutreek_domain::planner::{self, Selection, Slot, Variation};
 use nutreek_domain::progress::{Bar, Progress, Targets};
+use nutreek_domain::replacement::{self, Candidate};
+use nutreek_domain::tdee::{self, WeighIn};
 use nutreek_domain::workout::workout_kcal;
 use serde_json::Value;
 
-/// Macro functions the Today page does not show: the phase that ports them checks them.
-const NOT_ON_THE_PAGE: [&str; 6] = [
-    "macros.EnergyShares",
-    "macros.ForNutritionistVariation",
-    "macros.RankReplacements",
-    "macros.ReplacementQuantity",
-    "macros.ScoreWeek",
-    "macros.Streak",
+/// Functions whose answer is not a number: the phase that ports them checks them.
+const NOT_NUMERIC: [&str; 7] = [
+    "app.HasFeature",
+    "domain.Subscription.IsActive",
+    "notify.publicOnly",
+    "off.NormalizeBarcode",
+    "recipeimport.isBlockedIP",
+    "updates.IsRelease",
+    "updates.newer",
 ];
 
 fn dir() -> PathBuf {
@@ -33,9 +42,11 @@ fn vectors(function: &str, check: impl Fn(&Value, &Value)) {
     for line in text.lines() {
         let v: Value = serde_json::from_str(line).unwrap();
         assert_eq!(v["fn"], function);
-        assert!(v["err"].is_null(), "{line}");
         println!("{line}"); // shown when the check below fails
-        check(&v["in"], &v["out"]);
+        // An error has no numbers.
+        if v["err"].is_null() {
+            check(&v["in"], &v["out"]);
+        }
     }
 }
 
@@ -84,7 +95,8 @@ fn macros(v: &Value) -> Macros {
 
 fn ingredient(v: &Value) -> Ingredient {
     Ingredient {
-        name: String::new(),
+        id: v["ID"].as_i64().unwrap_or_default(),
+        name: v["Name"].as_str().unwrap_or_default().to_owned(),
         unit: Unit::Gram,
         per_100: Macros {
             kcal: float(&v["KcalPer100"]),
@@ -128,7 +140,7 @@ fn item(v: &Value) -> MealItem {
         Food::Nothing
     };
     MealItem {
-        id: 0,
+        id: v["ID"].as_i64().unwrap(),
         food,
         quantity: float(&v["Quantity"]),
         pieces: v["QuantityUnit"] == "pz",
@@ -142,7 +154,7 @@ fn items(v: &Value) -> Vec<MealItem> {
 
 fn meal(v: &Value) -> Meal {
     Meal {
-        id: 0,
+        id: v["ID"].as_i64().unwrap(),
         name: String::new(),
         start_time: String::new(),
         end_time: String::new(),
@@ -201,8 +213,266 @@ fn macros_match_the_oracle() {
     vectors("macros.ScoreDay", |i, out| {
         let got = adherence(&meals(&i["meals"]));
         assert_eq!(got.has_cheats, out["HasCheats"]);
+        same_macros(got.planned, &out["PlannedMacros"]);
+        same_macros(got.actual, &out["ActualMacros"]);
         same(got.kcal_diff_pct, &out["KcalDiffPct"]);
+        same(got.protein_diff_pct, &out["ProteinDiffPct"]);
         same(got.score, &out["Score"]);
+    });
+    vectors("macros.EnergyShares", |i, out| {
+        let got = macros(&i["macros"]).energy_shares();
+        same(got[0], &out["Protein"]);
+        same(got[1], &out["Carbs"]);
+        same(got[2], &out["Fat"]);
+    });
+    vectors("macros.ForNutritionistVariation", |i, out| {
+        let row = |r: &Value| PlanItem {
+            food: if r["Ingredient"].is_object() {
+                Some(PlanFood::Ingredient(ingredient(&r["Ingredient"])))
+            } else {
+                r["RecipeID"].as_i64().map(PlanFood::Recipe)
+            },
+            quantity: float(&r["Quantity"]),
+            pieces: r["QuantityUnit"] == "pz",
+        };
+        let rows: Vec<_> = list(&i["items"]).iter().map(row).collect();
+        let recipes = by_id(&i["recipePerServing"]);
+        let recipes = recipes.map(|(id, m)| (id, macros(m))).collect();
+        same_macros(variation_total(&rows, &recipes), out);
+    });
+    vectors("macros.ScoreWeek", |i, out| {
+        let day = |d: &Value| Adherence {
+            has_cheats: false,
+            planned: macros(&d["PlannedMacros"]),
+            actual: Macros::default(),
+            kcal_diff_pct: 0.0,
+            protein_diff_pct: 0.0,
+            score: float(&d["Score"]),
+        };
+        let days: Vec<_> = list(&i["days"]).iter().map(day).collect();
+        same(week_score(&days), out);
+    });
+    vectors("macros.Streak", |i, out| {
+        let scores: Vec<_> = list(&i["scores"]).iter().map(float).collect();
+        assert_eq!(streak(&scores, float(&i["threshold"])) as u64, *out);
+    });
+}
+
+#[test]
+fn replacements_match_the_oracle() {
+    vectors("macros.ReplacementQuantity", |i, out| {
+        let old = i["old"].is_object().then(|| ingredient(&i["old"]));
+        let unit = i["unit"].as_str().unwrap();
+        let (got, unit) = replacement::quantity(float(&i["quantity"]), unit, old.as_ref());
+        same(got, &out["quantity"]);
+        assert_eq!(unit.to_string(), out["unit"]);
+    });
+    vectors("macros.RankReplacements", |i, out| {
+        let known = list(&i["candidates"]).iter().filter(|c| c.is_object());
+        let known: Vec<_> = known.map(ingredient).collect();
+        let candidates = known.iter().map(|ingredient| Candidate {
+            ingredient,
+            same_category: i["sameCategory"][ingredient.id.to_string()] == true,
+        });
+        let limit = i["limit"].as_u64().unwrap() as usize;
+        let current_id = i["curID"].as_i64().unwrap();
+        let current = macros(&i["cur"]);
+        let got = replacement::rank(current, float(&i["grams"]), current_id, candidates, limit);
+        assert_eq!(got.len(), list(out).len());
+        for (got, want) in got.iter().zip(list(out)) {
+            assert_eq!(got.candidate.ingredient.id, want["Ingredient"]["ID"]);
+            assert_eq!(got.candidate.same_category, want["SameCategory"]);
+            same_macros(got.macros, &want["Macros"]);
+            same_macros(got.diff, &want["Diff"]);
+            same(got.distance, &want["Distance"]);
+        }
+    });
+}
+
+#[test]
+fn body_indices_match_the_oracle() {
+    let sex = |v: &Value| Sex::parse(v.as_str().unwrap());
+    vectors("profile.BMI", |i, out| {
+        same(body::bmi(float(&i["weightKg"]), float(&i["heightCm"])), out);
+    });
+    vectors("profile.BMICategory", |i, out| {
+        assert_eq!(body::bmi_category(float(&i["bmi"])), out);
+    });
+    vectors("profile.BMR", |i, out| {
+        let (kg, cm) = (float(&i["weightKg"]), float(&i["heightCm"]));
+        let age = i["age"].as_i64().unwrap();
+        same(body::bmr(kg, cm, age, sex(&i["sex"])), out);
+    });
+    vectors("profile.ActivityFactor", |i, out| {
+        same(body::activity_factor(i["code"].as_str().unwrap()), out);
+    });
+    vectors("profile.TDEE", |i, out| {
+        same(body::tdee(float(&i["bmr"]), float(&i["factor"])), out);
+    });
+    vectors("profile.ProteinWeight", |i, out| {
+        let (kg, cm) = (float(&i["weightKg"]), float(&i["heightCm"]));
+        same(body::protein_weight(kg, cm, sex(&i["sex"])), out);
+    });
+    vectors("profile.CanComputeIndices", |i, out| {
+        let (kg, cm) = (optional(&i["weightKg"]), optional(&i["heightCm"]));
+        let sex = i["sex"].as_str().and_then(Sex::parse);
+        // The vectors only have birth years whose answer does not depend on the current year.
+        let got = body::can_compute_indices(kg, cm, i["birthYear"].as_i64(), sex, 2026);
+        assert_eq!(got, *out);
+    });
+}
+
+#[test]
+fn estimates_match_the_oracle() {
+    let week = |w: &Value| tdee::Week {
+        avg_kcal: float(&w["AvgKcal"]),
+        start_weight: float(&w["StartWeight"]),
+        end_weight: float(&w["EndWeight"]),
+    };
+    vectors("tdee.Estimate", |i, out| {
+        same(tdee::estimate(week(&i["week"])), out);
+    });
+    vectors("tdee.EstimateFromHistory", |i, out| {
+        let weeks: Vec<_> = list(&i["weeks"]).iter().map(week).collect();
+        let (got, confidence) = tdee::estimate_from_history(&weeks);
+        same(got, &out["tdee"]);
+        assert_eq!(confidence, out["confidence"]);
+    });
+    vectors("tdee.InterpolateWeight", |i, out| {
+        let weigh_in = |l: &Value| WeighIn {
+            at: moment(&l["MeasuredAt"]),
+            kg: float(&l["WeightKg"]),
+        };
+        let logs: Vec<_> = list(&i["logs"]).iter().map(weigh_in).collect();
+        same(tdee::interpolate_weight(&logs, &moment(&i["at"])), out);
+    });
+}
+
+/// An RFC 3339 time with its own offset, in whole hours.
+fn moment(v: &Value) -> ZonedDateTime {
+    let text = v.as_str().unwrap();
+    let hours = text.get(19..22).map_or(0, |h| h.parse().unwrap());
+    let at: Timestamp = text.parse().unwrap();
+    at.to_zoned_datetime(tz::offset(hours).to_time_zone())
+}
+
+#[test]
+fn seeded_plans_match_the_oracle() {
+    let slot = |s: &Value| Slot {
+        name: s["Name"].as_str().unwrap().to_owned(),
+        variations: list(&s["Variations"])
+            .iter()
+            .map(|v| Variation {
+                id: v["ID"].as_i64().unwrap(),
+                macros: macros(&v["Macros"]),
+            })
+            .collect(),
+    };
+    let slots = |v: &Value| -> Vec<Slot> { list(v).iter().map(slot).collect() };
+    let same_day = |got: &[Selection], want: &Value| {
+        let want = list(&want["Selections"]);
+        assert_eq!(got.len(), want.len());
+        for (got, want) in got.iter().zip(want) {
+            assert_eq!(got.slot, want["SlotName"]);
+            assert_eq!(got.variation.id, want["VariationID"]);
+            same_macros(got.variation.macros, &want["Macros"]);
+        }
+    };
+    vectors("planner.GenerateDay", |i, out| {
+        let (slots, seed) = (slots(&i["slots"]), i["seed"].as_i64().unwrap());
+        same_day(
+            &planner::generate_day(&slots, macros(&i["target"]), seed),
+            out,
+        );
+    });
+    vectors("planner.Generate", |i, out| {
+        let days: Vec<_> = list(&i["daySlots"]).iter().map(slots).collect();
+        let days: Vec<_> = days.iter().map(Vec::as_slice).collect();
+        let seed = i["seed"].as_i64().unwrap();
+        let got = planner::generate(&days, macros(&i["target"]), seed);
+        assert_eq!(got.len(), list(out).len());
+        for (got, want) in got.iter().zip(list(out)) {
+            same_day(got, want);
+        }
+    });
+}
+
+#[test]
+fn household_matches_the_oracle() {
+    let person = |v: &Value| Person {
+        ratio: float(&v["Ratio"]),
+        quantities: by_id(&v["Quantities"])
+            .map(|(id, q)| (id, float(q)))
+            .collect(),
+        skipped: by_id(&v["Skipped"]).map(|(id, _)| id).collect(),
+    };
+    vectors("household.Ratio", |i, out| {
+        same(
+            household::ratio(float(&i["person"]), float(&i["base"])),
+            out,
+        );
+    });
+    vectors("household.RoundTo", |i, out| {
+        same(household::round_to(float(&i["q"]), float(&i["step"])), out);
+    });
+    vectors("household.Person.Quantity", |i, out| {
+        let (person, meal) = (person(&i["person"]), i["item"]["MealID"].as_i64().unwrap());
+        let item = item(&i["item"]);
+        same(household::step(&item), &out["step"]);
+        same(person.auto(&item), &out["auto"]);
+        assert_eq!(person.quantities.contains_key(&item.id), out["manual"]);
+        same(person.quantity(meal, &item), &out["quantity"]);
+        same(person.factor(meal, &item), &out["factor"]);
+        same_macros(person.item_macros(meal, &item), &out["macros"]);
+    });
+    vectors("household.Person.DayMacros", |i, out| {
+        same_macros(person(&i["person"]).day_macros(&meals(&i["meals"])), out);
+    });
+    vectors("household.Person.Needs", |i, out| {
+        let mut got = BTreeMap::new();
+        person(&i["person"]).needs(&meals(&i["meals"]), &mut got);
+        let want: BTreeMap<_, _> = by_id(out).collect();
+        assert!(got.keys().eq(want.keys()));
+        for (got, want) in got.values().zip(want.values()) {
+            same(*got, want);
+        }
+    });
+}
+
+/// The entries of a Go map with ids as keys.
+fn by_id(v: &Value) -> impl Iterator<Item = (i64, &Value)> {
+    let entries = v.as_object().into_iter().flatten();
+    entries.map(|(id, v)| (id.parse().unwrap(), v))
+}
+
+#[test]
+fn product_numbers_match_the_oracle() {
+    let same_optional = |got: Option<f64>, want: &Value| {
+        assert_eq!(got.is_some(), want.is_string());
+        same(got.unwrap_or_default(), want);
+    };
+    vectors("off.ParseUnitWeightG", |i, out| {
+        same_optional(off::unit_weight_g(i["quantity"].as_str().unwrap()), out);
+    });
+    vectors("off.Client.GetByBarcode", |i, out| {
+        #[derive(serde::Deserialize)]
+        struct Answer {
+            #[serde(default)]
+            product: Option<off::RawProduct>,
+        }
+        let answer: Answer = serde_json::from_str(i["body"].as_str().unwrap()).unwrap();
+        let got = answer.product.unwrap_or_default().numbers();
+        same(got.kcal, &out["Kcal"]);
+        same(got.protein, &out["Protein"]);
+        same(got.carbs, &out["Carbs"]);
+        same(got.fat, &out["Fat"]);
+        assert_eq!(got.complete, out["HasFullNutrients"]);
+        same_optional(got.unit_weight_g, &out["UnitWeightG"]);
+        same_optional(got.serving_g, &out["ServingG"]);
+        same_optional(got.fiber, &out["Fiber"]);
+        same_optional(got.sugars, &out["Sugars"]);
+        same_optional(got.saturated_fat, &out["SaturatedFat"]);
+        same_optional(got.sodium, &out["Sodium"]);
     });
 }
 
@@ -244,18 +514,20 @@ fn targets_match_the_oracle() {
     });
 }
 
-/// A new macro vector file must be checked above or listed as left for later.
+/// A new vector file must be checked above or listed as not numeric.
 #[test]
-fn no_macro_vector_is_forgotten() {
+fn no_vector_is_forgotten() {
     let source = include_str!("oracle_vectors.rs");
     for entry in fs::read_dir(dir()).unwrap() {
         let name = entry.unwrap().file_name().into_string().unwrap();
         let function = name.trim_end_matches(".jsonl");
-        if function.starts_with("macros.") && !NOT_ON_THE_PAGE.contains(&function) {
-            assert!(
-                source.contains(&format!("{function:?}")),
-                "{function} is not checked"
-            );
-        }
+        assert!(
+            source.contains(&format!("{function:?}")),
+            "{function} is not checked"
+        );
+    }
+    for function in NOT_NUMERIC {
+        let checked = source.contains(&format!("vectors({function:?}"));
+        assert!(!checked, "{function} is checked: take it off the list");
     }
 }

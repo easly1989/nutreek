@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod assets;
+pub mod escape;
 mod i18n;
 mod page;
 

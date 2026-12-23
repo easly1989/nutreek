@@ -129,4 +129,4 @@ They carry no ids there; most are the same questions.
 | 7 | Recipe used in a cheat meal cannot be deleted | refused: DV-05 (was: add to DV-05) | integrations |
 | 8 | One address guard for all outgoing calls | done: DV-17 (was: yes, stricter recipe import, new DV) | integrations |
 | 9 | An assigned plan survives the coach's role and premium | keep | premium-coach |
-| 10 | Copy Go's random generator bit for bit (OQ-34) | decide after check 4 of `15` (P04b), before P06 | planner-adherence |
+| 10 | Copy Go's random generator bit for bit (OQ-34) | decided 2026-12-23: copy it (OQ-34) | planner-adherence |

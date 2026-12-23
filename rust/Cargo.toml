@@ -12,7 +12,8 @@ publish = false
 nutreek-domain = { path = "crates/nutreek-domain" }
 nutreek-store = { path = "crates/nutreek-store" }
 nutreek-web = { path = "crates/nutreek-web" }
-jiff = "1.1.1"
+# The zone data is in the binary; the one of the system, when there is one, comes first.
+jiff = { version = "1.1.1", features = ["tzdb-bundle-always"] }
 
 # No panic = "abort": a panic must answer 500 and leave the server running (04, section 0).
 [profile.release]

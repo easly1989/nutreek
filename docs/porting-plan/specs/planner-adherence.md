@@ -100,4 +100,4 @@ Known gap: ingredients in pieces without a unit weight count their number as gra
 
 ## Open points
 
-1. Owner (OQ-34): reproduce the Go PRNG bit for bit? It needs the 607-value table. Tie-breaking is its only effect.
+1. Decided 2026-12-23 (OQ-34): reproduce the Go PRNG bit for bit (`spikes/planner-random.md`). Tie-breaking is its only effect.

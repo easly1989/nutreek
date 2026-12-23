@@ -171,6 +171,31 @@ func (g *gen) off() {
 		product(full(100, 50, 50, fat))
 	}
 	product(obj{"nutriments": obj{"energy_100g": 418.4, "proteins": 1, "carbohydrates": 1, "fat": 1}})
+	// null, for every field with a number and at every depth.
+	get("4006381333931", 200, `{"status":1,"product":null}`)
+	for _, field := range []string{"nutriments", "quantity", "serving_quantity", "serving_quantity_unit", "serving_size", "nutrition_data_per", "nutrition"} {
+		p := full(100, 1, 2, 3)
+		p["quantity"], p["serving_quantity"], p["serving_quantity_unit"], p["serving_size"] = "150 g", 30, "g", "40 g"
+		p[field] = nil
+		product(p)
+	}
+	set := func(change func(set, nutrients, fat obj)) {
+		n := obj{"energy-kcal": obj{"value": 200, "unit": "kcal"}, "proteins": obj{"value": 4, "unit": "g"}, "carbohydrates": obj{"value": 5, "unit": "g"}}
+		fat := obj{"value": 6, "unit": "g"}
+		n["fat"] = fat
+		s := obj{"per": "100g", "nutrients": n}
+		change(s, n, fat)
+		for _, p := range []obj{{}, full(100, 1, 2, 3)} { // without and with something to fall back on
+			p["nutrition"] = obj{"aggregated_set": s}
+			product(p)
+		}
+	}
+	set(func(s, _, _ obj) { s["per"] = nil })
+	set(func(s, _, _ obj) { s["nutrients"] = nil })
+	set(func(_, n, _ obj) { n["fat"] = nil })
+	set(func(_, _, fat obj) { fat["unit"] = nil })
+	set(func(_, _, fat obj) { fat["value"] = nil })
+	product(obj{"nutrition": obj{"aggregated_set": nil}})
 	for range g.n {
 		product(g.offProduct())
 	}
