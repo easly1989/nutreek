@@ -5,9 +5,10 @@
     python3 rust/roundtrip.py --go-image <image>
 
 perf/gen makes the file with the Go migrations. Rust (crates/nutreek-store/examples/roundtrip.rs)
-checks it, searches it and writes rows. The Go app then opens it: it must show those rows, find the
-same products in the same order, and write a row, which Rust reads back. Exit status 1 on any
-difference.
+opens a copy as the new app will: it adds the first migration and reads every account. On the file as
+Go left it, Rust then checks it, searches it and writes rows. The Go app opens that one: it must show
+those rows, find the same products in the same order, and write a row, which Rust reads back. Exit
+status 1 on any difference.
 """
 
 import argparse
@@ -55,6 +56,11 @@ def main():
         if image:  # the container does not run as this user
             data.chmod(0o777)
             file.chmod(0o666)
+
+        adopted = tmp / "adopted"
+        adopted.mkdir()
+        shutil.copy(source, adopted / "nutreek.db")
+        rust("adopt", adopted / "nutreek.db")
 
         found = [line.split("\t") for line in rust("write", file).splitlines()]
         expect("the product of Rust", dict(found)["crepe suzette"], "2999999999994")

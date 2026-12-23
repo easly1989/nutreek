@@ -1,0 +1,161 @@
+{
+ "Inserts": [
+  "INSERT INTO users (id, email, password_hash, display_name, created_at, weight_kg, height_cm, birth_year, sex, target_kcal, target_protein, target_carbs, target_fat, bmi, bmr, activity_level, onboarding_completed_at, tour_dismissed_at, water_target_ml, role, locale, shopping_group, keep_awake, show_meal_times, off_rank, off_enabled, prices_notice_hidden, workouts_in_goal, show_recipe_photos) VALUES (1, 'ada@x.example', '$2a$12$made-up', 'perché \"sì\" 🍝', '2026-12-23 10:50:38', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 2000, 'coach', '', 'none', 0, 0, 0, 1, 0, 0, 1)",
+  "INSERT INTO ingredients (id, source, off_barcode, name, brand, unit, kcal_per_100, protein_per_100, carbs_per_100, fat_per_100, created_by, created_at, last_verified_at, superseded_by, unit_weight_g, category_id, default_quantity, fiber_per_100, sugars_per_100, saturated_fat_per_100, sodium_per_100, off_aligned) VALUES (1, 'openfoodfacts', '2000000000008', 'Uova', 'Mulino', 'g', 0.3, 12.6, 0.33333333333333332, 9.5, 1, '2026-12-23 10:50:38', '2026-12-23 10:50:38', NULL, 55.5, NULL, NULL, NULL, 0.33333333333333332, NULL, NULL, 1)",
+  "INSERT INTO subscriptions (id, user_id, plan, status, source, license_key, started_at, expires_at, notes) VALUES (1, 1, 'premium', 'active', 'manual', NULL, '2026-12-23 10:50:38', '2027-03-01 00:30:00.123456789 +0100 CET', 'perché \"sì\" 🍝')",
+  "INSERT INTO user_2fa (user_id, totp_secret, totp_on, last_step, email_on, email_code_salt, email_code_hash, email_code_expires, email_code_sent, failed, locked_until) VALUES (1, 'PBHHnZTQl6amAPp5kQY/hbGdUWlYwi1RcbvROsZYpdaP8+nLB7UtaV1H+tya', 1, 58000000, 0, 'made-up salt', 'made-up hash', 1797814800, 1797811200, 0, 0)",
+  "INSERT INTO passkeys (id, user_id, user_handle, credential_id, name, credential, created_at, sign_count, last_used_at) VALUES (1, 1, X'61206D6164652D75702068616E646C65206F66203332206279746573200080FF', X'000102FDFEFF', 'perché \"sì\" 🍝', '{\"id\":\"AAEC/f7/\",\"publicKey\":\"bWFkZS11cCBwdWJsaWMga2V5\",\"attestationType\":\"none\",\"attestationFormat\":\"none\",\"transport\":[\"internal\",\"hybrid\"],\"flags\":{\"userPresent\":true,\"userVerified\":true,\"backupEligible\":true,\"backupState\":true},\"authenticator\":{\"AAGUID\":\"AAAAAAAAAAAAAAAAAAAAAA==\",\"signCount\":7},\"attestation\":{}}', 1797811200, 7, NULL)",
+  "INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, user_agent, created_at) VALUES (1, 1, 'https://push.example/send/a%2Fb?x=1', 'made-up_p256dh-key', 'made-up_auth', 'Agent/1 (è)', '2026-12-23 10:50:38')",
+  "INSERT INTO notification_settings (user_id, quiet_on, quiet_from, quiet_to, time_zone) VALUES (1, 1, '22:00', '07:00', 'Europe/Rome')",
+  "INSERT INTO weight_logs (id, user_id, measured_at, weight_kg, note, created_at) VALUES (1, 1, '2026-12-21', 71.3, 'perché \"sì\" 🍝', '2026-12-23 10:50:38')",
+  "INSERT INTO weight_logs (id, user_id, measured_at, weight_kg, note, created_at) VALUES (2, 1, '2026-12-22', 70.0, NULL, '2026-12-23 10:50:38')",
+  "INSERT INTO water_logs (id, user_id, logged_at, amount_ml, created_at) VALUES (1, 1, '2026-12-21', 250, '2026-12-23 10:50:38')",
+  "INSERT INTO weekly_plans (id, user_id, week_start, template_id, source_plan_id) VALUES (1, 1, '2026-12-21', NULL, NULL)",
+  "INSERT INTO meals (id, weekly_plan_id, day_of_week, name, sort_order, start_time, end_time, is_reminder, note) VALUES (1, 1, 2, 'Pranzo', 0, '12:30', '13:15', 0, '')",
+  "INSERT INTO meal_items (id, meal_id, recipe_id, ingredient_id, quantity, sort_order, quantity_unit, owner_skip) VALUES (1, 1, NULL, 1, 1.5, 0, 'pz', 0)"
+ ],
+ "Read": {
+  "User": {
+   "ID": 1,
+   "Email": "ada@x.example",
+   "PasswordHash": "$2a$12$made-up",
+   "DisplayName": "perché \"sì\" 🍝",
+   "CreatedAt": "2026-12-23T10:50:38Z",
+   "Role": "coach",
+   "WeightKg": null,
+   "HeightCm": null,
+   "BirthYear": null,
+   "Sex": null,
+   "TargetKcal": null,
+   "TargetProtein": null,
+   "TargetCarbs": null,
+   "TargetFat": null,
+   "BMI": null,
+   "BMR": null,
+   "ActivityLevel": null,
+   "OnboardingCompletedAt": null,
+   "TourDismissedAt": null,
+   "WaterTargetML": 2000,
+   "Locale": "",
+   "KeepAwake": false,
+   "ShowMealTimes": false,
+   "WorkoutsInGoal": false,
+   "ShowRecipePhotos": true
+  },
+  "Ingredient": {
+   "ID": 1,
+   "Source": "openfoodfacts",
+   "OFFBarcode": "2000000000008",
+   "Name": "Uova",
+   "Brand": "Mulino",
+   "Unit": "g",
+   "KcalPer100": 0.3,
+   "ProteinPer100": 12.6,
+   "CarbsPer100": 0.3333333333333333,
+   "FatPer100": 9.5,
+   "CreatedBy": 1,
+   "CreatedAt": "2026-12-23T10:50:38Z",
+   "LastVerifiedAt": "2026-12-23T10:50:38Z",
+   "SupersededBy": null,
+   "UnitWeightG": 55.5,
+   "DefaultQuantity": null,
+   "FiberPer100": null,
+   "SugarsPer100": 0.3333333333333333,
+   "SaturatedFatPer100": null,
+   "SodiumPer100": null,
+   "OFFAligned": true
+  },
+  "Subscription": {
+   "ID": 1,
+   "UserID": 1,
+   "Plan": "premium",
+   "Status": "active",
+   "Source": "manual",
+   "LicenseKey": null,
+   "StartedAt": "2026-12-23T10:50:38Z",
+   "ExpiresAt": "2027-03-01T00:30:00.123456789+01:00",
+   "Notes": "perché \"sì\" 🍝"
+  },
+  "TwoFactor": {
+   "TOTPSecret": "PBHHnZTQl6amAPp5kQY/hbGdUWlYwi1RcbvROsZYpdaP8+nLB7UtaV1H+tya",
+   "TOTPOn": true,
+   "LastStep": 58000000,
+   "EmailOn": false,
+   "EmailCodeSalt": "made-up salt",
+   "EmailCodeHash": "made-up hash",
+   "EmailCodeExpires": 1797814800,
+   "EmailCodeSent": 1797811200,
+   "Failed": 0,
+   "LockedUntil": 0
+  },
+  "Passkeys": [
+   {
+    "ID": 1,
+    "UserID": 1,
+    "Handle": "YSBtYWRlLXVwIGhhbmRsZSBvZiAzMiBieXRlcyAAgP8=",
+    "CredentialID": "AAEC/f7/",
+    "Name": "perché \"sì\" 🍝",
+    "Credential": "{\"id\":\"AAEC/f7/\",\"publicKey\":\"bWFkZS11cCBwdWJsaWMga2V5\",\"attestationType\":\"none\",\"attestationFormat\":\"none\",\"transport\":[\"internal\",\"hybrid\"],\"flags\":{\"userPresent\":true,\"userVerified\":true,\"backupEligible\":true,\"backupState\":true},\"authenticator\":{\"AAGUID\":\"AAAAAAAAAAAAAAAAAAAAAA==\",\"signCount\":7},\"attestation\":{}}",
+    "CreatedAt": "2026-12-21T00:00:00Z",
+    "LastUsedAt": null
+   }
+  ],
+  "Devices": [
+   {
+    "ID": 1,
+    "UserID": 1,
+    "Endpoint": "https://push.example/send/a%2Fb?x=1",
+    "P256dh": "made-up_p256dh-key",
+    "Auth": "made-up_auth"
+   }
+  ],
+  "Settings": {
+   "QuietOn": true,
+   "QuietFrom": "22:00",
+   "QuietTo": "07:00",
+   "TimeZone": "Europe/Rome"
+  },
+  "Weights": [
+   {
+    "ID": 2,
+    "UserID": 1,
+    "MeasuredAt": "2026-12-22T00:00:00Z",
+    "WeightKg": 70,
+    "Note": null,
+    "CreatedAt": "2026-12-23T10:50:38Z"
+   },
+   {
+    "ID": 1,
+    "UserID": 1,
+    "MeasuredAt": "2026-12-21T00:00:00Z",
+    "WeightKg": 71.3,
+    "Note": "perché \"sì\" 🍝",
+    "CreatedAt": "2026-12-23T10:50:38Z"
+   }
+  ],
+  "WaterML": 250,
+  "WaterLast": "2026-12-23T10:50:38Z",
+  "Monday": "2026-12-21T00:00:00Z",
+  "Meal": {
+   "ID": 1,
+   "WeeklyPlanID": 1,
+   "DayOfWeek": 2,
+   "Name": "Pranzo",
+   "SortOrder": 0,
+   "StartTime": "12:30",
+   "EndTime": "13:15",
+   "IsReminder": false,
+   "Note": ""
+  },
+  "Item": {
+   "ID": 1,
+   "MealID": 1,
+   "RecipeID": null,
+   "IngredientID": 1,
+   "Quantity": 1.5,
+   "SortOrder": 0,
+   "QuantityUnit": "pz",
+   "OwnerSkip": false
+  }
+ }
+}

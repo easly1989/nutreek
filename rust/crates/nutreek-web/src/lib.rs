@@ -59,7 +59,7 @@ async fn today(
         Ok(Err(Error::NotInTheSkeleton(what))) => {
             (StatusCode::NOT_IMPLEMENTED, what).into_response()
         }
-        Ok(Err(e @ Error::Db(_))) => internal_error(&e),
+        Ok(Err(e)) => internal_error(&e),
         Ok(Ok(Err(e))) => internal_error(&e),
         Err(e) => internal_error(&e),
     }

@@ -100,9 +100,9 @@ is; the few types copied there must follow the originals.
   into one the last bits can differ between two runs (DV-16). The vectors have no such merge.
 - Vectors from another architecture or `GOAMD64` level: the generator refuses to run.
 
-## Recordings: `escape`, `language`, `router`, `sealed`, `zone`
+## Recordings: `escape`, `language`, `router`, `rows`, `sealed`, `zone`
 
-What `html/template`, chi, `stores.Box` and `time.Date` answer, for the Rust tests: `go test ./oracle/<name>` checks the committed JSON, `-update` writes it again. `sealed` also opens in Go what Rust sealed; `language` writes the Rust table of the language, script and region codes that Go knows. Notes in [docs/porting-plan/spikes](../docs/porting-plan/spikes).
+What `html/template`, chi, `stores.Box` and `time.Date` answer, for the Rust tests: `go test ./oracle/<name>` checks the committed JSON, `-update` writes it again. `rows` holds rows written by the repositories of `internal/db`, and what they read back. `sealed` also opens in Go what Rust sealed; `language` writes the Rust table of the language, script and region codes that Go knows. Notes in [docs/porting-plan/spikes](../docs/porting-plan/spikes).
 
 ## Smoke test: `smoke`
 
