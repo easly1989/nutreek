@@ -1,0 +1,47 @@
+{"err":null,"fn":"time.Parse.day","in":{"text":""},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2026-12-23"},"out":"2026-12-23"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2026-1-5"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"26-12-23"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2026-02-29"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2024-02-29"},"out":"2024-02-29"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"1900-02-29"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2000-02-29"},"out":"2000-02-29"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2026-13-01"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2026-00-10"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2026-04-31"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2026-04-00"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"20261223"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2026/12/23"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":" 2026-12-23"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2026-12-23 "},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2026-12-23T00:00:00Z"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"0000-01-01"},"out":"0000-01-01"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"0001-01-01"},"out":"0001-01-01"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"9999-12-31"},"out":"9999-12-31"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"10000-01-01"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"-2026-12-23"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"-002026-12-23"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"+002026-12-23"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2026-W52-3"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2026-12-23[UTC]"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"２０２６-12-23"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"3921-11-30"},"out":"3921-11-30"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"3921-11-30"},"out":"3921-11-30"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"7533-11-11"},"out":"7533-11-11"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"7534-11- 1"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"4964-03-04"},"out":"4964-03-04"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"4964-0 -046"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"5391-08-12"},"out":"5391-08-12"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"5391-08-12"},"out":"5391-08-12"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"8005-08-25"},"out":"8005-08-25"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"8005- 8-25"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"8854-08-31"},"out":"8854-08-31"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"8851-08-3T"},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2821-02-07"},"out":"2821-02-07"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2821-02-07 "},"out":null}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2312-04-18"},"out":"2312-04-18"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"2312-04-18"},"out":"2312-04-18"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"7636-01-09"},"out":"7636-01-09"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"7632-01-09"},"out":"7632-01-09"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"1940-07-18"},"out":"1940-07-18"}
+{"err":null,"fn":"time.Parse.day","in":{"text":"1940-07-13"},"out":"1940-07-13"}

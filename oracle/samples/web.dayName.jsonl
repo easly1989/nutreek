@@ -1,0 +1,20 @@
+{"err":null,"fn":"web.dayName","in":{"day":-2,"lang":"it"},"out":{"label":"?","name":"?"}}
+{"err":null,"fn":"web.dayName","in":{"day":-1,"lang":"it"},"out":{"label":"Ogni giorno","name":"Ogni giorno"}}
+{"err":null,"fn":"web.dayName","in":{"day":0,"lang":"it"},"out":{"label":"Lun","name":"Lunedì"}}
+{"err":null,"fn":"web.dayName","in":{"day":1,"lang":"it"},"out":{"label":"Mar","name":"Martedì"}}
+{"err":null,"fn":"web.dayName","in":{"day":2,"lang":"it"},"out":{"label":"Mer","name":"Mercoledì"}}
+{"err":null,"fn":"web.dayName","in":{"day":3,"lang":"it"},"out":{"label":"Gio","name":"Giovedì"}}
+{"err":null,"fn":"web.dayName","in":{"day":4,"lang":"it"},"out":{"label":"Ven","name":"Venerdì"}}
+{"err":null,"fn":"web.dayName","in":{"day":5,"lang":"it"},"out":{"label":"Sab","name":"Sabato"}}
+{"err":null,"fn":"web.dayName","in":{"day":6,"lang":"it"},"out":{"label":"Dom","name":"Domenica"}}
+{"err":null,"fn":"web.dayName","in":{"day":7,"lang":"it"},"out":{"label":"?","name":"?"}}
+{"err":null,"fn":"web.dayName","in":{"day":-2,"lang":"en"},"out":{"label":"?","name":"?"}}
+{"err":null,"fn":"web.dayName","in":{"day":-1,"lang":"en"},"out":{"label":"Every day","name":"Every day"}}
+{"err":null,"fn":"web.dayName","in":{"day":0,"lang":"en"},"out":{"label":"Mon","name":"Monday"}}
+{"err":null,"fn":"web.dayName","in":{"day":1,"lang":"en"},"out":{"label":"Tue","name":"Tuesday"}}
+{"err":null,"fn":"web.dayName","in":{"day":2,"lang":"en"},"out":{"label":"Wed","name":"Wednesday"}}
+{"err":null,"fn":"web.dayName","in":{"day":3,"lang":"en"},"out":{"label":"Thu","name":"Thursday"}}
+{"err":null,"fn":"web.dayName","in":{"day":4,"lang":"en"},"out":{"label":"Fri","name":"Friday"}}
+{"err":null,"fn":"web.dayName","in":{"day":5,"lang":"en"},"out":{"label":"Sat","name":"Saturday"}}
+{"err":null,"fn":"web.dayName","in":{"day":6,"lang":"en"},"out":{"label":"Sun","name":"Sunday"}}
+{"err":null,"fn":"web.dayName","in":{"day":7,"lang":"en"},"out":{"label":"?","name":"?"}}

@@ -13,15 +13,20 @@ tools run it, inside the `nutreek` Go module so they can import `internal/...`.
 | Vectors | Go 1.27.5, `GOARCH=amd64`, `GOAMD64=v1` (no fused multiply-add) |
 
 The generator compiles against the tree it sits in. Before generating, check that the product
-code is the pinned one (`internal/web` holds no domain logic):
+code is the pinned one (of `internal/web` only the number and date formats count):
 
 ```bash
-git diff --stat 3ed29a0 -- internal go.mod go.sum ':!internal/web'   # must print nothing
+git diff --stat 3ed29a0 -- internal go.mod go.sum ':!internal/web' ':!internal/i18n/locales' ':!*_test.go'   # must print nothing
+git diff --stat 3ed29a0 -- internal/web/format.go internal/web/render.go            # the same
 ```
 
 ## Changed after the pin
 
 easly1989/nutreek#394 made the outbound address guard stricter and gave recipe import the same one. `recipeimport.isBlockedIP.jsonl` and `notify.publicOnly.jsonl` keep the answers of the pinned commit: the rewrite must not copy them (`contract/deviations.md`, DV-17). The sample test skips these two files.
+
+`after-pin/notify.publicOnly.jsonl` has the answers of `main` at `054095b`, for the same addresses: the ones the rewrite follows. It was written by copying `oracle/gen` into that tree (`git archive`) and running it there with `--seed 1 --n 10`. Once `main` is merged here, the sample test compares the guard with it.
+
+`i18n.T.jsonl` follows the catalogs, which may change after the pin. The sample asks for three texts only: write it again if one of them changes. Larger sets have them all.
 
 ## Vectors: `gen`
 
@@ -62,7 +67,10 @@ planner with seed, household scaling and needs, `Subscription.IsActive`, `HasFea
 table on a throwaway SQLite file), barcode, unit weight, OFF parsing and plausibility (through
 `GetByBarcode` with a canned transport), release versions and `newer` (through `Check` against a
 local server), both SSRF predicates (the push/stores dial guard through a UDP connect, which
-sends nothing; the recipe importer through literal addresses and a canned transport).
+sends nothing; the recipe importer through literal addresses and a canned transport), the display
+formats (through a template of ours on the page renderer), `ParseFloat`, dates, times of day,
+`db.MondayOf`, the times the SQLite driver reads, translations with their plurals and
+`Accept-Language`.
 
 ### Not covered
 
@@ -73,7 +81,8 @@ sends nothing; the recipe importer through literal addresses and a canned transp
 | TDEE report and planner services (R-07, R-13) | database orchestration |
 | Coach effective plan (R-22), `goalKcalFor`, `waterTargetFor`, `weightTrend`, rate limiter | unexported or bound to HTTP and the database |
 | FTS query builder, delta chain, bootstrap reason, reconciler word match | unexported |
-| `notify.Due`, `InQuiet`; `stores` estimate, URL rule, product validation, token box; `recipeimport.Parse`; photo; mailer; TOTP; display formatting (`internal/web`); `db.MondayOf` and name normalisation | exported or reachable, not written yet |
+| `notify.Due`, `InQuiet`; `stores` estimate, URL rule, product validation; `recipeimport.Parse`; photo; mailer; TOTP; name normalisation | exported or reachable, not written yet |
+| Numbers of the API and of the profile form (`specs/formats.md` section 3) | unexported, for the phases that port those pages |
 | Go constants as bit patterns (doc 05 s6.1) | not written yet |
 
 ### Not reproducible
@@ -83,9 +92,9 @@ sends nothing; the recipe importer through literal addresses and a canned transp
   two runs (DV-16).
 - Vectors from another architecture or `GOAMD64` level: the generator refuses to run.
 
-## Recordings: `escape`, `router`, `zone`
+## Recordings: `escape`, `language`, `router`, `sealed`, `zone`
 
-What `html/template`, chi and `time.Date` answer, for the Rust tests: `go test ./oracle/<name>` checks the committed JSON, `-update` writes it again. Notes in [docs/porting-plan/spikes](../docs/porting-plan/spikes).
+What `html/template`, chi, `stores.Box` and `time.Date` answer, for the Rust tests: `go test ./oracle/<name>` checks the committed JSON, `-update` writes it again. `sealed` also opens in Go what Rust sealed; `language` writes the Rust table of the language, script and region codes that Go knows. Notes in [docs/porting-plan/spikes](../docs/porting-plan/spikes).
 
 ## Smoke test: `smoke`
 

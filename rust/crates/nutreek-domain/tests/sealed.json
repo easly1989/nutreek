@@ -1,0 +1,51 @@
+{
+ "secret": "made-up key of the tests, not a real one",
+ "go": [
+  {
+   "text": "",
+   "sealed": "e47mUqx34ZpTmXkPhIWrM/bA75ixhUnIhqoKuw=="
+  },
+  {
+   "text": "x",
+   "sealed": "7xS33gE6AcNfYwgUC/mohfFbMlGd53xIrn7tLaQ="
+  },
+  {
+   "text": "made-up plugin token",
+   "sealed": "CrIFMwS+rLqUHDc5rZjbMbAtKMl2H5IizWyc+203BWWxA3O+Y8bGVfJN0S9joLro"
+  },
+  {
+   "text": "JBSWY3DPEHPK3PXP",
+   "sealed": "fnjSJWVOyz8KF45VCYRwjbkn9+VrJBJLNImc2b7JzHoOuyNAvw3sZPN2gaA="
+  },
+  {
+   "text": "perché no? 🥕",
+   "sealed": "3v/i2W1Bv7t/rp2o/647U6R193GAqsBsbirrtR8/Gzeu8WqZk+22JCry+u4="
+  },
+  {
+   "text": "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ",
+   "sealed": "rIxVjEBB0+OqyGRKb5hns2rZjm2XrwDZu7ILztlG+X7SmgzsufeeuGTqldaGVLIyxXOW0W4J3COJEwaLVMXs00IN10e976WtG24EijanSrN1sUSTD6GI79mvAONB17ewhQK67K46WSz8oQGGhq6dDHr7CofMBszG243IDmE6dAOX97aJX+Qj++kIAw42reP49tAWcWRGM9vOJBKJ6HMFT8KzINvFcHf7P1sReR99C5UT5Pd8k1HRTRf5S9sXEUAYpnFGfWxt78vDovwjPI0c8HaIXa7usKOjywZF8sy/1TDd7VHweXTLOBA8fqNYQeJr33N9gLZbiW2qFQpnwioSlL3fip0mYi+AC60MusTGV9jfCnJm0QTKKe5dt0CJNkhbfOfdh8uD1f5RWb6sqMuC6O4xpS8YzQu9Lejd7VaFB+XKANemevZVT4sYZjRkY7LrHV4CNpRKMgI9uygFjpXQh1yX7oh2YgzbLBqNsD/cXL0xfjCHrnw7Qc+zT9Z5kIc9J+GhTf6S6hZBb81Ivr44HF77G74BcYBpKW9clObXpW02XUjoc9mD0z8Qq9KOGwGSLDknYVPJnEONc/lfKfpVSVaxLej9BBbLHczSPTN4/OVAA9L3GhT2r8HSv0QM+TdNbgB8JVShUe2JhiSUpMPfzBVKno9FS3lFs1Fv2ICw51PmRFsQdYsn052+3uTFwrbO+bzzZM+iXwKKR1MIUKlmo5VynkI0ZzELCR050JvWFPYy811oh+QcJaKnUEQ/eZcJtKSUd/1bqPArkN/RMKiT2I93T8kAnQ21+hsTzb9cILAqmaM+6TDlY5jH6LP2HCtGF+AbkT+kMdM/HJXptY0Pitug+zr3eRKHLem4MZ6W8hOKKtlddFpyid5IY1pkozojik85yjKQ528qaeYzKYK7vcwdFfmCXZACChht1regttKS+DrDPGXKkICijNMle6b6Zr9l4ahbTIvq3+6iMZgCUTjJAjplQhxGesOX9k52i6Gj5wzMdkg/M1jqJ/hWI/oAswMXeUYQqybIiMhS+AWbMm9UBpEpIoD8UanHsm+0aYidst+cipFzrDv4r1AvxIdYd0VLl+byMTlreCYsqdFT81f/L+6HOPZb+9efcHDdwICVann1xVVeGKkG5n7YxTaR8774TLBLIg935GRkLFX6tIJdzTbhHgyyzHkInZclYpmNRtVuije/bu+8zLIqk0uKt1JRes6II8u7DBNCBWgNC5SLVmn5wuLn1T/xgImH9RZrdfcSGYlJwkDfPS3Mcx2QmOc1eWnP/up2oAUEDHTmonpRvG6dx/pVDfLnAtgDYcvQ3IfkBTFXTOeLitrfgSd75g277JmRwwC0/pPjwyXt8berf7E="
+  }
+ ],
+ "rust": [
+  {
+   "text": "",
+   "sealed": "AAAAAAAAAAAAAAAAtzBibX4ORibbMxM2HKHaNQ=="
+  },
+  {
+   "text": "x",
+   "sealed": "AQEBAQEBAQEBAQEBustmo6Hk0vrbcn2LngJEa1g="
+  },
+  {
+   "text": "made-up plugin token",
+   "sealed": "AgICAgICAgICAgICJ6eesV5pdg8cWfbIFv15sG8VleZX6MXAC25LvHKIJPQb50bH"
+  },
+  {
+   "text": "JBSWY3DPEHPK3PXP",
+   "sealed": "AwMDAwMDAwMDAwMDmMFJUiYFhntM7Nmecj3CB0RSzl40kBcEv4n0vvKwEkc="
+  },
+  {
+   "text": "perché no? 🥕",
+   "sealed": "BAQEBAQEBAQEBAQEZ6rbUwP3I+/NMgoGKWq6ywwsG2jWLHv8b0cSY4Yjr4Y="
+  }
+ ]
+}

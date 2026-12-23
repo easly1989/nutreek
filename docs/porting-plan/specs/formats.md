@@ -105,7 +105,7 @@ printf calls whose text the user sees or sends back:
 | Accept TDEE (`app/tdee_handlers.go:16`) | **no** | NaN accepted | 500..8000 |
 
 - "Comma yes" = every comma becomes a dot, so `1,234.5` is refused and `1.234` is 1.234, never 1234.
-- Go's `ParseFloat` also reads `1e3`, `0x1p4`, `+5`, `.5`, `5.`, and `inf` / `infinity` / `nan` in any case. Underscores are refused.
+- Go's `ParseFloat` also reads `1e3`, `0x1p4`, `+5`, `.5`, `5.`, `inf` / `infinity` / `nan` in any case, and an underscore between digits (`1_000`; run). The new app refuses hexadecimal numbers and underscores (DV-22).
 - Number fields that make the browser refuse a comma: `T/pages/household.html:46,71`, `T/partials/add_chooser.html:79,92`, `T/partials/meal_item_customize_form.html:32`. All other quantities are text fields.
 
 ## 5. CSV

@@ -1,0 +1,50 @@
+{"err":null,"fn":"i18n.T","in":{"key":"plan.variants","lang":"it"},"out":"<no value> varianti"}
+{"err":null,"fn":"i18n.T","in":{"count":0,"key":"plan.variants","lang":"it"},"out":"0 varianti"}
+{"err":null,"fn":"i18n.T","in":{"count":1,"key":"plan.variants","lang":"it"},"out":"1 variante"}
+{"err":null,"fn":"i18n.T","in":{"count":-1,"key":"plan.variants","lang":"it"},"out":"-1 variante"}
+{"err":null,"fn":"i18n.T","in":{"count":2,"key":"plan.variants","lang":"it"},"out":"2 varianti"}
+{"err":null,"fn":"i18n.T","in":{"count":1000000,"key":"plan.variants","lang":"it"},"out":"1000000 varianti"}
+{"err":null,"fn":"i18n.T","in":{"key":"updates.ago.hours","lang":"it"},"out":"<no value> ore fa"}
+{"err":null,"fn":"i18n.T","in":{"count":0,"key":"updates.ago.hours","lang":"it"},"out":"0 ore fa"}
+{"err":null,"fn":"i18n.T","in":{"count":1,"key":"updates.ago.hours","lang":"it"},"out":"1 ora fa"}
+{"err":null,"fn":"i18n.T","in":{"count":-1,"key":"updates.ago.hours","lang":"it"},"out":"-1 ora fa"}
+{"err":null,"fn":"i18n.T","in":{"count":2,"key":"updates.ago.hours","lang":"it"},"out":"2 ore fa"}
+{"err":null,"fn":"i18n.T","in":{"count":1000000,"key":"updates.ago.hours","lang":"it"},"out":"1000000 ore fa"}
+{"err":null,"fn":"i18n.T","in":{"key":"week.summary","lang":"it"},"out":"Media {{.Count}} <Kcal> kcal al giorno, <no value> giorni pianificati"}
+{"err":null,"fn":"i18n.T","in":{"count":0,"key":"week.summary","lang":"it"},"out":"Media {{.Count}} <Kcal> kcal al giorno, 0 giorni pianificati"}
+{"err":null,"fn":"i18n.T","in":{"count":1,"key":"week.summary","lang":"it"},"out":"Media {{.Count}} <Kcal> kcal al giorno, 1 giorno pianificato"}
+{"err":null,"fn":"i18n.T","in":{"count":-1,"key":"week.summary","lang":"it"},"out":"Media {{.Count}} <Kcal> kcal al giorno, -1 giorno pianificato"}
+{"err":null,"fn":"i18n.T","in":{"count":2,"key":"week.summary","lang":"it"},"out":"Media {{.Count}} <Kcal> kcal al giorno, 2 giorni pianificati"}
+{"err":null,"fn":"i18n.T","in":{"count":1000000,"key":"week.summary","lang":"it"},"out":"Media {{.Count}} <Kcal> kcal al giorno, 1000000 giorni pianificati"}
+{"err":null,"fn":"i18n.T","in":{"key":"no.such.key","lang":"it"},"out":"no.such.key"}
+{"err":null,"fn":"i18n.T","in":{"count":1,"key":"no.such.key","lang":"it"},"out":"no.such.key"}
+{"err":null,"fn":"i18n.T","in":{"key":"plan.variants","lang":"en"},"out":"<no value> variants"}
+{"err":null,"fn":"i18n.T","in":{"count":0,"key":"plan.variants","lang":"en"},"out":"0 variants"}
+{"err":null,"fn":"i18n.T","in":{"count":1,"key":"plan.variants","lang":"en"},"out":"1 variant"}
+{"err":null,"fn":"i18n.T","in":{"count":-1,"key":"plan.variants","lang":"en"},"out":"-1 variant"}
+{"err":null,"fn":"i18n.T","in":{"count":2,"key":"plan.variants","lang":"en"},"out":"2 variants"}
+{"err":null,"fn":"i18n.T","in":{"count":1000000,"key":"plan.variants","lang":"en"},"out":"1000000 variants"}
+{"err":null,"fn":"i18n.T","in":{"key":"updates.ago.hours","lang":"en"},"out":"<no value> hours ago"}
+{"err":null,"fn":"i18n.T","in":{"count":0,"key":"updates.ago.hours","lang":"en"},"out":"0 hours ago"}
+{"err":null,"fn":"i18n.T","in":{"count":1,"key":"updates.ago.hours","lang":"en"},"out":"1 hour ago"}
+{"err":null,"fn":"i18n.T","in":{"count":-1,"key":"updates.ago.hours","lang":"en"},"out":"-1 hour ago"}
+{"err":null,"fn":"i18n.T","in":{"count":2,"key":"updates.ago.hours","lang":"en"},"out":"2 hours ago"}
+{"err":null,"fn":"i18n.T","in":{"count":1000000,"key":"updates.ago.hours","lang":"en"},"out":"1000000 hours ago"}
+{"err":null,"fn":"i18n.T","in":{"key":"week.summary","lang":"en"},"out":"Average {{.Count}} <Kcal> kcal per day, <no value> planned days"}
+{"err":null,"fn":"i18n.T","in":{"count":0,"key":"week.summary","lang":"en"},"out":"Average {{.Count}} <Kcal> kcal per day, 0 planned days"}
+{"err":null,"fn":"i18n.T","in":{"count":1,"key":"week.summary","lang":"en"},"out":"Average {{.Count}} <Kcal> kcal per day, 1 planned day"}
+{"err":null,"fn":"i18n.T","in":{"count":-1,"key":"week.summary","lang":"en"},"out":"Average {{.Count}} <Kcal> kcal per day, -1 planned day"}
+{"err":null,"fn":"i18n.T","in":{"count":2,"key":"week.summary","lang":"en"},"out":"Average {{.Count}} <Kcal> kcal per day, 2 planned days"}
+{"err":null,"fn":"i18n.T","in":{"count":1000000,"key":"week.summary","lang":"en"},"out":"Average {{.Count}} <Kcal> kcal per day, 1000000 planned days"}
+{"err":null,"fn":"i18n.T","in":{"key":"no.such.key","lang":"en"},"out":"no.such.key"}
+{"err":null,"fn":"i18n.T","in":{"count":1,"key":"no.such.key","lang":"en"},"out":"no.such.key"}
+{"err":null,"fn":"i18n.T","in":{"count":5,"key":"plan.variants","lang":"it"},"out":"5 varianti"}
+{"err":null,"fn":"i18n.T","in":{"key":"week.summary","lang":"it"},"out":"Media {{.Count}} <Kcal> kcal al giorno, <no value> giorni pianificati"}
+{"err":null,"fn":"i18n.T","in":{"key":"week.summary","lang":"en"},"out":"Average {{.Count}} <Kcal> kcal per day, <no value> planned days"}
+{"err":null,"fn":"i18n.T","in":{"count":1,"key":"updates.ago.hours","lang":"en"},"out":"1 hour ago"}
+{"err":null,"fn":"i18n.T","in":{"count":1,"key":"week.summary","lang":"en"},"out":"Average {{.Count}} <Kcal> kcal per day, 1 planned day"}
+{"err":null,"fn":"i18n.T","in":{"count":5,"key":"updates.ago.hours","lang":"it"},"out":"5 ore fa"}
+{"err":null,"fn":"i18n.T","in":{"count":5,"key":"plan.variants","lang":"it"},"out":"5 varianti"}
+{"err":null,"fn":"i18n.T","in":{"count":5,"key":"updates.ago.hours","lang":"it"},"out":"5 ore fa"}
+{"err":null,"fn":"i18n.T","in":{"key":"week.summary","lang":"en"},"out":"Average {{.Count}} <Kcal> kcal per day, <no value> planned days"}
+{"err":null,"fn":"i18n.T","in":{"key":"plan.variants","lang":"it"},"out":"<no value> varianti"}

@@ -1,0 +1,31 @@
+{"err":null,"fn":"time.Parse.clock","in":{"text":""},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":":"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"9:05"},"out":"09:05"}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"09:05"},"out":"09:05"}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"9:5"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"0:00"},"out":"00:00"}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"00:00"},"out":"00:00"}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"23:59"},"out":"23:59"}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"24:00"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"12:60"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"012:30"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"12:300"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"-1:00"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"+1:00"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":" 9:05"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"9:05 "},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"9:05:00"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"09.05"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"0905"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"9:05pm"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"٩:05"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"22:13"},"out":"22:13"}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"22:80"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"18:21"},"out":"18:21"}
+{"err":null,"fn":"time.Parse.clock","in":{"text":" 1:58"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"17:34"},"out":"17:34"}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"7:56"},"out":"07:56"}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"11:61"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":" 3:39"},"out":null}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"14:15"},"out":"14:15"}
+{"err":null,"fn":"time.Parse.clock","in":{"text":"67:46"},"out":null}

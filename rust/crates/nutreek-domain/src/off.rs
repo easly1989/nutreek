@@ -12,6 +12,8 @@ use regex::Regex;
 use serde::{Deserialize, Deserializer};
 use serde_json::value::RawValue;
 
+use crate::number::parse_float;
+
 const MAX_KCAL: f64 = 900.0;
 const MAX_MACROS_G: f64 = 105.0;
 const MAX_SERVING_G: f64 = 1000.0;
@@ -177,20 +179,14 @@ impl Nutrient {
 fn flexible(raw: Option<&Raw>) -> Option<f64> {
     let raw = raw?.as_ref()?.get();
     if raw.starts_with('"') {
-        return go_float(&serde_json::from_str::<String>(raw).ok()?);
+        return parse_float(&serde_json::from_str::<String>(raw).ok()?);
     }
-    go_float(raw)
-}
-
-/// Go's `ParseFloat` for decimal text: a finite text too large for an `f64` is an error.
-fn go_float(s: &str) -> Option<f64> {
-    let v: f64 = s.parse().ok()?;
-    (v.is_finite() || !s.contains(|c: char| c.is_ascii_digit())).then_some(v)
+    parse_float(raw)
 }
 
 /// A number with a dot or a comma.
 fn decimal(s: &str) -> Option<f64> {
-    go_float(&s.replace(',', "."))
+    parse_float(&s.replace(',', "."))
 }
 
 /// The weight of one piece, from a pack size such as "150 g" or "6 x 25 g".
