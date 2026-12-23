@@ -1,0 +1,19 @@
+{"err":null,"fn":"app.similarNames","in":{"a":"","b":""},"out":false}
+{"err":null,"fn":"app.similarNames","in":{"a":"Pasta","b":"Pasta integrale"},"out":false}
+{"err":null,"fn":"app.similarNames","in":{"a":"Pasta","b":"PASTA (500 g)"},"out":true}
+{"err":null,"fn":"app.similarNames","in":{"a":"Grana Padano","b":"Grana Padano DOP"},"out":true}
+{"err":null,"fn":"app.similarNames","in":{"a":"a b","b":"a b"},"out":false}
+{"err":null,"fn":"app.similarNames","in":{"a":"Caffè","b":"caffe"},"out":true}
+{"err":null,"fn":"app.similarNames","in":{"a":"uno due tre quattro","b":"uno due tre cinque"},"out":false}
+{"err":null,"fn":"app.similarNames","in":{"a":"uno due tre quattro cinque","b":"uno due tre quattro sei"},"out":false}
+{"err":null,"fn":"app.similarNames","in":{"a":"Latte)","b":"(x) latte"},"out":true}
+{"err":null,"fn":"app.similarNames","in":{"a":"","b":"ß Padano ß pasta"},"out":false}
+{"err":null,"fn":"app.similarNames","in":{"a":"","b":"bio di Olio"},"out":false}
+{"err":null,"fn":"app.similarNames","in":{"a":"integrale","b":") d'oliva Pasta ) caffe"},"out":false}
+{"err":null,"fn":"app.similarNames","in":{"a":"","b":"di"},"out":false}
+{"err":null,"fn":"app.similarNames","in":{"a":"pasta","b":""},"out":false}
+{"err":null,"fn":"app.similarNames","in":{"a":"Pasta Pasta","b":"integrale"},"out":false}
+{"err":null,"fn":"app.similarNames","in":{"a":"Müsli caffe Caffè","b":"l'olio ) Pasta latte pasta"},"out":false}
+{"err":null,"fn":"app.similarNames","in":{"a":"pasta","b":"integrale d'oliva"},"out":false}
+{"err":null,"fn":"app.similarNames","in":{"a":"bio Caffè ( Grana","b":"integrale"},"out":false}
+{"err":null,"fn":"app.similarNames","in":{"a":"con Müsli caffe","b":""},"out":false}

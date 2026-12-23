@@ -118,3 +118,8 @@ impl Water {
         (self.ml.saturating_mul(100) / self.target_ml).min(100)
     }
 }
+
+/// Water typed in the diary, in one go. The API takes any amount above 0 (quirk of Go, kept).
+pub fn is_water(ml: i64) -> bool {
+    (1..=3000).contains(&ml)
+}

@@ -47,15 +47,21 @@ pub fn bmr(weight_kg: f64, height_cm: f64, age: i64, sex: Option<Sex>) -> f64 {
     }
 }
 
-pub fn activity_factor(code: &str) -> f64 {
+/// `None` for a code that is not a level.
+pub fn known_activity_factor(code: &str) -> Option<f64> {
     match code {
-        "sedentary" => 1.2,
-        "light" => 1.375,
-        "moderate" => 1.55,
-        "active" => 1.725,
-        "athlete" => 1.9,
-        _ => 1.4,
+        "sedentary" => Some(1.2),
+        "light" => Some(1.375),
+        "moderate" => Some(1.55),
+        "active" => Some(1.725),
+        "athlete" => Some(1.9),
+        _ => None,
     }
+}
+
+/// For the profile. The report of the measured expenditure has another default (DV-12).
+pub fn activity_factor(code: &str) -> f64 {
+    known_activity_factor(code).unwrap_or(1.4)
 }
 
 pub fn tdee(bmr: f64, factor: f64) -> f64 {
@@ -90,4 +96,14 @@ pub fn can_compute_indices(
     };
     let missing = weight <= 0.0 || height <= 0.0 || born <= 0;
     !missing && (5..=130).contains(&year.saturating_sub(born))
+}
+
+/// A weight typed in the diary.
+pub fn is_weight(kg: f64) -> bool {
+    kg > 0.0 && kg < 500.0
+}
+
+/// A weight sent to the API, which takes 500 too (quirk of Go, kept).
+pub fn is_api_weight(kg: f64) -> bool {
+    kg > 0.0 && kg <= 500.0
 }

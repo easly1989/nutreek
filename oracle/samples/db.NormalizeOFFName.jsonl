@@ -1,0 +1,37 @@
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":""},"out":""}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":" "},"out":""}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"YOGURT GRECO 0%"},"out":"Yogurt greco 0%"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"YOGURT GRECo"},"out":"YOGURT GRECo"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"ÈÈÈÈ"},"out":"Èèèè"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"ABC"},"out":"ABC"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"ABCD"},"out":"Abcd"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"ab  cd\t\n e"},"out":"Ab cd e"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"latte, ;:-."},"out":"Latte"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"ßtraße"},"out":"ßtraße"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"ǆ"},"out":"Ǆ"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"éclair"},"out":"Éclair"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"..."},"out":""}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"-- x --"},"out":"-- x"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"ΣΑΣΣ"},"out":"Σασσ"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"ᾀᾗᾧᾳῃῳᾈ"},"out":"ᾈᾗᾧᾳῃῳᾈ"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"ὒΐŉǰ"},"out":"ὒΐŉǰ"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"İSTANBUL"},"out":"Istanbul"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"中文中文中文"},"out":"中文中文中文"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":" Latte intero "},"out":"Latte intero"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"out":"Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"èèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèè"},"out":"Èèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèè"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. b"},"out":"Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa."}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"1234 5678"},"out":"1234 5678"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"A1B2C3D4"},"out":"A1b2c3d4"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"ªªªª"},"out":"ªªªª"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"ⅣⅣⅣⅣ"},"out":"ⅣⅣⅣⅣ"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":",  ½"},"out":", ½"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"\t bio Latte D'ITALIA OR -"},"out":"Bio Latte D'ITALIA OR"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"-  OR  Grana/Padano  ,"},"out":"- OR Grana/Padano"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"OR ."},"out":"OR"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"perché  \t"},"out":"Perché"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"ÈdellaD'ITALIA１２½"},"out":"ÈdellaD'ITALIA１２½"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":".  １２  Latte  intero  ,"},"out":". １２ Latte intero"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"½ - intero D'ITALIA １２"},"out":"½ - intero D'ITALIA １２"}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":""},"out":""}
+{"err":null,"fn":"db.NormalizeOFFName","in":{"name":"½ \t . D'ITALIA"},"out":"½ . d'italia"}

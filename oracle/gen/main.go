@@ -158,6 +158,10 @@ func generate(seed uint64, n int) (map[string]*bytes.Buffer, error) {
 	if err := g.premium(); err != nil {
 		return nil, err
 	}
+	g.rules()
+	if err := g.database(); err != nil {
+		return nil, err
+	}
 	return g.files, nil
 }
 

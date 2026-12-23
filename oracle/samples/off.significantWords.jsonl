@@ -1,0 +1,41 @@
+{"err":null,"fn":"off.significantWords","in":{"text":""},"out":[]}
+{"err":null,"fn":"off.significantWords","in":{"text":" "},"out":[]}
+{"err":null,"fn":"off.significantWords","in":{"text":"YOGURT GRECO 0%"},"out":["yogurt","greco"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"YOGURT GRECo"},"out":["yogurt","greco"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"ÈÈÈÈ"},"out":["èèèè"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"ABC"},"out":[]}
+{"err":null,"fn":"off.significantWords","in":{"text":"ABCD"},"out":["abcd"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"ab  cd\t\n e"},"out":[]}
+{"err":null,"fn":"off.significantWords","in":{"text":"latte, ;:-."},"out":["latte"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"ßtraße"},"out":["ßtraße"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"ǆ"},"out":[]}
+{"err":null,"fn":"off.significantWords","in":{"text":"éclair"},"out":["éclair"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"..."},"out":[]}
+{"err":null,"fn":"off.significantWords","in":{"text":"-- x --"},"out":[]}
+{"err":null,"fn":"off.significantWords","in":{"text":"ΣΑΣΣ"},"out":["σασσ"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"ᾀᾗᾧᾳῃῳᾈ"},"out":["ᾀᾗᾧᾳῃῳᾀ"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"ὒΐŉǰ"},"out":["ὒΐŉǰ"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"İSTANBUL"},"out":["istanbul"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"中文中文中文"},"out":["中文中文中文"]}
+{"err":null,"fn":"off.significantWords","in":{"text":" Latte intero "},"out":["latte intero"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"out":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"èèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèè"},"out":["èèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèè"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. b"},"out":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"1234 5678"},"out":["1234","5678"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"A1B2C3D4"},"out":["a1b2c3d4"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"ªªªª"},"out":["ªªªª"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"ⅣⅣⅣⅣ"},"out":["ⅳⅳⅳⅳ"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"è è però"},"out":["però"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"abc "},"out":[]}
+{"err":null,"fn":"off.significantWords","in":{"text":" ab  x"},"out":[]}
+{"err":null,"fn":"off.significantWords","in":{"text":"la le lo"},"out":[]}
+{"err":null,"fn":"off.significantWords","in":{"text":"\"x\" ,"},"out":[]}
+{"err":null,"fn":"off.significantWords","in":{"text":"Grana/Padano È (DOP)"},"out":["grana","padano","dop)"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"\t LATTE ½"},"out":["latte"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"intero"},"out":["intero"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"(DOP) D'ITALIA perché intero Grana/Padano È"},"out":["dop)","d'italia","perché","intero","grana","padano"]}
+{"err":null,"fn":"off.significantWords","in":{"text":"\"x\" OR OR"},"out":[]}
+{"err":null,"fn":"off.significantWords","in":{"text":"È ,"},"out":[]}
+{"err":null,"fn":"off.significantWords","in":{"text":"."},"out":[]}
+{"err":null,"fn":"off.significantWords","in":{"text":"Grana/Padano \t ½ \"x\" intero"},"out":["grana","padano","intero"]}
+{"err":null,"fn":"off.significantWords","in":{"text":""},"out":[]}

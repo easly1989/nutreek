@@ -136,7 +136,7 @@ Every difference found by T5 is classified once. Anything not in this register i
 | DV-13 | Rate limiter state (DEF-11) | memory only | per-IP windows identical; failure counters per account survive restarts | restart test |
 | DV-14 | Withdrawn 2026-12-22 (`15`): reverse proxy is mandatory | the binary can serve a bare port | **no difference**: a bare port works as in Go | header tests run against the bare port, equal to Go |
 | DV-15 | Non-finite floats | a stored `NaN` or infinity is read and flows into the totals | rejected when the row is decoded, with an error that names the row; the value is not changed | fixture row with an infinity (SQLite stores `NaN` as NULL); `inspect` counts such rows before the cutover, 0 expected |
-| DV-16 | Order of summation in shopping totals | Go iterates over a map, so the last bits of a total can differ between two runs | one fixed order (ascending ingredient id, then source order) | equal after display rounding, and within 1e-9 relative on the raw value |
+| DV-16 | Order of summation in shopping totals | Go iterates over a map, so the last bits of a total can differ between two runs where three or more rows are merged into one | one fixed order (ascending ingredient id, then source order) | bit-exact otherwise; there, equal after display rounding, and within 1e-9 relative on the raw value |
 
 Rule: a fix is never combined with the port of the same code in one step. Port to green parity, then change behaviour behind a row of this register.
 

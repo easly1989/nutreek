@@ -1,0 +1,39 @@
+{"err":null,"fn":"off.ThumbURL","in":{"url":""},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/x.jpg"},"out":"https://images.openfoodfacts.org/images/x.jpg"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"HTTPS://images.openfoodfacts.org/images/x.jpg"},"out":"https://images.openfoodfacts.org/images/x.jpg"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":" https://static.openfoodfacts.org/images/x.jpg "},"out":"https://images.openfoodfacts.org/images/x.jpg"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"http://images.openfoodfacts.org/images/x.jpg"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org:443/images/x.jpg"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org:/images/x.jpg"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://u@images.openfoodfacts.org/images/x.jpg"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://IMAGES.openfoodfacts.org/images/x.jpg"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://evil.test/images/x.jpg"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/../x"},"out":"https://images.openfoodfacts.org/images/../x"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/other/x.jpg"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/%69mages/x.jpg"},"out":"https://images.openfoodfacts.org/%69mages/x.jpg"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/a b.jpg"},"out":"https://images.openfoodfacts.org/images/a%20b.jpg"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/è.jpg"},"out":"https://images.openfoodfacts.org/images/%C3%A8.jpg"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/%C3%A8.jpg"},"out":"https://images.openfoodfacts.org/images/%C3%A8.jpg"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/%zz.jpg"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/x.jpg?"},"out":"https://images.openfoodfacts.org/images/x.jpg?"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/x.jpg?a=b c&d=<>"},"out":"https://images.openfoodfacts.org/images/x.jpg?a=b c&d=<>"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/x.jpg#f"},"out":"https://images.openfoodfacts.org/images/x.jpg#f"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/x.jpg#a b%20"},"out":"https://images.openfoodfacts.org/images/x.jpg#a%20b%20"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/x.jpg#"},"out":"https://images.openfoodfacts.org/images/x.jpg"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/x.jpg??"},"out":"https://images.openfoodfacts.org/images/x.jpg??"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/[x]\"<>^`{|}\\.jpg"},"out":"https://images.openfoodfacts.org/images/%5Bx%5D%22%3C%3E%5E%60%7B%7C%7D%5C.jpg"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/!'()*;.jpg"},"out":"https://images.openfoodfacts.org/images/!'()*;.jpg"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/a%2Fb c"},"out":"https://images.openfoodfacts.org/images/a/b%20c"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"//images.openfoodfacts.org/images/x"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/\u0001"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://other.openfoodfacts.org!/images//images/? /images/ "},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://static.openfoodfacts.org"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org#[%20/images/a(%20"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.orgè[!"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://static.openfoodfacts.org/images/"},"out":"https://images.openfoodfacts.org/images/"}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://other.openfoodfacts.org+"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://other.openfoodfacts.org\"(+[/images/è"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://static.openfoodfacts.org%/images/ %20è"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org/images/a/!%!"},"out":""}
+{"err":null,"fn":"off.ThumbURL","in":{"url":"https://images.openfoodfacts.org"},"out":""}

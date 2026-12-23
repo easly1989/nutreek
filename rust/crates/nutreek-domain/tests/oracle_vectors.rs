@@ -21,15 +21,11 @@ use nutreek_domain::tdee::{self, WeighIn};
 use nutreek_domain::workout::workout_kcal;
 use serde_json::Value;
 
-/// Functions not ported yet, and `isBlockedIP`: the new app has the one guard of `publicOnly`.
-const NOT_CHECKED: [&str; 6] = [
-    "app.HasFeature",
-    "domain.Subscription.IsActive",
-    "off.NormalizeBarcode",
-    "recipeimport.isBlockedIP",
-    "updates.IsRelease",
-    "updates.newer",
-];
+#[path = "oracle/rules.rs"]
+mod rules;
+
+/// The new app has the one guard of `publicOnly`.
+const NOT_CHECKED: [&str; 1] = ["recipeimport.isBlockedIP"];
 
 fn dir() -> PathBuf {
     std::env::var_os("NUTREEK_VECTORS").map_or_else(
@@ -105,7 +101,11 @@ fn ingredient(v: &Value) -> Ingredient {
     Ingredient {
         id: v["ID"].as_i64().unwrap_or_default(),
         name: v["Name"].as_str().unwrap_or_default().to_owned(),
-        unit: Unit::Gram,
+        unit: if v["Unit"] == "ml" {
+            Unit::Milliliter
+        } else {
+            Unit::Gram
+        },
         per_100: Macros {
             kcal: float(&v["KcalPer100"]),
             protein: float(&v["ProteinPer100"]),
@@ -407,13 +407,6 @@ fn seeded_plans_match_the_oracle() {
 
 #[test]
 fn household_matches_the_oracle() {
-    let person = |v: &Value| Person {
-        ratio: float(&v["Ratio"]),
-        quantities: by_id(&v["Quantities"])
-            .map(|(id, q)| (id, float(q)))
-            .collect(),
-        skipped: by_id(&v["Skipped"]).map(|(id, _)| id).collect(),
-    };
     vectors("household.Ratio", |i, out| {
         same(
             household::ratio(float(&i["person"]), float(&i["base"])),
@@ -447,6 +440,16 @@ fn household_matches_the_oracle() {
     });
 }
 
+fn person(v: &Value) -> Person {
+    Person {
+        ratio: float(&v["Ratio"]),
+        quantities: by_id(&v["Quantities"])
+            .map(|(id, q)| (id, float(q)))
+            .collect(),
+        skipped: by_id(&v["Skipped"]).map(|(id, _)| id).collect(),
+    }
+}
+
 /// The entries of a Go map with ids as keys.
 fn by_id(v: &Value) -> impl Iterator<Item = (i64, &Value)> {
     let entries = v.as_object().into_iter().flatten();
@@ -469,7 +472,15 @@ fn product_numbers_match_the_oracle() {
             product: Option<off::RawProduct>,
         }
         let answer: Answer = serde_json::from_str(i["body"].as_str().unwrap()).unwrap();
-        let got = answer.product.unwrap_or_default().numbers();
+        let product = answer.product.unwrap_or_default();
+        let got = product.texts();
+        let want = |name: &str| out[name].as_str().unwrap_or_default();
+        // The lookup puts the code asked for where the product has none.
+        assert!(got.code == want("Code") || got.code.is_empty());
+        assert_eq!((&*got.name, &*got.brand), (want("Name"), want("Brand")));
+        assert_eq!(got.quantity, want("Quantity"));
+        assert_eq!(got.image_url, want("ImageURL"));
+        let got = product.numbers();
         same(got.kcal, &out["Kcal"]);
         same(got.protein, &out["Protein"]);
         same(got.carbs, &out["Carbs"]);
@@ -676,7 +687,10 @@ fn refused_addresses_match_go_after_the_pin() {
 /// A new vector file must be checked above or listed as not checked.
 #[test]
 fn no_vector_is_forgotten() {
-    let source = include_str!("oracle_vectors.rs");
+    let source = concat!(
+        include_str!("oracle_vectors.rs"),
+        include_str!("oracle/rules.rs")
+    );
     for entry in fs::read_dir(dir()).unwrap() {
         let name = entry.unwrap().file_name().into_string().unwrap();
         let function = name.trim_end_matches(".jsonl");

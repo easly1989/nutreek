@@ -1,0 +1,28 @@
+{"err":null,"fn":"app.userItemQuantity","in":{"text":""},"out":{"amount":"","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"3 pz"},"out":{"amount":"","pieces":3}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":" 3 pz "},"out":{"amount":"","pieces":3}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"3  pz"},"out":{"amount":"3  pz","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"3pz"},"out":{"amount":"3pz","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"0 pz"},"out":{"amount":"0 pz","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"-1 pz"},"out":{"amount":"-1 pz","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"0.01 pz"},"out":{"amount":"","pieces":1}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"2,02 pz"},"out":{"amount":"","pieces":2}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"2.06 pz"},"out":{"amount":"","pieces":3}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"250 g"},"out":{"amount":"250 g","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"un po' pz"},"out":{"amount":"un po' pz","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"3 pz abbondanti"},"out":{"amount":"3 pz abbondanti","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"1e202 pz"},"out":{"amount":"","pieces":1}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"inf pz"},"out":{"amount":"","pieces":1}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"NaN pz"},"out":{"amount":"NaN pz","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"1e400 pz"},"out":{"amount":"1e400 pz","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"3 PZ"},"out":{"amount":"3 PZ","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"6 g"},"out":{"amount":"6 g","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"0 ml"},"out":{"amount":"0 ml","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"18.5 ml"},"out":{"amount":"18.5 ml","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"18 pz"},"out":{"amount":"","pieces":18}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"10 ml"},"out":{"amount":"10 ml","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"7 g"},"out":{"amount":"7 g","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"7 g"},"out":{"amount":"7 g","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"13.7 g"},"out":{"amount":"13.7 g","pieces":0}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"18.3 pz"},"out":{"amount":"","pieces":19}}
+{"err":null,"fn":"app.userItemQuantity","in":{"text":"19 pz"},"out":{"amount":"","pieces":19}}

@@ -1,0 +1,7 @@
+{"err":null,"fn":"db.NormalizeOFFBrand","in":{"brand":""},"out":null}
+{"err":null,"fn":"db.NormalizeOFFBrand","in":{"brand":" "},"out":null}
+{"err":null,"fn":"db.NormalizeOFFBrand","in":{"brand":","},"out":null}
+{"err":null,"fn":"db.NormalizeOFFBrand","in":{"brand":" ,Acme"},"out":null}
+{"err":null,"fn":"db.NormalizeOFFBrand","in":{"brand":"Acme"},"out":"Acme"}
+{"err":null,"fn":"db.NormalizeOFFBrand","in":{"brand":" Acme  Food , Other"},"out":"Acme Food"}
+{"err":null,"fn":"db.NormalizeOFFBrand","in":{"brand":" Acme "},"out":"Acme"}

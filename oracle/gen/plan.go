@@ -13,7 +13,6 @@ import (
 
 func (g *gen) tdee() {
 	zones := []*time.Location{time.UTC, time.UTC, time.FixedZone("", 3600), time.FixedZone("", -5*3600)}
-	monday := time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)
 	week := func() tdee.WeekData {
 		return tdee.WeekData{AvgKcal: g.x(800, 4000), StartWeight: g.x(50, 120), EndWeight: g.x(50, 120)}
 	}

@@ -1,7 +1,11 @@
-//! R-12 of specs/planner-adherence.md: the plan generator.
+//! R-12 and R-13 of specs/planner-adherence.md: the plan generator.
+
+use std::collections::HashMap;
+
+use jiff::{civil::Date, tz::TimeZone};
 
 use crate::go_rand::GoRand;
-use crate::nutrition::Macros;
+use crate::nutrition::{Macros, PlanItem, variation_total};
 
 #[derive(Clone, Debug)]
 pub struct Variation {
@@ -78,4 +82,68 @@ fn score(m: Macros, share: Macros, target: Macros) -> f64 {
         }
     }
     s
+}
+
+/// A meal of the nutritionist's plan: its name and its variations, by id.
+pub type MealType = (String, Vec<(i64, Vec<PlanItem>)>);
+
+/// Why a week is not generated: the first that applies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    NoTarget,
+    WeekNotEmpty,
+    /// No variation has food.
+    NothingToPick,
+}
+
+/// A meal of the new week. Its place in the day is its position among the meals of that day.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewMeal {
+    /// 0 is Monday.
+    pub day: usize,
+    pub name: String,
+    pub variation: i64,
+}
+
+/// The meals of the week of `monday`. `per_serving` has the recipes the user can see; another one
+/// counts for nothing.
+pub fn generate_week(
+    plan: &[MealType],
+    per_serving: &HashMap<i64, Macros>,
+    target: Macros,
+    week_is_empty: bool,
+    monday: Date,
+) -> Result<Vec<NewMeal>, Refusal> {
+    if target.kcal <= 0.0 {
+        return Err(Refusal::NoTarget);
+    }
+    if !week_is_empty {
+        return Err(Refusal::WeekNotEmpty);
+    }
+    let slots = plan.iter().map(|(name, variations)| {
+        let filled = variations.iter().filter(|(_, items)| !items.is_empty());
+        let variations = filled.map(|(id, items)| Variation {
+            id: *id,
+            macros: variation_total(items, per_serving),
+        });
+        Slot {
+            name: name.clone(),
+            variations: variations.collect(),
+        }
+    });
+    let slots: Vec<_> = slots.filter(|s| !s.variations.is_empty()).collect();
+    if slots.is_empty() {
+        return Err(Refusal::NothingToPick);
+    }
+    let midnight = TimeZone::UTC.to_timestamp(monday.at(0, 0, 0, 0));
+    let seed = midnight.map_or(0, |at| at.as_second());
+    let week = generate(&[&slots[..]; 7], target, seed);
+    let meals = week.iter().enumerate().flat_map(|(day, picks)| {
+        picks.iter().map(move |pick| NewMeal {
+            day,
+            name: pick.slot.to_owned(),
+            variation: pick.variation.id,
+        })
+    });
+    Ok(meals.collect())
 }

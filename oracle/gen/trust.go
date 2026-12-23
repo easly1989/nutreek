@@ -11,12 +11,9 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/pressly/goose/v3"
 
 	"github.com/amon2126/nutreek/internal/app"
 	"github.com/amon2126/nutreek/internal/config"
@@ -196,6 +193,15 @@ func (g *gen) off() {
 	set(func(_, _, fat obj) { fat["unit"] = nil })
 	set(func(_, _, fat obj) { fat["value"] = nil })
 	product(obj{"nutrition": obj{"aggregated_set": nil}})
+	// Fields in another case or written twice: the last one that is not null counts.
+	for _, p := range []string{`"Brands":"A"`, `"brands":"A","brands":"B"`, `"BRANDS":"A","brands":"B"`, `"brands":"A","Brands":"B"`, `"brands":"A","brands":null`, `"brands":1,"brands":"B"`, `"brands":"\ud83c"`,
+		`"Quantity":"150 g","SERVING_QUANTITY":30,"serving_quantity":null`, `"nutrition":{"Aggregated_Set":{"PER":"100g","Nutrients":{"fat":{"Value":6,"VALUE":7,"Unit":"g"}}}}`} {
+		get("4006381333931", 200, `{"status":1,"product":{"code":"4006381333931",`+p+`}}`)
+	}
+	for _, front := range []string{`"it":{"rev":1e400,"sizes":{"200":1}},"en":{"rev":"4","sizes":{"200":{}}}`, `"it":{"rev":"1e400","sizes":{"200":1}},"en":{"rev":4,"sizes":{"200":{}}}`, `"it":{"rev":"x"},"en":{"rev":4,"sizes":{"200":{}}}`,
+		`"it":{"rev":""},"en":{"rev":4,"sizes":{"200":{}}}`, `"it":{"rev":" 4"},"en":{"rev":4,"sizes":{"200":{}}}`, `"it":{"rev":true},"en":{"rev":4,"sizes":{"200":{}}}`, `"it":{"rev":5,"Rev":6,"sizes":{"200":1e400}}`, `"it":null,"de":{"rev":4.0,"sizes":{"200":{}}},"fr":{"rev":4,"sizes":{"200":null}}`} {
+		get("4006381333931", 200, `{"status":1,"product":{"code":"4006381333931","images":{"selected":{"front":{`+front+`}}}}}`)
+	}
 	for range g.n {
 		product(g.offProduct())
 	}
@@ -336,24 +342,16 @@ func (g *gen) semver() error {
 // be read come first, and one process runs this once.
 func (g *gen) premium() error {
 	ctx := context.Background()
-	dir, err := os.MkdirTemp("", "oracle-gen")
+	store, closeAll, err := openStore(ctx)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	store, err := db.Open(filepath.Join(dir, "gen.db"))
+	defer closeAll()
+	closed, removeClosed, err := openStore(ctx)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = store.Close() }()
-	goose.SetLogger(goose.NopLogger())
-	if err := store.Migrate(ctx); err != nil {
-		return err
-	}
-	closed, err := db.Open(filepath.Join(dir, "closed.db"))
-	if err != nil {
-		return err
-	}
+	defer removeClosed()
 	if err := closed.Close(); err != nil {
 		return err
 	}

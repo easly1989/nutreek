@@ -1,0 +1,43 @@
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":""},"out":""}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":" "},"out":""}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"YOGURT GRECO 0%"},"out":"\"YOGURT\"* \"GRECO\"* \"0\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"YOGURT GRECo"},"out":"\"YOGURT\"* \"GRECo\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"ÈÈÈÈ"},"out":"\"ÈÈÈÈ\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"ABC"},"out":"\"ABC\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"ABCD"},"out":"\"ABCD\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"ab  cd\t\n e"},"out":"\"ab\"* \"cd\"* \"e\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"latte, ;:-."},"out":"\"latte\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"ßtraße"},"out":"\"ßtraße\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"ǆ"},"out":"\"ǆ\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"éclair"},"out":"\"éclair\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"..."},"out":""}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"-- x --"},"out":"\"x\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"ΣΑΣΣ"},"out":"\"ΣΑΣΣ\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"ᾀᾗᾧᾳῃῳᾈ"},"out":"\"ᾀᾗᾧᾳῃῳᾈ\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"ὒΐŉǰ"},"out":"\"ὒΐŉǰ\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"İSTANBUL"},"out":"\"İSTANBUL\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"中文中文中文"},"out":"\"中文中文中文\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":" Latte intero "},"out":"\"Latte\"* \"intero\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"out":"\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"èèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèè"},"out":"\"èèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèè\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. b"},"out":"\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"* \"b\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"1234 5678"},"out":"\"1234\"* \"5678\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"A1B2C3D4"},"out":"\"A1B2C3D4\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"ªªªª"},"out":"\"ªªªª\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"ⅣⅣⅣⅣ"},"out":""}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"all'avena"},"out":"\"all\"* \"avena\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"\"grana\" NOT padano*"},"out":"\"grana\"* \"NOT\"* \"padano\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"col:x"},"out":"\"col\"* \"x\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"a\u0000b"},"out":"\"a\"* \"b\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"é"},"out":"\"e\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"٣ x²"},"out":"\"٣\"* \"x\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"Grana/Padano È LATTE a*"},"out":"\"Grana\"* \"Padano\"* \"È\"* \"LATTE\"* \"a\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"(DOP) bio OR １２ \"x\" Grana/Padano"},"out":"\"DOP\"* \"bio\"* \"OR\"* \"１２\"* \"x\"* \"Grana\"* \"Padano\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"Latte 0% È È"},"out":"\"Latte\"* \"0\"* \"È\"* \"È\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"OR １２ (DOP) - \"x\" D'ITALIA"},"out":"\"OR\"* \"１２\"* \"DOP\"* \"x\"* \"D\"* \"ITALIA\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":", \"x\" \"x\" (DOP) ½"},"out":"\"x\"* \"x\"* \"DOP\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"perché (DOP) １２ 0%"},"out":"\"perché\"* \"DOP\"* \"１２\"* \"0\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":""},"out":""}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"- perché D'ITALIA intero"},"out":"\"perché\"* \"D\"* \"ITALIA\"* \"intero\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"(DOP)"},"out":"\"DOP\"*"}
+{"err":null,"fn":"off.buildFTSMatch","in":{"text":"\"x\""},"out":"\"x\"*"}

@@ -1,0 +1,8 @@
+{"err":null,"fn":"off.FrontImageURL","in":{"barcode":"","lang":"it","rev":"4"},"out":""}
+{"err":null,"fn":"off.FrontImageURL","in":{"barcode":" 4006381333931 ","lang":"it","rev":"4"},"out":"https://images.openfoodfacts.org/images/products/400/638/133/3931/front_it.4.200.jpg"}
+{"err":null,"fn":"off.FrontImageURL","in":{"barcode":"96385074","lang":"it","rev":"4"},"out":"https://images.openfoodfacts.org/images/products/000/009/638/5074/front_it.4.200.jpg"}
+{"err":null,"fn":"off.FrontImageURL","in":{"barcode":"1","lang":"it","rev":"4"},"out":"https://images.openfoodfacts.org/images/products/000/000/000/0001/front_it.4.200.jpg"}
+{"err":null,"fn":"off.FrontImageURL","in":{"barcode":"40063813339310000","lang":"it","rev":"4"},"out":"https://images.openfoodfacts.org/images/products/400/638/133/39310000/front_it.4.200.jpg"}
+{"err":null,"fn":"off.FrontImageURL","in":{"barcode":"4006a","lang":"it","rev":"4"},"out":""}
+{"err":null,"fn":"off.FrontImageURL","in":{"barcode":"-1","lang":"it","rev":"4"},"out":""}
+{"err":null,"fn":"off.FrontImageURL","in":{"barcode":"１２３","lang":"it","rev":"4"},"out":""}

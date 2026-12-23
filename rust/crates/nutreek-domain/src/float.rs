@@ -14,3 +14,13 @@ pub(crate) fn go_max(a: f64, b: f64) -> f64 {
 pub(crate) fn go_min(a: f64, b: f64) -> f64 {
     -go_max(-a, -b)
 }
+
+/// Go's `int(v)` on amd64: what does not fit is the smallest number.
+pub fn go_int(v: f64) -> i64 {
+    let limit = 2_f64.powi(63);
+    if v >= -limit && v < limit {
+        v as i64
+    } else {
+        i64::MIN
+    }
+}
