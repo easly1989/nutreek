@@ -9,7 +9,7 @@
 
 use std::time::Duration;
 
-use rusqlite::{Connection, TransactionBehavior, params};
+use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
 
 /// Words as the user types them. Each finds products of perf/gen or of `write`.
 const SEARCHES: [&str; 14] = [
@@ -62,7 +62,8 @@ fn main() -> rusqlite::Result<()> {
 
 /// The settings of Go's DSN (internal/db/store.go).
 fn open(file: &str) -> rusqlite::Result<Connection> {
-    let db = Connection::open(file)?;
+    // No CREATE: a mistyped path must fail, not give an empty database.
+    let db = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     db.busy_timeout(Duration::from_secs(5))?;
     db.pragma_update(None, "journal_mode", "WAL")?;
     db.pragma_update(None, "synchronous", "NORMAL")?;

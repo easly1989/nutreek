@@ -14,7 +14,7 @@
 - **`Vary`**: use `append`; Go sends `Cookie` twice.
 - **Compression**: the test has two types, the app six: take the list of `router.go`.
 - **Range**: Go does not compress an answer to a `Range` request; not covered here.
-- **Time limits**: `axum::serve` has none. Use hyper's `header_read_timeout` (also the idle limit), `RequestBodyTimeoutLayer` and a write limit (`tokio-io-timeout`). They do not limit a slow handler. Go has only the 10 s for the header, so any other value is new (DV-11).
+- **Time limits**: `axum::serve` has none. Use hyper's `header_read_timeout` (also the idle limit), `RequestBodyTimeoutLayer` and a write limit (`tokio-io-timeout`). They do not limit a slow handler. Go has only the 10 s for the header, so any other value is new (DV-11). Keeping those 10 s with 120 s idle needs an idle timer of our own, since hyper has one value for both.
 
 ## Deviations, accepted by the owner on 2026-12-23
 | Difference | Go | Rust | Why |
