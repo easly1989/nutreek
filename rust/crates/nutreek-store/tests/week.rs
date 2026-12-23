@@ -1,35 +1,11 @@
 //! The store on a database made by the Go migrations.
 
-use std::{fs, path::Path};
+mod common;
 
+use common::{migrated, user};
 use jiff::civil::date;
-use nutreek_domain::id::UserId;
 use nutreek_domain::nutrition::Food;
 use nutreek_store::{Error, Store};
-use rusqlite::Connection;
-
-/// Runs the "up" half of every goose migration, in order.
-fn migrated(path: &Path) -> Connection {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../internal/db/migrations");
-    let mut files: Vec<_> = fs::read_dir(dir)
-        .unwrap()
-        .map(|f| f.unwrap().path())
-        .filter(|f| f.extension().is_some_and(|e| e == "sql"))
-        .collect();
-    files.sort();
-    let conn = Connection::open(path).unwrap();
-    for file in files {
-        let sql = fs::read_to_string(&file).unwrap();
-        let up = sql.split("-- +goose Down").next().unwrap();
-        conn.execute_batch(up)
-            .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-    }
-    conn
-}
-
-fn user(id: i64) -> UserId {
-    UserId::new(id).unwrap()
-}
 
 #[test]
 fn reads_a_week_and_refuses_bad_numbers() {
