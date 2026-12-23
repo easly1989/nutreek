@@ -162,10 +162,15 @@ fn migrate(path: &Path, options: &Options, migrations: &[Migration]) -> Result<(
     // Unix drops the locks of the process on a file when any handle to it closes: this one is
     // opened before the connection, and is dropped after it.
     let mut file = File::open(path)?;
+    // Windows locks are mandatory, and SQLite's cover a page past 1 GiB that could not be read
+    // then: the hash is taken before the lock there.
+    let early = (cfg!(windows) && options.manifest.is_some())
+        .then(|| digest(&mut file))
+        .transpose()?;
     let mut conn = lock(path)?;
     let version = inspect(&conn)?.version;
     match (version, &options.manifest) {
-        (None, Some(manifest)) => check_source(&conn, &mut file, manifest)?,
+        (None, Some(manifest)) => check_source(&conn, &mut file, early, manifest)?,
         (Some(_), Some(manifest)) => check_stored(&conn, manifest)?,
         _ => {}
     }
@@ -204,7 +209,12 @@ fn lock(path: &Path) -> Result<Connection> {
 }
 
 /// The file must be the one of the backup: nothing was written to it since.
-fn check_source(conn: &Connection, file: &mut File, manifest: &Manifest) -> Result<()> {
+fn check_source(
+    conn: &Connection,
+    file: &mut File,
+    early: Option<String>,
+    manifest: &Manifest,
+) -> Result<()> {
     // What is committed in the -wal file only; a transaction that a stop cut off does not count.
     let frames: i64 = conn.query_row("PRAGMA wal_checkpoint(NOOP)", [], |r| r.get(1))?;
     if frames > 0 {
@@ -213,20 +223,27 @@ fn check_source(conn: &Connection, file: &mut File, manifest: &Manifest) -> Resu
                 .into(),
         ));
     }
-    let mut hash = Sha256::new();
-    let mut buffer = vec![0; 1 << 20];
-    loop {
-        match file.read(&mut buffer)? {
-            0 => break,
-            n => hash.update(&buffer[..n]),
-        }
-    }
-    if hex(&hash.finalize()) != manifest.source_sha256 {
+    let hash = match early {
+        Some(hash) => hash,
+        None => digest(file)?,
+    };
+    if hash != manifest.source_sha256 {
         return Err(Error::Refused(
             "the database changed since the backup of the manifest".into(),
         ));
     }
     Ok(())
+}
+
+fn digest(file: &mut File) -> Result<String> {
+    let mut hash = Sha256::new();
+    let mut buffer = vec![0; 1 << 20];
+    loop {
+        match file.read(&mut buffer)? {
+            0 => return Ok(hex(&hash.finalize())),
+            n => hash.update(&buffer[..n]),
+        }
+    }
 }
 
 /// After the first migration the file is no longer the one of the backup, so what was stored
@@ -681,7 +698,7 @@ mod tests {
         options.manifest.as_mut().unwrap().source_sha256 = hash(&path);
         let mut file = File::open(&path).unwrap();
         let ours = lock(&path).unwrap();
-        check_source(&ours, &mut file, options.manifest.as_ref().unwrap()).unwrap();
+        check_source(&ours, &mut file, None, options.manifest.as_ref().unwrap()).unwrap();
         let go = Connection::open(&path).unwrap();
         go.busy_timeout(std::time::Duration::ZERO).unwrap();
         assert!(go.execute_batch(write).is_err());

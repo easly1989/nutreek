@@ -78,9 +78,13 @@ pub fn prune(dir: &Path, keep: usize) -> Result<()> {
         if name.starts_with("nutreek-backup-") && name.ends_with(".db") && !entry.path().is_dir() {
             files.push(entry.path());
         } else if name.starts_with("nutreek-") && name.ends_with(".db.part") {
-            let age = entry.metadata()?.modified()?.elapsed();
-            if age.is_ok_and(|age| age > Duration::from_secs(3600)) {
-                fs::remove_file(entry.path())?;
+            // Gone between the listing and here: a backup that just finished renamed it.
+            let age = entry.metadata().and_then(|m| m.modified());
+            if age.is_ok_and(|t| t.elapsed().is_ok_and(|a| a > Duration::from_secs(3600))) {
+                match fs::remove_file(entry.path()) {
+                    Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
+                    _ => {}
+                }
             }
         }
     }
