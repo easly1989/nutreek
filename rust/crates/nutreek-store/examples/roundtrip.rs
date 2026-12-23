@@ -2,14 +2,20 @@
 //!
 //!     roundtrip write <file>    checks it, searches it, writes rows; prints the search results
 //!     roundtrip verify <file>   checks it again after the Go app has written to it
+//!     roundtrip adopt <file>    opens it with the store, as the new app will: the first migration, then
+//!                               the pages of every account
 //!     roundtrip probe <file>    for a copy of a real database: checks it, writes and removes one
 //!                               made-up product, checks it again; prints no data
 //!
 //! A panic is a failed check.
 
+use std::path::Path;
 use std::time::Duration;
 
+use nutreek_domain::id::UserId;
+use nutreek_store::*;
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
+use sha2::{Digest, Sha256};
 
 /// Words as the user types them. Each finds products of perf/gen or of `write`.
 const SEARCHES: [&str; 14] = [
@@ -29,11 +35,14 @@ const SEARCHES: [&str; 14] = [
     "nothing at all",
 ];
 
-fn main() -> rusqlite::Result<()> {
+fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().collect();
     let [_, mode, file] = args.as_slice() else {
-        panic!("roundtrip write|verify|probe <file>");
+        panic!("roundtrip write|verify|adopt|probe <file>");
     };
+    if mode == "adopt" {
+        return adopt(Path::new(file));
+    }
     let mut db = open(file)?;
     match mode.as_str() {
         "write" => {
@@ -57,7 +66,72 @@ fn main() -> rusqlite::Result<()> {
         }
         _ => panic!("unknown mode {mode}"),
     }
-    check(&db)
+    check(&db)?;
+    Ok(())
+}
+
+/// Every object of the schema but those that only one of the apps has.
+fn schema(c: &Connection) -> rusqlite::Result<Vec<(String, String)>> {
+    let sql = "SELECT name, COALESCE(sql, '') FROM sqlite_schema
+               WHERE tbl_name NOT IN ('schema_meta', 'goose_db_version') ORDER BY type, name";
+    let mut stmt = c.prepare(sql)?;
+    stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect()
+}
+
+fn adopt(file: &Path) -> Result<()> {
+    let dir = file.parent().expect("a file is in a directory");
+    let mut options = Options::new(dir.join("backups"));
+    let hash = Sha256::digest(std::fs::read(file)?);
+    options.manifest = Some(Manifest {
+        id: "roundtrip".into(),
+        source_sha256: hash.iter().map(|b| format!("{b:02x}")).collect(),
+    });
+    drop(Db::open(file, &options)?);
+    options.manifest = None;
+    let db = Db::open(file, &options)?;
+
+    let new = Db::open(&dir.join("new.db"), &Options::new(dir))?;
+    assert_eq!(
+        db.read_blocking(|c| Ok(schema(c)?))?,
+        new.read_blocking(|c| Ok(schema(c)?))?
+    );
+    let (rows, products) = db.read_blocking(|c| {
+        let mut rows = 0;
+        for account in users::list(c)? {
+            let user = UserId::new(account.id).expect("an id");
+            let mut weeks_of = c.prepare("SELECT id FROM weekly_plans WHERE user_id = ?")?;
+            let ids = weeks_of.query_map([account.id], |r| r.get(0))?;
+            for id in ids.collect::<rusqlite::Result<Vec<i64>>>()? {
+                rows += weeks::load(c, user, id)?
+                    .iter()
+                    .map(Vec::len)
+                    .sum::<usize>();
+            }
+            for r in recipes::list(c, user)? {
+                rows += recipes::get(c, user, r.id)?.items.len();
+            }
+            recipes::per_serving(c, user)?;
+            recipes::photo_etags(c, user)?;
+            for (list, _) in shopping::past_lists(c, user, jiff::civil::Date::MAX, 1000)? {
+                rows += shopping::load(c, user, list.id)?.items.len();
+            }
+            for plan in nutrition_plans::list(c, user)? {
+                rows += nutrition_plans::load(c, user, plan.id)?.len();
+            }
+            rows += weight::last(c, user, 1000)?.len();
+            rows += workout::recent(c, user, 1000)?.len();
+            rows += passkeys::list(c, user)?.len() + api_tokens::list(c, user)?.len();
+            subscriptions::get(c, user)?;
+            two_factor::get(c, user)?;
+        }
+        rows += ingredients::list(c)?.len();
+        backup::integrity(c)?;
+        Ok((rows, off::search(c, "pane", 20)?.len()))
+    })?;
+    assert!(rows > 0 && products > 0, "{rows} rows, {products} products");
+    eprintln!("the store opens the file: {rows} rows read, integrity_check is clean");
+    Ok(())
 }
 
 /// The settings of Go's DSN (internal/db/store.go).
@@ -98,28 +172,13 @@ fn check(db: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// The query of `SearchByName` (internal/off/client.go).
-fn search(db: &Connection, q: &str) -> rusqlite::Result<Vec<String>> {
-    let words = q.split(|c: char| !c.is_alphanumeric());
-    let words = words.filter(|w| !w.is_empty()).map(|w| format!("\"{w}\"*"));
-    let mut stmt = db.prepare(
-        "WITH hits AS MATERIALIZED (
-             SELECT p.barcode, p.product_name, p.brands,
-                    p.kcal_per_100, p.protein_per_100, p.carbs_per_100, p.fat_per_100,
-                    bm25(off_products_fts, 0.0, 1.0, 1.0, 0.5) AS rank
-             FROM off_products p JOIN off_products_fts fts ON fts.rowid = p.rowid
-             WHERE off_products_fts MATCH ? AND p.has_full_nutrients = 1
-         )
-         SELECT barcode, min(rank) AS rank FROM hits
-         GROUP BY lower(product_name), brands, kcal_per_100, protein_per_100, carbs_per_100, fat_per_100
-         ORDER BY rank LIMIT 20",
-    )?;
-    let rows = stmt.query_map([words.collect::<Vec<_>>().join(" ")], |r| r.get(0))?;
-    rows.collect()
+fn search(db: &Connection, q: &str) -> Result<Vec<String>> {
+    let found = off::search(db, q, 20)?;
+    Ok(found.into_iter().map(|p| p.barcode).collect())
 }
 
 /// An insert, an update and a delete through the triggers of the index, on a row of its own.
-fn probe(db: &mut Connection) -> rusqlite::Result<()> {
+fn probe(db: &mut Connection) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     tx.execute(
         "INSERT INTO off_products (barcode, product_name, has_full_nutrients, updated_at)
@@ -134,7 +193,7 @@ fn probe(db: &mut Connection) -> rusqlite::Result<()> {
     assert_eq!(search(&tx, "zzrustrenamed")?, ["rust-probe"]);
     tx.execute("DELETE FROM off_products WHERE barcode = 'rust-probe'", [])?;
     assert!(search(&tx, "zzrustrenamed")?.is_empty());
-    tx.commit()
+    Ok(tx.commit()?)
 }
 
 /// Rows in Go's formats: an insert, an update and a delete through the triggers of the index, and
