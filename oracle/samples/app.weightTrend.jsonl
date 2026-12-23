@@ -1,0 +1,40 @@
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"it","seconds":0},"out":"−1,6 kg"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"it","seconds":86400},"out":"−1,6 kg"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"it","seconds":129599},"out":"−1,6 kg"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"it","seconds":129600},"out":"−1,6 kg in 2 giorni"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"it","seconds":172800},"out":"−1,6 kg in 2 giorni"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"it","seconds":1123200},"out":"−1,6 kg in 13 giorni"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"it","seconds":1209600},"out":"−1,6 kg in 2 settimane"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"it","seconds":1468800},"out":"−1,6 kg in 2 settimane"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"it","seconds":1555200},"out":"−1,6 kg in 3 settimane"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"it","seconds":6048000},"out":"−1,6 kg in 10 settimane"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0x0000000000000000","lang":"it","seconds":604800},"out":"stabile"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0x3fa916872b020c4a","lang":"it","seconds":604800},"out":"stabile"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbfa916872b020c4a","lang":"it","seconds":604800},"out":"stabile"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0x3fa999999999999a","lang":"it","seconds":604800},"out":"+0,1 kg in 7 giorni"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0x3ff0000000000000","lang":"it","seconds":604800},"out":"+1 kg in 7 giorni"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"en","seconds":0},"out":"−1.6 kg"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"en","seconds":86400},"out":"−1.6 kg"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"en","seconds":129599},"out":"−1.6 kg"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"en","seconds":129600},"out":"−1.6 kg in 2 days"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"en","seconds":172800},"out":"−1.6 kg in 2 days"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"en","seconds":1123200},"out":"−1.6 kg in 13 days"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"en","seconds":1209600},"out":"−1.6 kg in 2 weeks"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"en","seconds":1468800},"out":"−1.6 kg in 2 weeks"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"en","seconds":1555200},"out":"−1.6 kg in 3 weeks"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff8cccccccccccd","lang":"en","seconds":6048000},"out":"−1.6 kg in 10 weeks"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0x0000000000000000","lang":"en","seconds":604800},"out":"steady"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0x3fa916872b020c4a","lang":"en","seconds":604800},"out":"steady"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbfa916872b020c4a","lang":"en","seconds":604800},"out":"steady"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0x3fa999999999999a","lang":"en","seconds":604800},"out":"+0.1 kg in 7 days"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0x3ff0000000000000","lang":"en","seconds":604800},"out":"+1 kg in 7 days"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0x4019e97a40ec35a4","lang":"en","seconds":1905240},"out":"+6.5 kg in 3 weeks"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xc010000000000000","lang":"it","seconds":4258219},"out":"−4 kg in 7 settimane"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0x4021fd47d411630e","lang":"it","seconds":6828360},"out":"+9 kg in 11 settimane"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xc00fd713fd70f22c","lang":"it","seconds":3314736},"out":"−4 kg in 5 settimane"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xc010000000000000","lang":"it","seconds":7210328},"out":"−4 kg in 12 settimane"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0x401574644aad36e6","lang":"it","seconds":1594292},"out":"+5,4 kg in 3 settimane"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0x4001ff2d56a8895c","lang":"en","seconds":5337726},"out":"+2.2 kg in 9 weeks"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xc022cccccccccccd","lang":"en","seconds":8355303},"out":"−9.4 kg in 14 weeks"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0x401199999999999a","lang":"en","seconds":6372737},"out":"+4.4 kg in 11 weeks"}
+{"err":null,"fn":"app.weightTrend","in":{"delta":"0xbff0000000000000","lang":"it","seconds":5408209},"out":"−1 kg in 9 settimane"}

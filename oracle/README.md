@@ -31,7 +31,7 @@ easly1989/nutreek#394 made the outbound address guard stricter and gave recipe i
 ## Vectors: `gen`
 
 ```bash
-go run ./oracle/gen --seed 1 --out <dir>            # 1000 random cases per function, about 36 MB
+go run ./oracle/gen --seed 1 --out <dir>            # 1000 random cases per function, about 72 MB
 go run ./oracle/gen --seed 1 --n 10 --out oracle/samples   # the committed sample
 go test ./oracle/...                                # two runs, same bytes as the sample
 ```
@@ -40,7 +40,7 @@ The generator refuses a build other than `GOARCH=amd64 GOAMD64=v1`. The test fai
 committed sample is stale or has a file no function writes; it is skipped without IPv6.
 
 `--n` sets the random cases per function; the hand-written edge cases come first and are always
-there. Size grows with `--n` (about 36 KB per case over all functions), so keep big sets out of
+there. Size grows with `--n` (about 72 KB per case over all functions), so keep big sets out of
 the repository.
 
 One `<function>.jsonl` per function, one object per line, keys sorted:
@@ -72,24 +72,32 @@ formats (through a template of ours on the page renderer), `ParseFloat`, dates, 
 `db.MondayOf`, the times the SQLite driver reads, translations with their plurals and
 `Accept-Language`.
 
+The rules of P06, in `rules.go` and `world.go`: the shopping list (generation with people and
+merges, merge of two rows, check before shopping, the view with its order, groups, similar rows,
+shares and prices), the planner week, the TDEE report, statistics, `weightTrend`, reminders and
+quiet hours, ingredient edits and their "aligned" flag, imported names and brands, reconciler
+words, the search query, delta chain, bootstrap reason, photo addresses and sizes, plugin
+addresses and answers, recipe pages, HTML entities, household names, the demo's next night.
+Unexported functions are reached with `go:linkname` (`private.go`), so `internal/` stays as it
+is; the few types copied there must follow the originals.
+
 ### Not covered
 
 | What | Why |
 |---|---|
-| Shopping generation, merge, pre-check (R-14..R-17) | in `internal/db`, needs a database. Skipped: DV-16 (summation order) is not reproduced here. `household.Person.Needs`, the pure part, is covered and deterministic |
 | `profile.AgeFromBirthYear` | reads the clock. `CanComputeIndices` uses only birth years whose answer is stable for decades |
-| TDEE report and planner services (R-07, R-13) | database orchestration |
-| Coach effective plan (R-22), `goalKcalFor`, `waterTargetFor`, `weightTrend`, rate limiter | unexported or bound to HTTP and the database |
-| FTS query builder, delta chain, bootstrap reason, reconciler word match | unexported |
-| `notify.Due`, `InQuiet`; `stores` estimate, URL rule, product validation; `recipeimport.Parse`; photo; mailer; TOTP; name normalisation | exported or reachable, not written yet |
+| Coach effective plan (R-22), `goalKcalFor`, `waterTargetFor`, rate limiter | bound to HTTP and the database; the pure part has unit tests in Rust |
+| Mailer, TOTP | for the phases that port them |
 | Numbers of the API and of the profile form (`specs/formats.md` section 3) | unexported, for the phases that port those pages |
 | Go constants as bit patterns (doc 05 s6.1) | not written yet |
 
 ### Not reproducible
 
+- `app.buildStatsView` has at most 20,000 kcal per week. Past 2^63 Go's `num` prints a double
+  minus, which the rewrite does not copy (DV-25).
 - Anything that reads the clock or `crypto/rand` (sessions, tokens, sealed boxes, demo names).
-- `ShoppingLists.Generate` adds merged rows in Go map order, so the last bits can differ between
-  two runs (DV-16).
+- `ShoppingLists.Generate` adds merged rows in Go map order, so with three or more rows merged
+  into one the last bits can differ between two runs (DV-16). The vectors have no such merge.
 - Vectors from another architecture or `GOAMD64` level: the generator refuses to run.
 
 ## Recordings: `escape`, `language`, `router`, `rows`, `sealed`, `zone`

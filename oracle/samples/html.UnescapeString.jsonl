@@ -1,0 +1,47 @@
+{"err":null,"fn":"html.UnescapeString","in":{"text":""},"out":""}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&"},"out":"&"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&&"},"out":"&&"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&;"},"out":"&;"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&#"},"out":"&#"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&#;"},"out":"&#;"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&#x"},"out":"&#x"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&#x;"},"out":"�"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&#5"},"out":"&#5"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&#55"},"out":"7"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&#5;"},"out":"\u0005"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&#0;"},"out":"�"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&#128;"},"out":"€"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&#x9f;"},"out":"Ÿ"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&#xD800;"},"out":"�"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&#x110000;"},"out":"�"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&#99999999999;"},"out":"�"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&#xe0"},"out":"à"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&#XE0;"},"out":"à"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&amp"},"out":"&"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&amp;"},"out":"&"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&ampx"},"out":"&x"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&amp="},"out":"&="}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&quot;a&quot;"},"out":"\"a\""}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&notit;"},"out":"¬it;"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&notin;"},"out":"∉"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&nosuch;"},"out":"&nosuch;"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&nosuch"},"out":"&nosuch"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&Egrave;"},"out":"È"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&egrave"},"out":"è"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&NotEqualTilde;"},"out":"≂̸"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&acE;"},"out":"∾̳"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&nGt;"},"out":"&nGt;"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&nLt;"},"out":"&nLt;"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&lt;p&gt;"},"out":"<p>"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"&amp;lt;"},"out":"&lt;"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"è&agrave;è"},"out":"èàè"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"e0é a224&it&"},"out":"e0é a224&it&"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"lta#ampx"},"out":"lta#ampx"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"a;lt224quot"},"out":"a;lt224quot"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"e0"},"out":"e0"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":" a;e0"},"out":" a;e0"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"copy#aampe0lt"},"out":"copy#aampe0lt"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":";amp"},"out":";amp"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"not quotit"},"out":"not quotit"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":"itnotquotita"},"out":"itnotquotita"}
+{"err":null,"fn":"html.UnescapeString","in":{"text":""},"out":""}

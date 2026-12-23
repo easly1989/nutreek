@@ -63,7 +63,7 @@ Rules: `specs/planner-adherence.md`.
 | `generate_day` picks one variation per non-empty slot, in slot order, from that slot; empty input gives empty output | P |
 | The pick is the first lowest score in the shuffled order, strict `<` | V, P |
 | Same input and seed, same output; days are independent | P |
-| Go's `math/rand` sequence and `Perm`, bit for bit, if OQ-34 is decided that way. It only breaks ties. The 607-value table is copied from Go's source with its licence. Otherwise: the properties above, and a deviation | V |
+| Go's `math/rand` sequence and `Perm`, bit for bit (OQ-34, decided 2026-12-23). It only breaks ties. The 607-value table is copied from Go's source with its licence | V |
 | `ErrNoTarget` writes nothing. The other two errors can leave a plan row behind, as in Go | D |
 | Proposal, open (OQ-60): create the meals and record their source plan in one transaction, and check for errors before any write. Go does neither | D |
 | How close a generated day comes to the target is measured, not guaranteed | statistics |
@@ -76,7 +76,7 @@ Rules: `specs/shopping.md`.
 | 1 to 4 weeks, starting on a Monday; a change of the number recalculates the list (DV-19) | T, P, D |
 | Each plan item, recipe row and household need counts once. Cheat meals and `servings <= 0` count zero; a row the owner skips counts zero for the owner but still counts for the others | P, D |
 | With no household and no merges, totals equal Go bit for bit | V |
-| With household shares or merges Go adds in random order. The new app has one fixed order, ascending ingredient id, then source order (DV-16, open). Compared within 1e-9 relative, and equal as displayed | V, P |
+| With three or more rows merged into one Go adds in random order. The new app has one fixed order, ascending ingredient id, then source order (DV-16, open). Compared within 1e-9 relative, and equal as displayed | V, P |
 | Generating twice from the same plan gives the same rows | P, D |
 | `checked` stays only if the quantity moved by less than 0.01; `ignored` always stays | V |
 | Following merges always ends, at most 8 more hops, also in a loop | P |
@@ -238,7 +238,7 @@ See 3.8. Before cutover the owner's database is copied and the migration is run 
 |---|---|---|
 | Macros, units | V, P | stored part of DV-15 |
 | Body, TDEE | V, P | zone model (OQ-43) |
-| Planner | V, P | random sequence (OQ-34); one transaction (OQ-60) |
+| Planner | V, P | one transaction (OQ-60) |
 | Shopping | V, P, D | DV-12, DV-16 |
 | Household | V, P, D | - |
 | Premium | V | open on errors (OQ-19) |

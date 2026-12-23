@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::float::{go_max, go_min};
 use crate::nutrition::{Food, Macros, Meal, MealItem, meal_total};
+use crate::text::required;
 
 /// A person's goal over the owner's; 1 when either is not known.
 pub fn ratio(person: f64, base: f64) -> f64 {
@@ -113,4 +114,71 @@ impl Person {
             }
         }
     }
+}
+
+/// The people of a household, besides the owner.
+pub const MAX_PEOPLE: usize = 6;
+
+/// The trimmed name of a person that can be saved with this goal.
+pub fn person_name(name: &str, target_kcal: f64) -> Option<&str> {
+    required(name, 60).filter(|_| (500.0..=6000.0).contains(&target_kcal))
+}
+
+/// A quantity typed for a person: `None` when it says no more than the automatic one, which the
+/// form shows with two decimals. 0 is not eaten.
+pub fn by_hand(typed: f64, auto: f64) -> Option<f64> {
+    (typed != round_to(auto, 0.01)).then_some(typed)
+}
+
+/// What the owner's part of the form changes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum OwnerChange {
+    Nothing,
+    /// Not eaten any more: the quantity stays, for the others to scale from.
+    Skip,
+    /// The quantity and the unit typed are saved, and the row is eaten unless `skip`.
+    Save {
+        quantity: f64,
+        skip: bool,
+    },
+}
+
+/// `typed` is `None` for an empty field, `skip` the switch "does not eat it".
+pub fn owner_change(
+    item: &MealItem,
+    typed: Option<f64>,
+    skip: bool,
+    new_unit: bool,
+) -> OwnerChange {
+    if typed.is_none() && !skip {
+        return OwnerChange::Nothing;
+    }
+    let quantity = typed.unwrap_or(item.quantity);
+    let skip = skip || quantity == 0.0;
+    // The form shows two decimals: what rounds to them is not a change.
+    let moved = (quantity - item.quantity).abs() >= 0.005;
+    if quantity > 0.0 && (moved || new_unit) {
+        OwnerChange::Save { quantity, skip }
+    } else if skip {
+        // A row of 0 is shown as 0 already.
+        if item.owner_skip || item.quantity < 0.005 {
+            OwnerChange::Nothing
+        } else {
+            OwnerChange::Skip
+        }
+    } else if item.owner_skip {
+        OwnerChange::Save { quantity, skip }
+    } else {
+        OwnerChange::Nothing
+    }
+}
+
+/// The bar of a person's day or meal: how full it is in percent, and whether the day is over the
+/// goal by more than 5%.
+pub fn bar(kcal: f64, target: f64) -> (i64, bool) {
+    if target <= 0.0 {
+        return (0, false);
+    }
+    let pct = ((kcal * 100.0 / target) as i64).min(100);
+    (pct, kcal > target * 1.05)
 }
