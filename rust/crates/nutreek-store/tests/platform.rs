@@ -339,3 +339,56 @@ fn a_secret_key_that_is_not_the_one_of_the_database_stops_the_start() {
     options.secret = key(first);
     assert!(why(Db::open(&path, &options)).contains("not the key"));
 }
+
+#[test]
+fn every_sealed_secret_has_a_say_on_the_first_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("nutreek.db");
+    let key = |k: &str| Some(SecretBox::new(k).unwrap());
+    let (old, current, typo) = (
+        "a made-up old key!",
+        "a made-up new key!",
+        "a made-up typo key",
+    );
+    let mut options = Options::new(dir.path().join("backups"));
+    let db = Db::open(&path, &options).unwrap();
+    let sealed = |k: &str, n: u8| key(k).unwrap().seal("token", [n; 12]).unwrap();
+    let rows = [sealed(old, 1), sealed(current, 2)];
+    db.write_blocking(|tx| {
+        tx.execute_batch(
+            "INSERT INTO users (id, email, password_hash, display_name)
+                 VALUES (1, 'a@example.com', '', 'Ada');",
+        )?;
+        for token in &rows {
+            let sql = "INSERT INTO store_plugins (user_id, name, base_url, token_sealed, position)
+                       VALUES (1, 'Own', 'https://a.example', ?, 0)";
+            tx.execute(sql, [token])?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    drop(db);
+
+    for k in [old, current] {
+        options.secret = key(k);
+        assert!(why(Db::open(&path, &options)).contains("of 2 sealed secrets, 1 stay closed"));
+    }
+    options.secret = key(current);
+    options.allow_unreadable_sealed = true;
+    let db = Db::open(&path, &options).unwrap();
+    db.write_blocking(|tx| {
+        Ok(tx.execute_batch(
+            "DELETE FROM store_plugins WHERE id = (SELECT min(id) FROM store_plugins)",
+        )?)
+    })
+    .unwrap();
+    drop(db);
+    // A mistyped key let in by mistake does not shut the right one out.
+    options.secret = key(typo);
+    drop(Db::open(&path, &options).unwrap());
+    options.allow_unreadable_sealed = false;
+    options.secret = key(current);
+    drop(Db::open(&path, &options).unwrap());
+    options.secret = key(typo);
+    assert!(why(Db::open(&path, &options)).contains("not the key"));
+}

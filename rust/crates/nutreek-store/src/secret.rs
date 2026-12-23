@@ -4,6 +4,7 @@
 use nutreek_domain::sealed::{SealedError, SecretBox};
 use rusqlite::{Connection, OptionalExtension, params};
 
+use crate::migrate::table_exists;
 use crate::pool::Options;
 use crate::{Error, Result};
 
@@ -16,30 +17,49 @@ fn opens(key: &SecretBox, sealed: &str) -> bool {
     !matches!(key.open(sealed), Err(SealedError::Unreadable))
 }
 
-/// The first start with a key seals a value of its own in `secret_check`; the next ones open it,
-/// which still tells the key apart when nothing else is sealed any more.
-pub(crate) fn check(conn: &Connection, options: &Options) -> Result<()> {
-    let refuse = |why: &str| Err(Error::Refused(why.into()));
+/// Refuses a key that is missing or not the one of the database. Reads only, so that a first
+/// start that is refused leaves the file of the Go app as it was. True when `secret_check` has to
+/// be written.
+///
+/// A key is the right one when it opens the value of an earlier start, or every sealed secret:
+/// the first start wants them all, and putting the right key back after a wrong one was let in
+/// works.
+pub(crate) fn verify(conn: &Connection, options: &Options) -> Result<bool> {
     let mut stmt = conn.prepare(SEALED)?;
     let stored = stmt.query_map([], |r| r.get::<_, String>(0))?;
     let stored = stored.collect::<rusqlite::Result<Vec<_>>>()?;
     let allow = options.allow_unreadable_sealed;
     let Some(key) = &options.secret else {
         if stored.is_empty() || allow {
-            return Ok(());
+            return Ok(false);
         }
-        return refuse("the database holds sealed secrets: set NUTREEK_SECRET_KEY");
+        let why = "the database holds sealed secrets: set NUTREEK_SECRET_KEY";
+        return Err(Error::Refused(why.into()));
     };
-    let sql = "SELECT sealed FROM secret_check WHERE id = 1";
-    let own: Option<String> = conn.query_row(sql, [], |r| r.get(0)).optional()?;
-    let right = match &own {
-        Some(own) => opens(key, own),
-        None => stored.is_empty() || stored.iter().any(|s| opens(key, s)),
+    let own: Option<String> = if table_exists(conn, "secret_check")? {
+        let sql = "SELECT sealed FROM secret_check WHERE id = 1";
+        conn.query_row(sql, [], |r| r.get(0)).optional()?
+    } else {
+        None
     };
-    if !right && !allow {
-        return refuse("NUTREEK_SECRET_KEY is not the key of this database");
+    let closed = stored.iter().filter(|s| !opens(key, s)).count();
+    let own_opens = own.as_deref().is_some_and(|own| opens(key, own));
+    let all_open = closed == 0 && (own.is_none() || !stored.is_empty());
+    if !own_opens && !all_open && !allow {
+        return Err(Error::Refused(format!(
+            "NUTREEK_SECRET_KEY is not the key of this database: of {} sealed secrets, {closed} \
+             stay closed",
+            stored.len()
+        )));
     }
-    if own.is_none() || !right {
+    Ok(!own_opens)
+}
+
+/// [`verify`], and the first start with a key seals a value of its own in `secret_check`: the next
+/// ones open it, which still tells the key apart when nothing else is sealed any more.
+pub(crate) fn check(conn: &Connection, options: &Options) -> Result<()> {
+    let write = verify(conn, options)?;
+    if let Some(key) = options.secret.as_ref().filter(|_| write) {
         let nonce = conn.query_row("SELECT randomblob(12)", [], |r| r.get(0))?;
         let sealed = key.seal("nutreek", nonce);
         let sealed = sealed.map_err(|e| Error::Refused(e.to_string()))?;
