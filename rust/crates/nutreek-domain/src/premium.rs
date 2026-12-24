@@ -4,7 +4,7 @@ use jiff::{SignedDuration, Timestamp, civil::Date, tz::TimeZone};
 
 use crate::text::same_fold;
 
-/// The database did not answer. The features then stay open (OQ-19).
+/// The database did not answer. Nobody has the feature then (OQ-19, DV-31).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unreadable;
 
@@ -27,10 +27,11 @@ pub fn has_feature(
         return true;
     }
     match feature {
-        Err(Unreadable) | Ok(None) => true,
+        Err(Unreadable) => false,
+        Ok(None) => true,
         Ok(Some(f)) if !f.enabled => false,
         Ok(Some(f)) if !f.premium => true,
-        Ok(Some(_)) => active.is_some_and(|a| a.unwrap_or(true)),
+        Ok(Some(_)) => active.is_some_and(|a| a.unwrap_or(false)),
     }
 }
 
@@ -53,6 +54,21 @@ pub fn expiry(last_day: Date) -> Result<Timestamp, jiff::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_database_that_does_not_answer_closes() {
+        let premium = Feature {
+            enabled: true,
+            premium: true,
+        };
+        let has = |feature, active| has_feature(true, false, feature, active);
+        assert!(has(Ok(Some(premium)), Some(Ok(true))));
+        assert!(!has(Ok(Some(premium)), Some(Err(Unreadable))));
+        assert!(!has(Err(Unreadable), Some(Ok(true))));
+        // Those who need no answer.
+        assert!(has_feature(false, false, Err(Unreadable), None));
+        assert!(has_feature(true, true, Err(Unreadable), None));
+    }
 
     #[test]
     fn the_last_day_counts() {

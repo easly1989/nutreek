@@ -17,7 +17,7 @@ Flags: `-healthcheck`, `-version` and `--allow-unreadable-sealed`, which starts 
 | Crate | What it holds |
 |---|---|
 | `nutreek-domain` | the rules, number and date formats, readers of typed text, translations (embedded from `internal/`), sealed secrets and the address guard, checked on the vectors of `oracle/samples` |
-| `nutreek-store` | the SQLite file: connections, migrations, backup and the queries of every table. The page still uses the read-only connection of `src/skeleton.rs` |
+| `nutreek-store` | the SQLite file: connections, migrations, backup, the queries of every table and the services on top of them (`planning`, `shopping_plan`, `onboarding`, `report`, `export`, `features`), each one transaction. The page still uses the read-only connection of `src/skeleton.rs` |
 | `nutreek-web` | the server: limits, routes and guards, the API, templates and `/static` (embedded from `internal/`) |
 | `nutreek` | the binary: configuration, start, backups and shutdown |
 

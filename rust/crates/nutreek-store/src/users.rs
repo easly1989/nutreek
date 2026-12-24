@@ -2,6 +2,7 @@
 
 use jiff::Timestamp;
 use nutreek_domain::id::UserId;
+use nutreek_domain::profile;
 use nutreek_domain::progress::Targets;
 use rusqlite::{Connection, Row, params};
 
@@ -158,6 +159,22 @@ pub fn update_profile(
         ],
     )?;
     Ok(())
+}
+
+/// Saves the form of the profile, as the rules read it.
+pub fn save_profile(tx: &Write<'_>, id: UserId, p: &profile::Profile) -> Result<()> {
+    let (bmi, bmr) = p.indices.unzip();
+    let profile = Profile {
+        weight_kg: p.weight_kg,
+        height_cm: p.height_cm,
+        birth_year: p.birth_year,
+        sex: p.sex.map(|s| s.code().to_owned()),
+        targets: p.targets,
+        bmi,
+        bmr,
+        activity_level: p.activity.clone(),
+    };
+    update_profile(tx, id, &profile, p.water_ml)
 }
 
 pub fn set_coach(tx: &Write<'_>, id: UserId, coach: bool) -> Result<()> {

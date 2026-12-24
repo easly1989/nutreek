@@ -1,7 +1,6 @@
 //! The shopping lists: what the meals of some weeks need, and what the user adds by hand.
 //!
-//! Working out the needs and merging two rows of the meals are services (P08); this module gives them
-//! the rows they read and write.
+//! `shopping_plan` works out the needs and merges two rows, with the rows this module gives it.
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -541,7 +540,7 @@ pub fn set_grouping(tx: &Write<'_>, user: UserId, grouping: Grouping) -> Result<
 // ---- the items added by hand -----------------------------------------------------------------------
 
 /// "200 g"; empty when there is no quantity.
-fn quantity_text(quantity: f64, unit: &str) -> String {
+pub(crate) fn quantity_text(quantity: f64, unit: &str) -> String {
     if quantity > 0.0 {
         format!("{quantity} {unit}")
     } else {

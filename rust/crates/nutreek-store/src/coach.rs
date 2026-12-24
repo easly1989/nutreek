@@ -1,12 +1,13 @@
 //! Who coaches whom, and the plan a coach gives a client.
 
 use jiff::Timestamp;
+use nutreek_domain::coach::refuse_client;
 use nutreek_domain::id::UserId;
 use rusqlite::Connection;
 
 use crate::error::found;
 use crate::row::{all, exec, first, time};
-use crate::{Result, What, Write};
+use crate::{Error, Result, What, Write, users};
 
 #[derive(Clone, Debug)]
 pub struct Client {
@@ -32,6 +33,28 @@ pub fn add_client(tx: &Write<'_>, coach: UserId, client: UserId) -> Result<()> {
     let sql = "INSERT INTO coach_clients (coach_id, client_id) VALUES (?, ?)";
     exec(tx, sql, [coach.get(), client.get()]).map_err(|e| e.taken(What::CoachClient))?;
     Ok(())
+}
+
+/// Takes the user with this address as a client; `Some` is the key of why not.
+pub fn add_client_by_email(
+    tx: &Write<'_>,
+    coach: UserId,
+    email: &str,
+) -> Result<Option<&'static str>> {
+    let client = match users::by_email(tx, email) {
+        Ok(user) => UserId::new(user.id),
+        Err(Error::NotFound(_)) => None,
+        Err(e) => return Err(e),
+    };
+    let has_coach = match client {
+        Some(client) => assignment(tx, client)?.is_some(),
+        None => false,
+    };
+    let refused = refuse_client(email, client.map(UserId::get), coach.get(), has_coach);
+    if let (None, Some(client)) = (refused, client) {
+        add_client(tx, coach, client)?;
+    }
+    Ok(refused)
 }
 
 pub fn remove_client(tx: &Write<'_>, coach: UserId, client: UserId) -> Result<()> {

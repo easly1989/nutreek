@@ -12,7 +12,7 @@ Oracle `3ed29a0`. `app/` = `internal/app/`, `db/` = `internal/db/`. Status words
 
 > **Defect, confirmed by a scratch test.** Step 2 has already stored the new `week_count`, so the second half of the condition in step 3 is never true. The week selector is a plain link (`internal/web/templates/pages/shopping_list.html:74`): going from 1 to 2 weeks on a list that has rows leaves the old quantities under the new heading (100 g shown where two weeks need 200 g). "Regenerate" fixes it. Opening the list without `weeks` also resets the stored count to 1.
 
-A list with no rows is generated on every GET. Generating creates an empty `weekly_plans` row for each week covered (DV-09).
+A list with no rows is generated on every GET. Generating creates an empty `weekly_plans` row for each week covered; the new app creates none (DV-09).
 
 ### Algorithm (`db/shopping.go:92-310`)
 

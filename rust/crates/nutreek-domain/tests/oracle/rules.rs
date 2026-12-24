@@ -512,7 +512,12 @@ fn the_gates_match_the_oracle() {
             read("features").then_some(feature).ok_or(Unreadable),
             user.map(|_| read("subscriptions").then_some(active).ok_or(Unreadable)),
         );
-        assert_eq!(got, *out);
+        // DV-31: where Go opens because the database does not answer, this closes.
+        let asked = i["premiumEnabled"] == true && !owner;
+        let premium = feature.is_some_and(|f| f.enabled && f.premium) && user.is_some();
+        let unanswered = asked && (!read("features") || premium && !read("subscriptions"));
+        assert_eq!(got, !unanswered && *out == true);
+        assert!(!unanswered || *out == true);
     });
 }
 

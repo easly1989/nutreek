@@ -1,5 +1,5 @@
-//! The catalog of ingredients, shared by all the users of the installation. Who may change one is
-//! for the caller to check: its author is in [`Ingredient::created_by`].
+//! The catalog of ingredients, shared by all the users of the installation. [`save`] checks who may
+//! change one; [`update`] does not.
 //!
 //! The demo build narrows the catalog to a group of visitors; those conditions come with it (P13).
 
@@ -15,7 +15,7 @@ use crate::row::{
     all, exec, first, insert, json, like, lower, macros, opt_number, opt_time, stamp, time, unit,
     unit_text, value, words,
 };
-use crate::{Constraint, Error, Result, What, Write};
+use crate::{Constraint, Error, Result, What, Write, categories};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -270,6 +270,114 @@ pub fn set_local_barcode(tx: &Write<'_>, id: i64, barcode: &str) -> Result<()> {
     let sql = "UPDATE ingredients SET off_barcode = ? WHERE id = ? AND source = 'local'";
     let n = exec(tx, sql, params![barcode.trim(), id]).map_err(|e| e.taken(What::Barcode))?;
     found(n, What::Ingredient)
+}
+
+/// Who owns the installation, as far as a user needs to know.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Owner {
+    /// The settings name nobody.
+    Unset,
+    User,
+    Another,
+}
+
+/// Whether the user may change an ingredient: its author and the owner of the installation. One with
+/// no author is everybody's when there is no owner.
+pub fn can_edit(ingredient: &Ingredient, user: UserId, owner: Owner) -> bool {
+    match (owner, ingredient.created_by) {
+        (Owner::User, _) => true,
+        (_, Some(author)) => author == user.get(),
+        (_, None) => owner == Owner::Unset,
+    }
+}
+
+/// Adds an ingredient made by hand, in a category of the user's and with its allergens.
+pub fn create(
+    tx: &Write<'_>,
+    user: UserId,
+    v: &Values<'_>,
+    category: Option<i64>,
+    allergens: &[i64],
+) -> Result<i64> {
+    let id = create_local(tx, user, v)?;
+    categories::assign(tx, user, id, category)?;
+    categories::set_allergens(tx, id, allergens)?;
+    Ok(id)
+}
+
+/// Saves the form of an ingredient. For who may not change it, only their category: false then.
+pub fn save(
+    tx: &Write<'_>,
+    user: UserId,
+    owner: Owner,
+    id: i64,
+    v: &Values<'_>,
+    category: Option<i64>,
+    allergens: &[i64],
+) -> Result<bool> {
+    let may = can_edit(&get(tx, id)?, user, owner);
+    if may {
+        update(tx, id, v)?;
+        categories::set_allergens(tx, id, allergens)?;
+    }
+    categories::assign(tx, user, id, category)?;
+    Ok(may)
+}
+
+/// The rows [`move_uses`] changed, and those it left because a piece weighs something else.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MovedUses {
+    pub moved: usize,
+    pub skipped: usize,
+}
+
+/// Puts `to` in place of `from` in everything of the user: weeks, recipes, nutrition plans. The two
+/// must have the same unit. The ingredient stays.
+pub fn move_uses(tx: &Write<'_>, user: UserId, from: i64, to: i64) -> Result<MovedUses> {
+    let (from, to) = (get(tx, from)?.food, get(tx, to)?.food);
+    if from.id == to.id || from.unit != to.unit {
+        return Err(Error::Invalid("ingredient"));
+    }
+    const MEALS: &str = "meal_id IN (SELECT m.id FROM meals m
+        JOIN weekly_plans p ON p.id = m.weekly_plan_id WHERE p.user_id = ?2)";
+    // The table, its rows of the user, and whether they have a unit.
+    let tables = [
+        ("meal_items", MEALS, true),
+        ("meal_cheat_items", MEALS, false),
+        (
+            "recipe_ingredients",
+            "recipe_id IN (SELECT id FROM recipes WHERE user_id = ?2)",
+            true,
+        ),
+        (
+            "nutritionist_meal_items",
+            "variation_id IN (SELECT v.id FROM nutritionist_meal_variations v
+                JOIN nutritionist_meal_types t ON t.id = v.meal_type_id
+                JOIN nutritionist_plans np ON np.id = t.plan_id WHERE np.user_id = ?2)",
+            true,
+        ),
+        (
+            "meal_item_customizations",
+            "meal_item_id IN (SELECT i.id FROM meal_items i JOIN meals m ON m.id = i.meal_id
+                JOIN weekly_plans p ON p.id = m.weekly_plan_id WHERE p.user_id = ?2)",
+            false,
+        ),
+    ];
+    let same_piece = from.piece_weight() == to.piece_weight();
+    let mut out = MovedUses::default();
+    for (table, own, has_unit) in tables {
+        let mut rows = format!("ingredient_id = ?1 AND {own}");
+        if has_unit && !same_piece {
+            let sql = format!("SELECT count(*) FROM {table} WHERE {rows} AND quantity_unit = 'pz'");
+            let skipped: i64 = value(tx, &sql, [from.id, user.get()])?;
+            out.skipped += usize::try_from(skipped).unwrap_or_default();
+            rows += " AND quantity_unit <> 'pz'";
+        }
+        // A row of variations that has `to` already stays as it is.
+        let sql = format!("UPDATE OR IGNORE {table} SET ingredient_id = ?3 WHERE {rows}");
+        out.moved += exec(tx, &sql, [from.id, user.get(), to.id])?;
+    }
+    Ok(out)
 }
 
 /// The words of a search, in lower case, at most eight. A text with no letters or digits counts
