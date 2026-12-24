@@ -4,10 +4,12 @@ use std::path::Path as FilePath;
 use std::sync::LazyLock;
 
 use axum::extract::Path;
-use axum::http::{StatusCode, header::CONTENT_TYPE};
+use axum::http::header::CONTENT_TYPE;
 use axum::response::{IntoResponse, Response};
 use include_dir::{Dir, File, include_dir};
 use sha2::{Digest, Sha256};
+
+use crate::layers::not_found;
 
 static STATIC: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../../internal/web/static");
 
@@ -33,7 +35,7 @@ pub static VERSION: LazyLock<String> = LazyLock::new(|| {
 
 pub async fn serve(Path(path): Path<String>) -> Response {
     let Some(file) = STATIC.get_file(&path) else {
-        return StatusCode::NOT_FOUND.into_response();
+        return not_found();
     };
     let extension = FilePath::new(&path).extension().and_then(|e| e.to_str());
     let content_type = match extension.unwrap_or_default() {

@@ -1,15 +1,25 @@
-# Nutreek in Rust: walking skeleton
+# Nutreek in Rust
 
-P04a of [the roadmap](../docs/porting-plan/12-implementation-roadmap.md): the Today page, read only,
-on the SQLite file of the Go app. There is **no sign-in**: it shows the page of the user in
-`NUTREEK_USER_ID` to whoever reaches the port, so keep it on loopback and never on real data.
+The rewrite of [the roadmap](../docs/porting-plan/12-implementation-roadmap.md), in progress. The
+binary starts in one of two ways:
+
+- **The server** (P09): the variables of [env-vars.md](../docs/env-vars.md), every route behind its
+  guards, `/api/v1` and backups. There is no sign-in yet (P10), so every page of a user redirects to
+  `/login`, and what is not built answers 501. It creates its database; one of the Go app is refused
+  until `nutreek-migrate` (P14) has backed it up and migrated it.
+- **The walking skeleton** (P04a), with `NUTREEK_USER_ID`: the Today page of that user, read only, on
+  the SQLite file of the Go app, for `compare.py`. **No sign-in**: whoever reaches the port sees it,
+  so keep it on loopback and never on real data. Refused with `NUTREEK_ENV=prod`.
+
+Flags: `-healthcheck`, `-version` and `--allow-unreadable-sealed`, which starts although
+`NUTREEK_SECRET_KEY` does not open every sealed secret of the database.
 
 | Crate | What it holds |
 |---|---|
 | `nutreek-domain` | the rules, number and date formats, readers of typed text, translations (embedded from `internal/`), sealed secrets and the address guard, checked on the vectors of `oracle/samples` |
 | `nutreek-store` | the SQLite file: connections, migrations, backup and the queries of every table. The page still uses the read-only connection of `src/skeleton.rs` |
-| `nutreek-web` | routes, templates and `/static` (embedded from `internal/`) |
-| `nutreek` | the binary; its variables are listed in `src/main.rs` |
+| `nutreek-web` | the server: limits, routes and guards, the API, templates and `/static` (embedded from `internal/`) |
+| `nutreek` | the binary: configuration, start, backups and shutdown |
 
 ```bash
 cd rust && cargo test                 # NUTREEK_VECTORS=<dir> for a bigger set of oracle/gen
@@ -32,5 +42,5 @@ writable by user 65532.
 
 ```bash
 docker build -f rust/Dockerfile -t nutreek-rust .
-docker run --rm -p 127.0.0.1:8080:8080 -v <dir>:/data -e NUTREEK_USER_ID=1 nutreek-rust
+docker run --rm -p 127.0.0.1:8080:8080 -v <dir>:/data -e NUTREEK_ENV=dev -e NUTREEK_USER_ID=1 nutreek-rust
 ```

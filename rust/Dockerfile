@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1.7
-# The Rust walking skeleton (P04a). Build from the repository root:
+# The Rust rewrite (rust/README.md). Build from the repository root:
 #   docker build -f rust/Dockerfile -t nutreek-rust .
-# There is no sign-in: publish the port on loopback only (rust/README.md).
+# With NUTREEK_USER_ID there is no sign-in: publish the port on loopback only. It needs
+# NUTREEK_ENV=dev, because the image is for prod.
 
 # --- Stage 1: Tailwind CSS bundle, as in the root Dockerfile -------------------
 FROM alpine:3.24 AS tailwind-builder
@@ -47,7 +48,9 @@ RUN cd rust && cargo build --release --locked
 FROM gcr.io/distroless/static:nonroot
 COPY --from=builder /src/rust/target/release/nutreek /app/nutreek
 ENV NUTREEK_ADDR=:8080 \
-    NUTREEK_DB_PATH=/data/nutreek.db
+    NUTREEK_DB_PATH=/data/nutreek.db \
+    NUTREEK_BACKUP_DIR=/data/backups \
+    NUTREEK_ENV=prod
 EXPOSE 8080
 USER nonroot:nonroot
 STOPSIGNAL SIGINT

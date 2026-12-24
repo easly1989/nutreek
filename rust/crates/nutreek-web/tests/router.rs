@@ -1,22 +1,19 @@
 //! axum with every route of the app, against what chi answers (oracle/router makes and checks
-//! router.json). What P09 has to copy into the server is in `routes` and `app`.
+//! router.json): the mounting of the routes and the layers of the server around stand-in handlers.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::convert::Infallible;
 use std::future::{Ready, ready};
 use std::io::Read;
 
 use axum::Router;
 use axum::body::{Body, Bytes, to_bytes};
 use axum::extract::{RawPathParams, Request};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{Next, from_fn, map_response};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{MethodFilter, MethodRouter, any, get};
-use tower::{Layer, Service, ServiceExt as _, util::MapRequestLayer};
-use tower_http::CompressionLevel;
-use tower_http::catch_panic::CatchPanicLayer;
-use tower_http::compression::{CompressionLayer, Predicate};
+use axum::routing::{MethodFilter, any, get, on};
+use nutreek_web::Proxies;
+use tower::ServiceExt as _;
 
 #[derive(serde::Deserialize)]
 struct Recording {
@@ -33,50 +30,14 @@ struct Probe {
     body: String,
 }
 
-/// The methods of every path, in the syntax of axum, each with the chi pattern that answers it.
-fn routes() -> BTreeMap<String, BTreeMap<String, String>> {
-    let mut paths: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-    for line in include_str!("../../../../contract/routes.tsv").lines() {
-        let [method, pattern, _, _, _] = line.split('\t').collect::<Vec<_>>()[..] else {
-            continue;
-        };
-        if method == "method" {
-            continue;
-        }
-        // axum has no regular expressions: the only one in the app is a list of names.
-        let expanded = match pattern.split_once("{section:(") {
-            Some((before, names)) => {
-                let names = names.trim_end_matches(")}").split('|');
-                names.map(|name| format!("{before}{name}")).collect()
-            }
-            None => vec![pattern.replace('*', "{*path}")],
-        };
-        for path in expanded {
-            let methods = paths.entry(path).or_default();
-            methods.insert(method.to_owned(), pattern.to_owned());
-        }
-    }
-    // chi tries `/recipes/{id}` when `/recipes/new` lacks the method; axum answers 405.
-    let all = paths.clone();
-    for (path, methods) in &mut paths {
-        for (general, more) in &all {
-            if general != path && covers(general, path) {
-                for (method, pattern) in more {
-                    methods.entry(method.clone()).or_insert(pattern.clone());
-                }
-            }
-        }
-    }
-    paths
-}
-
-/// Whether `general` has a parameter where `path` has a name, and is otherwise the same.
-fn covers(general: &str, path: &str) -> bool {
-    general.split('/').count() == path.split('/').count()
-        && general
-            .split('/')
-            .zip(path.split('/'))
-            .all(|(g, p)| g == p || (g.starts_with('{') && !g.starts_with("{*")))
+/// Method and chi pattern of every route.
+fn routes() -> impl Iterator<Item = (&'static str, &'static str)> {
+    let lines = include_str!("../../../../contract/routes.tsv").lines();
+    let lines = lines.filter(|l| !l.starts_with('#') && !l.starts_with("method"));
+    lines.map(|line| {
+        let mut parts = line.split('\t');
+        (parts.next().unwrap(), parts.next().unwrap())
+    })
 }
 
 /// A stand-in that names its route and its parameters.
@@ -101,18 +62,6 @@ fn named(
     }
 }
 
-/// Go compresses these types whatever the size of the body.
-#[derive(Clone)]
-struct Text;
-
-impl Predicate for Text {
-    fn should_compress<B: axum::body::HttpBody>(&self, res: &axum::http::Response<B>) -> bool {
-        let kind = res.headers().get(header::CONTENT_TYPE);
-        let kind = kind.and_then(|v| v.to_str().ok()).unwrap_or_default();
-        ["text/html", "application/json"].contains(&kind.split(';').next().unwrap())
-    }
-}
-
 /// Stands for the API token: a request without "?key" is refused.
 async fn guard(req: Request, next: Next) -> Response {
     if req.uri().query() == Some("key") {
@@ -126,80 +75,35 @@ async fn not_found() -> (StatusCode, &'static str) {
     (StatusCode::NOT_FOUND, "the 404 page")
 }
 
-/// One slash at the end does not count (chi's StripSlashes): no redirect.
-fn strip_slash(mut req: Request) -> Request {
-    let path = req.uri().path();
-    if path.len() > 1
-        && let Some(path) = path.strip_suffix('/')
-    {
-        let query = req.uri().query().map(|q| format!("?{q}"));
-        let target = format!("{path}{}", query.unwrap_or_default());
-        // A path that was valid is valid without its last slash, "//" included.
-        if let Ok(uri) = target.parse() {
-            *req.uri_mut() = uri;
+/// The server's own mounting and layers, around the stand-ins.
+fn app() -> Router {
+    let build = |method: &str, path: &str, pattern: &str| {
+        let handler = named(path, pattern);
+        match method {
+            "GET" => on(MethodFilter::GET, handler),
+            "POST" => on(MethodFilter::POST, handler),
+            "*" => any(handler),
+            _ => panic!("{method} {path}"),
         }
-    }
-    req
-}
-
-trait App: Service<Request, Response = Response, Error = Infallible, Future: Send> {}
-impl<S: Service<Request, Response = Response, Error = Infallible, Future: Send>> App for S {}
-
-fn app() -> impl App + Clone {
-    let mut pages = Router::new();
-    let mut api = Router::new();
-    for (path, methods) in routes() {
-        let mut route = MethodRouter::new();
-        for (method, pattern) in &methods {
-            let handler = named(&path, pattern);
-            route = match method.as_str() {
-                "GET" => route.on(MethodFilter::GET, handler),
-                "POST" => route.on(MethodFilter::POST, handler),
-                "*" => any(handler),
-                _ => panic!("{method} {path}"),
-            };
-        }
-        match path.strip_prefix("/api/v1") {
-            Some(rest) => api = api.route(rest, route),
-            None => pages = pages.route(&path, route),
-        }
-    }
-    let kind = |kind| get(async move || ([(header::CONTENT_TYPE, kind)], "short"));
-    let cookie = || {
-        map_response(async |mut res: Response| {
-            let vary = HeaderValue::from_static("Cookie");
-            res.headers_mut().append(header::VARY, vary);
-            res
-        })
     };
-    let router = pages
+    let kind = |kind| get(async move || ([(header::CONTENT_TYPE, kind)], "short"));
+    let router = nutreek_web::assemble(routes(), build, |api| {
+        // The stand-in for the 404 page, inside the guard.
+        api.fallback(not_found).layer(from_fn(guard))
+    });
+    let router = router
         .route("/probe/html", kind("text/html; charset=utf-8"))
         .route("/probe/json", kind("application/json"))
         .route("/probe/image", kind("image/png"))
         .route("/probe/panic", get(async || -> () { panic!("probe") }))
-        // The fallback of `nest` has to be set again for the guard to cover it.
-        .nest("/api/v1", api.fallback(not_found).layer(from_fn(guard)))
-        .fallback(not_found)
-        // Inside the other layers, so that a 500 has their headers as in Go.
-        .layer(CatchPanicLayer::custom(|_| {
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
-        }))
-        .layer(cookie())
-        .layer(cookie())
-        .layer(
-            CompressionLayer::new()
-                .quality(CompressionLevel::Precise(5))
-                .compress_when(Text),
-        )
-        .layer(map_response(async |res: Response| {
-            ([("x-before", "yes")], res)
-        }));
-    // Around the router: a layer added to it runs after the route is chosen.
-    MapRequestLayer::new(strip_slash).layer(router)
+        .fallback(not_found);
+    nutreek_web::wrap(router, &Proxies::default()).layer(map_response(async |res: Response| {
+        ([("x-before", "yes")], res)
+    }))
 }
 
 async fn send(
-    app: &(impl App + Clone),
+    app: &Router,
     method: &str,
     target: &str,
     encoding: &str,
@@ -322,4 +226,49 @@ async fn middleware_answers_as_chi() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// What every answer has, the ones that are no page too.
+#[tokio::test]
+async fn headers_of_every_answer() {
+    let app = app();
+    let ask =
+        async |build: &dyn Fn(axum::http::request::Builder) -> axum::http::request::Builder| {
+            let req = build(Request::builder()).body(Body::empty()).unwrap();
+            app.clone().oneshot(req).await.unwrap()
+        };
+    for path in ["/probe/html", "/none", "/probe/panic", "/api/v1/me"] {
+        let res = ask(&|r| r.uri(path)).await;
+        let get = |name| res.headers()[name].to_str().unwrap();
+        assert_eq!(get("x-frame-options"), "DENY");
+        assert_eq!(get("x-content-type-options"), "nosniff");
+        assert_eq!(get("referrer-policy"), "strict-origin-when-cross-origin");
+        assert_eq!(get("permissions-policy"), "camera=(self), microphone=()");
+        let policy = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; \
+                      style-src 'self' 'unsafe-inline'; img-src 'self' data: \
+                      https://images.openfoodfacts.org; font-src 'self'";
+        assert_eq!(get("content-security-policy"), policy);
+        assert_eq!(get("x-nutreek-build").len(), 12);
+        assert_eq!(get("x-request-id").len(), 16);
+    }
+    let id = async |id: &str| {
+        let res = ask(&|r| r.uri("/none").header("x-request-id", id)).await;
+        res.headers()["x-request-id"].to_str().unwrap().to_owned()
+    };
+    assert_eq!(id("from-a_proxy1").await, "from-a_proxy1");
+    assert_ne!(id("a b").await, "a b");
+
+    let gzip =
+        |r: axum::http::request::Builder| r.uri("/probe/html").header("accept-encoding", "gzip");
+    assert!(ask(&gzip).await.headers().contains_key("content-encoding"));
+    let range = ask(&|r| gzip(r).header("range", "bytes=0-1")).await;
+    assert!(!range.headers().contains_key("content-encoding"));
+
+    let size = async |n: u64| {
+        ask(&|r| r.uri("/none").header("content-length", n))
+            .await
+            .status()
+    };
+    assert_eq!(size((10 << 20) + (64 << 10)).await, 404);
+    assert_eq!(size((10 << 20) + (64 << 10) + 1).await, 413);
 }

@@ -321,7 +321,12 @@ fn a_secret_key_that_is_not_the_one_of_the_database_stops_the_start() {
     .unwrap();
     drop(db);
 
-    assert!(why(Db::open(&path, &options)).contains("set NUTREEK_SECRET_KEY"));
+    let refused = why(Db::open(&path, &options));
+    assert!(refused.contains("set NUTREEK_SECRET_KEY"));
+    assert!(refused.contains("--allow-unreadable-sealed"));
+    options.allow_unreadable_sealed = true;
+    assert_eq!(Db::open(&path, &options).unwrap().unreadable_sealed(), 1);
+    options.allow_unreadable_sealed = false;
     options.secret = key(second);
     assert!(why(Db::open(&path, &options)).contains("not the key"));
     options.secret = key(first);
@@ -376,6 +381,7 @@ fn every_sealed_secret_has_a_say_on_the_first_start() {
     options.secret = key(current);
     options.allow_unreadable_sealed = true;
     let db = Db::open(&path, &options).unwrap();
+    assert_eq!(db.unreadable_sealed(), 1);
     db.write_blocking(|tx| {
         Ok(tx.execute_batch(
             "DELETE FROM store_plugins WHERE id = (SELECT min(id) FROM store_plugins)",

@@ -304,7 +304,7 @@ def compare_dataset(name, source, logins, today, work, args):
         for user_id, email, password in logins:
             browser = sign_in(go.base, email, password)
             rust = Server("rust", args.rust_image or args.rust_binary, images, copies["rust"],
-                          {"NUTREEK_USER_ID": str(user_id)})
+                          {"NUTREEK_ENV": "dev", "NUTREEK_USER_ID": str(user_id)})
             try:
                 for path in paths:
                     a, b = get(browser, go.base + path), get(plain, rust.base + path)
