@@ -7,24 +7,22 @@ tools run it, inside the `nutreek` Go module so they can import `internal/...`.
 
 | | |
 |---|---|
-| Commit | `3ed29a0fee91302b8a38c9f21977414befd27dd6` |
-| Image | `ghcr.io/easly1989/nutreek@sha256:f35648bdb6da0e4a0bc7a7727fce8d40a892ce2ac829dc05af80dd63d0347d44` |
-| amd64 manifest | `sha256:33d9c418852e1d490ee0adad1cc4197fbcc4114819d04a130bc88f428a847011` |
+| Commit | `054095bcf8ee9d5e132006d57832214fa891455d` |
+| Image | `ghcr.io/easly1989/nutreek@sha256:0ba7001382ac951899f71ee662c83bca385b2dfdaf96ada850994dda19254a5a` |
+| amd64 manifest | `sha256:a983e434c5e0d728316d9e8edaddb305b2563d57903e624c5b6b51cb1e81add7` |
 | Vectors | Go 1.27.5, `GOARCH=amd64`, `GOAMD64=v1` (no fused multiply-add) |
 
 The generator compiles against the tree it sits in. Before generating, check that the product
 code is the pinned one (of `internal/web` only the number and date formats count):
 
 ```bash
-git diff --stat 3ed29a0 -- internal go.mod go.sum ':!internal/web' ':!internal/i18n/locales' ':!*_test.go'   # must print nothing
-git diff --stat 3ed29a0 -- internal/web/format.go internal/web/render.go            # the same
+git diff --stat 054095b -- internal go.mod go.sum ':!internal/web' ':!internal/i18n/locales' ':!*_test.go'   # must print nothing
+git diff --stat 054095b -- internal/web/format.go internal/web/render.go            # the same
 ```
 
-## Changed after the pin
-
-easly1989/nutreek#394 made the outbound address guard stricter and gave recipe import the same one. `recipeimport.isBlockedIP.jsonl` and `notify.publicOnly.jsonl` keep the answers of the pinned commit: the rewrite must not copy them (`contract/deviations.md`, DV-17). The sample test skips these two files.
-
-`after-pin/notify.publicOnly.jsonl` has the answers of `main` at `054095b`, for the same addresses: the ones the rewrite follows. It was written by copying `oracle/gen` into that tree (`git archive`) and running it there with `--seed 1 --n 10`. Once `main` is merged here, the sample test compares the guard with it.
+The pin moves when `main` is merged into the integration branch: then record again
+(`go test ./oracle/<name> -update`, and the sample below), and explain every change by a fix on
+`main`. Before 2026-12-24 it was `3ed29a0`: the specs and `notes/` describe that commit.
 
 `i18n.T.jsonl` follows the catalogs, which may change after the pin. The sample asks for three texts only: write it again if one of them changes. Larger sets have them all.
 
@@ -66,8 +64,7 @@ kcal, BMI, BMR, TDEE, protein weight, macro bars, adaptive estimator and weight 
 planner with seed, household scaling and needs, `Subscription.IsActive`, `HasFeature` (the full
 table on a throwaway SQLite file), barcode, unit weight, OFF parsing and plausibility (through
 `GetByBarcode` with a canned transport), release versions and `newer` (through `Check` against a
-local server), both SSRF predicates (the push/stores dial guard through a UDP connect, which
-sends nothing; the recipe importer through literal addresses and a canned transport), the display
+local server), the outbound address guard (through a UDP connect, which sends nothing), the display
 formats (through a template of ours on the page renderer), `ParseFloat`, dates, times of day,
 `db.MondayOf`, the times the SQLite driver reads, translations with their plurals and
 `Accept-Language`.
@@ -125,5 +122,5 @@ available only once the file is on the default branch.
 ## Notes and patches
 
 - `notes/s-t2-clock.md`: clock reads in the oracle and how to fake them.
-- `notes/s-t6-baseline.md`: state of the `internal/app` and `internal/db` suites at the pin.
+- `notes/s-t6-baseline.md`: state of the `internal/app` and `internal/db` suites at `3ed29a0`.
 - `patches/go-time-fake-now.patch`: patch to the Go toolchain's `time.Now`, not to the product.

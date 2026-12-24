@@ -1,6 +1,6 @@
 # Nutreek porting plan: index
 
-Project: full rewrite of Nutreek (Go nutrition tracker) in Rust, decided by the owner on 2026-12-22 (`15`). Feature parity is mandatory before cutover, and the Go app, frozen at `3ed29a0`, stays the oracle.
+Project: full rewrite of Nutreek (Go nutrition tracker) in Rust, decided by the owner on 2026-12-22 (`15`). Feature parity is mandatory before cutover, and the Go app, at the commit pinned in `oracle/README.md`, stays the oracle.
 
 **`15` wins.** `03` is the study of an earlier choice of language, kept as history. `04`, `05` and `11` were rewritten for Rust on 2026-12-22, the others adapted. Where one of them still disagrees with `15`, follow `15`.
 

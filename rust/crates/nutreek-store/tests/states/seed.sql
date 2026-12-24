@@ -65,3 +65,22 @@ INSERT INTO weight_logs (id, user_id, measured_at, weight_kg, note, created_at) 
 INSERT INTO water_logs (id, user_id, logged_at, amount_ml, created_at) VALUES (1, 1, '2026-12-21', 250, '2026-12-21 08:00:00'), (2, 1, '2026-12-21', 500, '2026-12-21 09:00:00'), (3, 1, '2026-12-20', 300, '2026-12-20 09:00:00');
 INSERT INTO workout_logs (id, user_id, activity_id, logged_at, duration_minutes, kcal_burned, note, created_at, at_time) VALUES
     (1, 1, 1, '2026-12-21', 30, 287.3, 'slow', '2026-12-21 18:00:00', '18:00'), (2, 1, 2, '2026-12-21', 45, 210, NULL, '2026-12-21 19:00:00', NULL);
+
+-- Bob depends on Alice, so deleting her account copies, moves and keeps rows. Recipe 5 stays unused.
+INSERT INTO ingredients (id, source, name, unit, kcal_per_100, protein_per_100, carbs_per_100, fat_per_100, created_by, created_at) VALUES
+ (20,'openfoodfacts','Off thing','g',1,1,1,1,1,'2026-12-01 10:00:00'), (21,'local','Lonely','g',1,1,1,1,1,'2026-12-01 10:00:00'),
+ (22,'local','Old','g',1,1,1,1,1,'2026-12-01 10:00:00'), (23,'local','Cat','g',1,1,1,1,1,'2026-12-01 10:00:00');
+UPDATE ingredients SET superseded_by = 21 WHERE id = 22;
+INSERT INTO ingredient_user_categories (user_id, ingredient_id, category_id) VALUES (2, 23, 3);
+INSERT INTO shopping_list_order (shopping_list_id, row_key, position) VALUES (2,'i21',0),(2,'i5',1);
+INSERT INTO shopping_similar_dismissed (shopping_list_id, key_a, key_b) VALUES (2,'i21','u5'),(2,'i22','u5'),(2,'i5','u5');
+INSERT INTO recipes (id, user_id, name, description, servings, is_public, created_at, updated_at, is_draft) VALUES
+ (6,2,'Pancakes','own',1,0,'2026-12-01 10:00:00','2026-12-01 10:00:00',0), (7,2,'Pancakes (2)',NULL,1,0,'2026-12-01 10:00:00','2026-12-01 10:00:00',0);
+UPDATE recipes SET description = 'public words' WHERE id = 2;
+INSERT INTO recipe_photos (recipe_id, photo, thumb, etag) VALUES (1,x'01',x'02','a'),(2,x'03',x'04','b');
+-- An old week, so that the statistics of Bob do not change.
+INSERT INTO weekly_plans (id, user_id, week_start) VALUES (5, 2, '2025-01-06');
+INSERT INTO meals (id, weekly_plan_id, day_of_week, name, sort_order, start_time, end_time, is_reminder, note) VALUES (30, 5, 0, 'Lunch', 0, NULL, NULL, 0, '');
+INSERT INTO meal_items (id, meal_id, recipe_id, ingredient_id, quantity, sort_order, quantity_unit) VALUES (30,30,1,NULL,1,1,'g');
+INSERT INTO meal_cheat_items (id, meal_id, recipe_id, ingredient_id, quantity, sort_order) VALUES (10,30,2,NULL,1,0),(11,30,1,NULL,2,1);
+INSERT INTO nutritionist_meal_items (id, variation_id, recipe_id, ingredient_id, quantity, quantity_unit, sort_order) VALUES (20,6,2,NULL,1,'g',1);

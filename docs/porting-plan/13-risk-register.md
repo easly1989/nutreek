@@ -67,7 +67,7 @@ Conventions
 |----|----------|-------------|-------|--------|------------|----------------|--------|
 | RK-50 | project | **Single maintainer**: bus factor of one; sustained XL effort | H | H | Walking skeleton first, per-phase gates, Go app and rollback retained | y | 11 RS-09 |
 | RK-51 | project | **Scope and schedule**: no calendar in any document; the cutover may never be reached | M | H | Phase sizes and dependency graph (doc 12); parity is the only cutover gate; owner may reduce scope at MS-1 | y | 04 s9; 12 s5 |
-| RK-52 | project | **Oracle drift**: the Go app keeps receiving fixes and features while the port runs | M | M | Oracle freeze at a pinned commit and image digest; security fixes applied to both and recorded | y | 10 s12 |
+| RK-52 | project | **Oracle drift**: the Go app keeps receiving fixes and features while the port runs | M | M | Oracle at a pinned commit and image digest; fixes on `main` come in with a merge that moves the pin and records again (done 2026-12-24) | y | 10 s12 |
 | RK-53 | project | **Owner approvals and data access** (database copy, live read-only timings, counts) arrive late and block P14 and parts of P16 | M | M | Synthetic data first; request the copy census early; never use live data for pass/fail | y | 06 s8; 09 s6.2, s14 |
 | RK-54 | project | **Independent review missing**: nobody but the author has read the security design | M | H | External review of the outbound guard, sealed values, session/CSRF, passkey/OIDC; pen test before cutover | y (budget) | 11 s3.4, s9 |
 | RK-55 | project | Upstream drift or abandonment of the language | - | - | closed: Rust decision, 2026-12-22 | - | 15 |

@@ -54,7 +54,11 @@ fn dump(c: &Connection, tables: &BTreeSet<String>) -> BTreeSet<String> {
                         let text = std::str::from_utf8(t).unwrap().replace('\'', "''");
                         format!(" {column}='{text}'")
                     }
-                    ValueRef::Blob(_) => panic!("{table}.{column} is a blob"),
+                    // As SQLite's quote() writes it, which the Go side uses.
+                    ValueRef::Blob(b) => {
+                        let hex: String = b.iter().map(|byte| format!("{byte:02X}")).collect();
+                        format!(" {column}=X'{hex}'")
+                    }
                 };
             }
             assert!(out.insert(line), "two equal rows in {table}");
@@ -109,6 +113,8 @@ Lunedi,Lunch,ricetta,Pancakes,1,porzioni
 Lunedi,Lunch,ingrediente,Rice,-5,g
 Someday,Lunch,ingrediente,Rice,5,g
 Lunedi,Lunch,ingrediente,Rice,1e400,g
+Lunedi,Lunch,ingrediente,Rice,NaN,g
+Lunedi,Lunch,ingrediente,Rice,Inf,g
 Lunedi,Lunch,ingrediente,Rice,99999999,kg
 ";
 
@@ -154,6 +160,11 @@ fn call(tx: &Write<'_>, name: &str) -> Answer {
         "shopping two weeks" => {
             let from = date(2026, 12, 14);
             done(shopping_plan::show(tx, me, from, Some(2)))
+        }
+        "shopping more weeks" => done(shopping_plan::show(tx, me, MONDAY, Some(2))),
+        "shopping weeks stay" => {
+            shopping_plan::show(tx, me, MONDAY, Some(2))?;
+            done(shopping_plan::show(tx, me, MONDAY, None))
         }
         "shopping merge plan" => merge(tx, &[("i5", "i6")], false),
         "shopping merge pieces" => merge(tx, &[("i2", "i4")], false),
@@ -272,6 +283,9 @@ fn call(tx: &Write<'_>, name: &str) -> Answer {
             },
         ),
         "recipe duplicate" => done(recipes::duplicate(tx, me, 3, "My toast")),
+        "recipe delete" => done(recipes::delete(tx, me, 5)),
+        "recipe held" => done(recipes::delete(tx, me, 2)),
+        "recipes held" => done(recipes::delete_all(tx, me, &[2, 5])),
 
         "profile" => save_profile(
             tx,
@@ -291,6 +305,22 @@ fn call(tx: &Write<'_>, name: &str) -> Answer {
             &Form {
                 weight_kg: "5",
                 kcal: "2100",
+                ..Default::default()
+            },
+        ),
+        "profile NaN" => save_profile(
+            tx,
+            &Form {
+                weight_kg: "NaN",
+                kcal: "2100",
+                ..Default::default()
+            },
+        ),
+        "profile Inf" => save_profile(
+            tx,
+            &Form {
+                weight_kg: "70",
+                carbs: "Inf",
                 ..Default::default()
             },
         ),
@@ -336,6 +366,7 @@ fn call(tx: &Write<'_>, name: &str) -> Answer {
             users::set_locale(tx, me, "it")?;
             done(shopping::set_grouping(tx, me, shopping::Grouping::Category))
         }
+        "account delete" => done(users::delete(tx, me)),
         "meal time" => done(meal_times::set(tx, me, "Dinner", "19:30", "20:15")),
         "household add" => done(household::add(tx, me, " Aunt ", 1700.0)),
         "household edit" => done(household::update(tx, me, 1, "Uncle", 1650.0)),
@@ -400,7 +431,7 @@ fn call(tx: &Write<'_>, name: &str) -> Answer {
 }
 
 /// The scenarios the services refuse; the rest must go through.
-const REFUSED: [&str; 7] = [
+const REFUSED: [&str; 11] = [
     "week generate not empty",
     "week template not empty",
     "week copy not empty",
@@ -408,6 +439,10 @@ const REFUSED: [&str; 7] = [
     "household bad number",
     "ingredient move unit",
     "profile refused",
+    "profile NaN",
+    "profile Inf",
+    "recipe held",
+    "recipes held",
 ];
 
 #[test]
@@ -449,11 +484,9 @@ fn the_services_change_what_go_changes() {
         }
 
         if let Ok(Some(body)) = answer {
-            // The day of a workout, which Go loses (DV-20), and the time of the export.
+            // The time of the export.
             let go = want["Body"].as_str().unwrap();
-            let go = go
-                .replace("0001-01-01T", "2026-12-21T")
-                .replace("\"now\"", "\"2026-12-24T10:00:00Z\"");
+            let go = go.replace("\"now\"", "\"2026-12-24T10:00:00Z\"");
             if body != go {
                 wrong += &format!("{name}\nhere: {body}\nGo:   {go}\n");
             }
