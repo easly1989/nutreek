@@ -82,19 +82,16 @@ fn people_of_the_household() {
 /// R-07, R-08, R-38, R-39.
 #[test]
 fn limits_of_the_diary() {
-    for (kg, web, api) in [
-        (0.0, false, false),
-        (0.1, true, true),
-        (499.9, true, true),
-        (500.0, false, true),
-        (500.1, false, false),
-        (f64::NAN, false, false),
+    // 500 is over the limit for the API too (DV-63).
+    for (kg, ok) in [
+        (0.0, false),
+        (0.1, true),
+        (499.9, true),
+        (500.0, false),
+        (500.1, false),
+        (f64::NAN, false),
     ] {
-        assert_eq!(
-            (body::is_weight(kg), body::is_api_weight(kg)),
-            (web, api),
-            "{kg}"
-        );
+        assert_eq!(body::is_weight(kg), ok, "{kg}");
     }
     for (estimate, want) in [
         (499.9, None),

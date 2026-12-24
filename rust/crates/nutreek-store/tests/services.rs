@@ -15,7 +15,7 @@ use nutreek_domain::profile::Form;
 use nutreek_store::features::Gate;
 use nutreek_store::ingredients::{Owner, Values};
 use nutreek_store::recipes::Edit;
-use nutreek_store::shopping::RowKey;
+use nutreek_store::shopping::{Have, Quantity, RowKey};
 use nutreek_store::shopping_plan::{MergeUndo, Merged, PlanRow};
 use nutreek_store::*;
 use tempfile::TempDir;
@@ -175,7 +175,11 @@ fn an_undo_reaches_only_the_rows_of_the_user() {
                 id: item,
                 quantity: 999.0,
                 unit: "g".into(),
+                merged_unit: "g".into(),
+                factor: 1.0,
             }],
+            by_hand: Default::default(),
+            to_by_hand: Default::default(),
         },
     };
     refused(&db, |tx| {
@@ -186,8 +190,11 @@ fn an_undo_reaches_only_the_rows_of_the_user() {
     });
     // Row 20 is of Bob; row 10 does not hold ingredient 5 any more.
     for item in [20, 10] {
-        db.write_blocking(|tx| shopping_plan::undo_merge(tx, user(1), 1, &undo(1, item)))
-            .unwrap();
+        db.write_blocking(|tx| {
+            tx.execute_batch("INSERT INTO shopping_list_merges VALUES (1, 6, 5)")?;
+            shopping_plan::undo_merge(tx, user(1), 1, &undo(1, item))
+        })
+        .unwrap();
     }
     let changed = "SELECT count(*) FROM meal_items WHERE quantity = 999";
     assert_eq!(count(&db, changed), 0);
@@ -196,6 +203,296 @@ fn an_undo_reaches_only_the_rows_of_the_user() {
         shopping_plan::merge(tx, user(1), 1, keep, drop)
     });
     assert!(matches!(missing, Error::Invalid("merge")), "{missing:?}");
+}
+
+/// DV-48: the client cannot open a private recipe of the coach, and the plan counts it.
+#[test]
+fn the_private_recipes_of_a_coach_count() {
+    let (_dir, db) = seeded();
+    let (alice, bob) = (user(1), user(2));
+    db.write_blocking(|tx| {
+        coach::add_client(tx, bob, alice)?;
+        coach::assign_plan(tx, bob, alice, 2)?;
+        // 1855 kcal of the 2000 of Alice; the other choice of the plan has about 400.
+        let variation = nutrition_plans::add_variation(tx, bob, 2, 4, None)?;
+        nutrition_plans::add_item(tx, bob, 2, variation, FoodId::Recipe(4), 70.0, "g")?;
+        planning::generate(tx, alice, FREE)
+    })
+    .unwrap();
+    let days = "SELECT count(*) FROM meal_items i JOIN meals m ON m.id = i.meal_id
+                WHERE m.weekly_plan_id = 3 AND i.recipe_id = 4";
+    assert_eq!(count(&db, days), 7);
+}
+
+/// What person `person` eats of a row of the week, when it was set by hand.
+fn eats(tx: &Write<'_>, person: i64, item: i64) -> Option<f64> {
+    let changes = household::changes(tx, user(1), 2).unwrap();
+    changes.quantities.get(&person)?.get(&item).copied()
+}
+
+/// DV-49: when a row changes unit, what each person eats of it stays the same amount.
+#[test]
+fn the_quantities_of_people_follow_the_unit() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    let [egg, big, rice] = [2, 4, 5].map(RowKey::Ingredient);
+    db.write_blocking(|tx| {
+        // Two eggs, one for the Kid, are 100 g and 50 g of rice. After it the Guest gets 25 g.
+        let undo = shopping_plan::merge(tx, alice, 1, rice, egg)?;
+        assert_eq!(eats(tx, 2, 14), Some(50.0));
+        household::set_quantity(tx, alice, 1, 14, 25.0)?;
+        shopping_plan::undo_merge(tx, alice, 1, &undo)?;
+        assert_eq!((eats(tx, 1, 14), eats(tx, 2, 14)), (Some(0.5), Some(1.0)));
+
+        // A piece that weighs something else.
+        household::set_quantity(tx, alice, 1, 17, 5.0)?;
+        let undo = shopping_plan::merge(tx, alice, 1, egg, big)?;
+        assert_eq!(eats(tx, 1, 17), Some(6.0));
+        shopping_plan::undo_merge(tx, alice, 1, &undo)?;
+        assert_eq!(eats(tx, 1, 17), Some(5.0));
+
+        // Set in grams after the merge: there are no pieces to go back to.
+        let undo = shopping_plan::merge(tx, alice, 1, egg, big)?;
+        weeks::update_item(tx, alice, 17, 150.0, "g")?;
+        household::set_quantity(tx, alice, 1, 17, 90.0)?;
+        shopping_plan::undo_merge(tx, alice, 1, &undo)?;
+        assert_eq!(eats(tx, 1, 17), None);
+
+        // The ingredient loses the weight of a piece.
+        let mut no_piece = Values {
+            name: "Egg",
+            brand: None,
+            unit: Unit::Gram,
+            per_100: Macros::default(),
+            unit_weight_g: Some(55.0),
+            default_quantity: None,
+            micros: Default::default(),
+        };
+        ingredients::update(tx, 2, &no_piece)?;
+        assert_eq!(eats(tx, 2, 14), Some(1.0));
+        no_piece.unit_weight_g = None;
+        ingredients::update(tx, 2, &no_piece)?;
+        assert_eq!(eats(tx, 2, 14), Some(55.0));
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// The row of an ingredient in list 1: its quantity, and whether it is set aside.
+fn row(tx: &Write<'_>, ingredient: i64) -> Option<(f64, bool)> {
+    let list = shopping::load(tx, user(1), 1).unwrap();
+    let row = list.items.iter().find(|i| i.ingredient.id == ingredient)?;
+    // Without the noise of the sums.
+    Some(((row.quantity * 1e6).round() / 1e6, row.ignored))
+}
+
+fn change(tx: &Write<'_>, ingredient: i64, quantity: f64) -> Result<()> {
+    let list = shopping::load(tx, user(1), 1)?;
+    let row = list.items.iter().find(|i| i.ingredient.id == ingredient);
+    shopping::set_quantity(tx, user(1), row.unwrap().id, quantity, "g")
+}
+
+/// DV-50: an undo takes off what the merge added, and leaves what was changed after it.
+#[test]
+fn undoing_a_merge_keeps_the_later_changes() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    let candles = |tx: &Write<'_>| {
+        let list = shopping::load(tx, alice, 1).unwrap();
+        let of = |name| list.user_items.iter().find(|i| i.description == name);
+        let text = |i: &shopping::UserItem| i.quantity_text.clone();
+        (of("Candles").map(text), of("candles").map(text))
+    };
+    let (undo, items) = db
+        .write_blocking(|tx| {
+            let (rice, typed) = (RowKey::Ingredient(5), RowKey::UserItem(3));
+            let undo = shopping_plan::merge(tx, alice, 1, rice, typed)?;
+            change(tx, 5, 260.0)?;
+            shopping_plan::undo_merge(tx, alice, 1, &undo)?;
+            assert_eq!(row(tx, 5), Some((210.0, false)));
+
+            let (kept, other) = (RowKey::UserItem(1), RowKey::UserItem(2));
+            let items = shopping_plan::merge(tx, alice, 1, kept, other)?;
+            Ok((undo, items))
+        })
+        .unwrap();
+    // Less than what was merged, or another unit: nothing to take it off.
+    for (quantity, unit) in [(2.0, "pz"), (300.0, "g")] {
+        db.write_blocking(|tx| {
+            shopping::update_item(tx, alice, 1, "Candles", Quantity::Number(quantity, unit))
+        })
+        .unwrap();
+        refused(&db, |tx| shopping_plan::undo_merge(tx, alice, 1, &items));
+    }
+    db.write_blocking(|tx| {
+        shopping::update_item(tx, alice, 1, "Candles", Quantity::Number(10.0, "pz"))?;
+        shopping_plan::undo_merge(tx, alice, 1, &items)?;
+        assert_eq!(candles(tx), (Some("8 pz".into()), Some("2 pz".into())));
+        change(tx, 5, 40.0)
+    })
+    .unwrap();
+    refused(&db, |tx| shopping_plan::undo_merge(tx, alice, 1, &undo));
+}
+
+/// DV-51: what was changed by hand stays when the list is worked out again, also by a merge.
+#[test]
+fn changes_by_hand_outlive_a_new_list() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    db.write_blocking(|tx| {
+        let rows = |ids: [i64; 3]| ids.map(|id| row(tx, id));
+        // A row Go wrote: the 20 g more than it had.
+        change(tx, 1, 120.0)?;
+        shopping_plan::generate(tx, alice, 1)?;
+        assert_eq!(row(tx, 1), Some((272.5, false)));
+
+        // 195 g of rice and 50 typed; 100 g of the 165 of brown rice are at home.
+        assert!(shopping::add_item(tx, alice, 1, "Rice", 50.0, "g")?);
+        let have = [(RowKey::Ingredient(6), Have::Some(100.0, "g".into()))];
+        shopping::apply_at_home(tx, alice, 1, &have)?;
+        let want = [
+            Some((272.5, false)),
+            Some((245.0, false)),
+            Some((65.0, false)),
+        ];
+        for _ in 0..2 {
+            shopping_plan::generate(tx, alice, 1)?;
+            assert_eq!(rows([1, 5, 6]), want);
+        }
+        let (rice, brown) = (RowKey::Ingredient(5), RowKey::Ingredient(6));
+        let undo = shopping_plan::merge(tx, alice, 1, rice, brown)?;
+        // The meals need 360 g of the two.
+        assert_eq!(rows([1, 5, 6]), [want[0], Some((310.0, false)), None]);
+        change(tx, 5, 320.0)?;
+        shopping_plan::undo_merge(tx, alice, 1, &undo)?;
+        assert_eq!(rows([1, 5, 6]), [want[0], Some((255.0, false)), want[2]]);
+        change(tx, 5, 245.0)?;
+
+        // Two weeks of the same, and back.
+        shopping_plan::show(tx, alice, MONDAY, Some(2))?;
+        shopping_plan::show(tx, alice, MONDAY, Some(1))?;
+        assert_eq!(rows([1, 5, 6]), want);
+
+        // The meals need 25 g of brown rice, less than there is at home, and then 1680: what they
+        // need is shown, and nothing is set aside.
+        for (grams, need) in [(10.0, 25.0), (700.0, 1680.0)] {
+            weeks::update_item(tx, alice, 15, grams, "g")?;
+            shopping_plan::generate(tx, alice, 1)?;
+            assert_eq!(row(tx, 6), Some((need, false)));
+        }
+        // Set aside by the user, it stays so whatever the meals need.
+        shopping::apply_at_home(tx, alice, 1, &[(brown, Have::All)])?;
+        weeks::update_item(tx, alice, 15, 10.0, "g")?;
+        shopping_plan::generate(tx, alice, 1)?;
+        assert_eq!(row(tx, 6), Some((25.0, true)));
+
+        // Without meals only what was typed stays, and can still change.
+        planning::reset(tx, alice, MONDAY)?;
+        shopping_plan::generate(tx, alice, 1)?;
+        assert_eq!(rows([1, 5, 6]), [None, Some((50.0, false)), None]);
+        change(tx, 5, 80.0)?;
+        shopping_plan::generate(tx, alice, 1)?;
+        assert_eq!(row(tx, 5), Some((80.0, false)));
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// DV-51: a correction made before does not take away what was typed.
+#[test]
+fn a_correction_does_not_take_what_was_typed() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    db.write_blocking(|tx| {
+        shopping_plan::generate(tx, alice, 1)?;
+        // 195 g of rice and 165 of brown rice: both corrected down, then 50 typed.
+        change(tx, 5, 100.0)?;
+        change(tx, 6, 65.0)?;
+        assert!(shopping::add_item(tx, alice, 1, "Rice", 50.0, "g")?);
+        assert!(shopping::add_item(tx, alice, 1, "Brown rice", 50.0, "g")?);
+
+        // The correction would take the 25 g and the 50 typed: both count.
+        weeks::update_item(tx, alice, 15, 10.0, "g")?;
+        shopping_plan::generate(tx, alice, 1)?;
+        assert_eq!(row(tx, 6), Some((75.0, false)));
+
+        planning::reset(tx, alice, MONDAY)?;
+        shopping_plan::generate(tx, alice, 1)?;
+        let typed = Some((50.0, false));
+        assert_eq!((row(tx, 5), row(tx, 6)), (typed, typed));
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// DV-51: an undo gives back two differences that a merge cancelled out.
+#[test]
+fn an_undo_gives_back_differences_that_cancel_out() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    db.write_blocking(|tx| {
+        shopping_plan::generate(tx, alice, 1)?;
+        // 20 g more of rice, 20 g less of brown rice.
+        change(tx, 5, 215.0)?;
+        change(tx, 6, 145.0)?;
+        let (rice, brown) = (RowKey::Ingredient(5), RowKey::Ingredient(6));
+        let undo = shopping_plan::merge(tx, alice, 1, rice, brown)?;
+        assert_eq!(row(tx, 5), Some((360.0, false)));
+        shopping_plan::undo_merge(tx, alice, 1, &undo)?;
+        let want = (Some((215.0, false)), Some((145.0, false)));
+        assert_eq!((row(tx, 5), row(tx, 6)), want);
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// DV-51: a merge that drops two reductions, undone at once, does not take from the row kept.
+#[test]
+fn an_undo_after_dropped_reductions_leaves_the_kept_row_enough() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    db.write_blocking(|tx| {
+        shopping_plan::generate(tx, alice, 1)?;
+        // Rice lowered by 175 g, brown rice raised by 50: then the meals shrink.
+        change(tx, 5, 20.0)?;
+        change(tx, 6, 215.0)?;
+        for item in [13, 15] {
+            weeks::update_item(tx, alice, item, 10.0, "g")?;
+        }
+        let (rice, brown) = (RowKey::Ingredient(5), RowKey::Ingredient(6));
+        let undo = shopping_plan::merge(tx, alice, 1, rice, brown)?;
+        shopping_plan::undo_merge(tx, alice, 1, &undo)?;
+        assert_eq!(
+            (row(tx, 5), row(tx, 6)),
+            (Some((25.0, false)), Some((75.0, false)))
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// An undo of two ingredients sent twice is refused: it would count the differences twice.
+#[test]
+fn an_undo_of_two_ingredients_works_once() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    let undo = db
+        .write_blocking(|tx| {
+            shopping_plan::generate(tx, alice, 1)?;
+            change(tx, 6, 145.0)?;
+            let (rice, brown) = (RowKey::Ingredient(5), RowKey::Ingredient(6));
+            let undo = shopping_plan::merge(tx, alice, 1, rice, brown)?;
+            shopping_plan::undo_merge(tx, alice, 1, &undo)?;
+            // Merged and undone again, the rows are as before.
+            let undo = shopping_plan::merge(tx, alice, 1, rice, brown)?;
+            shopping_plan::undo_merge(tx, alice, 1, &undo)?;
+            let want = (Some((195.0, false)), Some((145.0, false)));
+            assert_eq!((row(tx, 5), row(tx, 6)), want);
+            Ok(undo)
+        })
+        .unwrap();
+    let again = refused(&db, |tx| shopping_plan::undo_merge(tx, alice, 1, &undo));
+    assert!(matches!(again, Error::Invalid("merge")), "{again:?}");
 }
 
 /// After the pin of Go: a copy with nothing changed is not kept, nor two equal recipes.
@@ -339,6 +636,31 @@ fn a_new_account_is_set_up() {
 }
 
 #[test]
+fn the_metabolic_rate_follows_the_years() {
+    let (_dir, db) = seeded();
+    let bob = user(2);
+    db.write_blocking(|tx| {
+        let form = Form {
+            weight_kg: "80",
+            height_cm: "180",
+            birth_year: "1990",
+            sex: "M",
+            activity: "moderate",
+            ..Default::default()
+        };
+        onboarding::body(tx, bob, &form, date(2026, 12, 23))?;
+        // Saved at 36 years: 800 + 1125 - 180 + 5. Five years later, 25 kcal less (DV-60).
+        for (year, bmr) in [(2026, 1750.0), (2031, 1725.0)] {
+            let stats = report::stats(tx, bob, date(year, 12, 23))?;
+            assert_eq!(stats.tdee.by_formula, bmr * 1.55, "{year}");
+        }
+        assert_eq!(users::get(tx, bob)?.profile.bmr, Some(1750.0));
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
 fn the_report_puts_together_the_last_weeks() {
     let (_dir, db) = seeded();
     db.read_blocking(|c| {
@@ -354,9 +676,38 @@ fn the_report_puts_together_the_last_weeks() {
         assert_eq!(stats.weeks[10].water_ml, 300);
         let kg: Vec<_> = stats.weights.iter().map(|w| w.weight_kg).collect();
         assert_eq!(kg, [71.0, 70.55]);
+        // The current week is not over yet (DV-55).
         let measured: Vec<_> = stats.tdee.weeks.iter().map(|w| w.0).collect();
-        assert_eq!(measured, [date(2026, 12, 14), MONDAY]);
+        assert_eq!(measured, [date(2026, 12, 14)]);
+        // Three days have passed (DV-58).
+        assert_eq!(last.water_l_per_day(), 0.25);
         assert!(stats.by_meal.iter().any(|(name, ..)| name == "Breakfast"));
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// The weigh-in of the next Monday, not come yet, still measures the last week (DV-53); the page
+/// does not show it.
+#[test]
+fn the_report_loads_all_the_weigh_ins_that_measure() {
+    let (_dir, db) = seeded();
+    let bob = user(2);
+    // Read on a Wednesday: the Monday of the week before, and the one after the current week.
+    let (last_monday, next_monday) = (date(2027, 1, 25), date(2027, 2, 8));
+    db.write_blocking(|tx| {
+        let week = weeks::open(tx, bob, last_monday)?.id;
+        let meal = weeks::add_meal(tx, bob, week, 0, "Lunch", "", "")?;
+        let food = food(tx, bob, "Bread", None)?;
+        weeks::add_item(tx, bob, meal, FoodId::Ingredient(food), 100.0, "g")?;
+        weight::log(tx, bob, last_monday, 80.0, None)?;
+        weight::log(tx, bob, next_monday, 79.0, None)?;
+        let stats = report::stats(tx, bob, date(2027, 2, 3))?;
+        let measured = stats.tdee.weeks.last().map(|(day, w)| (*day, w.end_weight));
+        assert_eq!(measured, Some((last_monday, 79.5)));
+        // The seed has one older weigh-in of Bob.
+        let shown: Vec<_> = stats.weights.iter().map(|w| w.weight_kg).collect();
+        assert_eq!(shown, [90.0, 80.0]);
         Ok(())
     })
     .unwrap();

@@ -15,9 +15,9 @@ use crate::nutrition_plans::{self, Food, Item, MealType};
 use crate::weeks::{self, NewItem, NewMeal, Week};
 use crate::{Error, FoodId, Result, Write, recipes, users};
 
-/// The macros per serving of the recipes a plan uses. One the user cannot see is absent, and counts
-/// for nothing.
-fn per_serving(c: &Connection, user: UserId, plan: &[MealType]) -> Result<HashMap<i64, Macros>> {
+/// The macros per serving of the recipes a plan uses. One that `owner`, whose plan it is, cannot see
+/// is absent, and counts for nothing. A coach's private recipes count for the client (DV-48).
+fn per_serving(c: &Connection, owner: UserId, plan: &[MealType]) -> Result<HashMap<i64, Macros>> {
     let variations = plan.iter().flat_map(|m| &m.variations);
     let mut out = HashMap::new();
     for item in variations.flat_map(|v| &v.items) {
@@ -27,7 +27,7 @@ fn per_serving(c: &Connection, user: UserId, plan: &[MealType]) -> Result<HashMa
         if out.contains_key(&id) {
             continue;
         }
-        match recipes::get(c, user, id) {
+        match recipes::get(c, owner, id) {
             Ok(full) => {
                 out.insert(id, full.per_serving());
             }
@@ -99,9 +99,10 @@ pub fn generate(tx: &Write<'_>, user: UserId, date: Date) -> Result<Week> {
             (meal.name.clone(), variations.collect())
         })
         .collect();
+    let owner = source.and_then(|plan| UserId::new(plan.user_id));
     let picks = planner::generate_week(
         &choices,
-        &per_serving(tx, user, &plan)?,
+        &per_serving(tx, owner.unwrap_or(user), &plan)?,
         target,
         is_empty(tx, user, date)?,
         monday_of(date),

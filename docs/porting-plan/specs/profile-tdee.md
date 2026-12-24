@@ -10,16 +10,16 @@ Oracle `3ed29a0`. `app/` = `internal/app/`, `db/` = `internal/db/`. All numbers 
 | BMI category | `< 18.5` underweight, `< 25` normal, `< 30` overweight, else obese (NaN -> obese) | :20-31 |
 | BMR | `base = 10*w + 6.25*h - 5*float64(age)`; `M`: `base + 5`; **anything else**: `base - 161` | :35-41 |
 | Age | current **local** year - birth year (no month) | :44-46 |
-| Factor | sedentary 1.2, light 1.375, moderate 1.55, active 1.725, athlete 1.9, unknown or empty **1.4** | :49-64 |
+| Factor | sedentary 1.2, light 1.375, moderate 1.55, active 1.725, athlete 1.9, unknown or empty **1.4** (the new app: 1.2, DV-56) | :49-64 |
 | TDEE | `bmr * factor` | :67-69 |
 | Protein weight | below | :75-85 |
 | Can compute | all four present, w, h, year > 0, sex `M`/`F`, `5 <= age <= 130` | :89-101 |
 
 **Protein weight**: `h <= 0`, sex not `M`/`F`, or `BMI < 30` -> `w`. Else `ibw = 50` (`F`: 45.5); `ibw += 0.91*max(0, h-152.4)`; result `ibw + 0.25*(w-ibw)`. The same rule exists in `profile.js` and must stay equal.
 
-Two factor tables exist on purpose (DV-12): the profile page and onboarding use the default **1.4**; the measured-TDEE report uses **1.2** (`internal/service/tdee_service.go:14-20,104`). The profile page shows a TDEE only when an activity level is saved (`app/profile_handlers.go:113-116`), so 1.4 is visible only in onboarding and in the JS preview.
+Go has two factor tables: the profile page and onboarding use the default **1.4**; the measured-TDEE report uses **1.2** (`internal/service/tdee_service.go:14-20,104`). The profile page shows a TDEE only when an activity level is saved (`app/profile_handlers.go:113-116`), so 1.4 is visible only in onboarding and in the JS preview. The new app has one default, 1.2 (DV-56); `profile.js` still shows 1.4 until the profile page is ported.
 
-BMI and BMR are stored at save time and not refreshed when the year changes.
+BMI and BMR are stored at save time and not refreshed when the year changes. The new app works them out when it reads them, and still stores them for Go (DV-60).
 
 ### Profile form (`app/profile_handlers.go:126-287`)
 
@@ -39,7 +39,7 @@ Every failure: 422, page again with the typed text, first failure wins, in this 
 
 - Float parsing (`:291-320`): all commas become dots, then Go `ParseFloat`: exponents and hexadecimal floats are accepted. `NaN` and `Inf` pass every comparison that does not catch them. Run: NaN weight and kcal -> 303, stored as NULL; `Inf` carbs without a kcal target -> stored as +Inf. DV-15 refuses them at input.
 - After the checks BMI and BMR are recomputed, or set to NULL when data is missing.
-- The form is refilled by `formatOptFloat` (`:94-99`): integer, or one decimal with a **dot**. Re-saving an untouched form rounds a stored 72.35 to one decimal. Quirk, replicate.
+- The form is refilled by `formatOptFloat` (`:94-99`): integer, or one decimal with a **dot**. Re-saving an untouched form rounds a stored 72.35 to one decimal. Defect: the new app shows the number in full, with a comma in Italian (DV-61).
 
 ### Onboarding (`app/onboarding_handlers.go`)
 
@@ -77,17 +77,19 @@ The kcal target may be raised by workouts first (R-38, macros.md).
 4. Only one side -> that weight (flat).
 5. Both: `span` and `elapsed` in hours; `span == 0` -> before; `before + (elapsed/span)*(after-before)`.
 
+The new app uses these weights for a week only with a weigh-in on its Monday or at most 7 days before, and one on the Monday after or at most 7 days later (DV-53).
+
 Log dates are UTC midnights and the week start is a **local** midnight, so with a zone offset the fraction moves by offset/span and a daylight-saving change moves it too. Replicate with the same zone in tests.
 
 ## R-07 Report (`internal/service/tdee_service.go:39-119`)
 
 1. `n <= 0` -> 12. `from = week_start - 7*(n-1)` days.
-2. Logs from `from - 7` days to `week_start + 6`.
+2. Logs from `from - 7` days to `week_start + 6` (new app: to `week_start + 7`, for DV-53; the page still shows them up to `+ 6`).
 3. For each week, oldest first: get **or create** the plan (the new app creates none, DV-09), load it. An error skips the week silently.
 4. `days` = days with at least one meal that is not a reminder. An empty meal counts.
 5. Skip the week if `days == 0` or the week's kcal is exactly 0.
-6. `avg = kcal/days`; start weight at Monday, end weight at **Sunday**: 6 days of weight against 7 of intake, preserved by DV-12.
-7. Days in the future count as eaten if planned.
+6. `avg = kcal/days`; start weight at Monday, end weight at **Sunday**: 6 days of weight against 7 of intake. The new app takes the second weight on the Monday after (DV-54).
+7. Days in the future count as eaten if planned. In the new app a week counts only from the Monday after it (DV-55).
 8. `formula = BMR * factor` (default 1.2) when BMR > 0.
 9. `diff = estimate - target` when both > 0. `has_enough = estimate > 0`.
 10. The page offers to accept the estimate only when `diff > 100` or `diff < -100` (`internal/web/templates/pages/stats.html:46`).
@@ -96,7 +98,7 @@ Log dates are UTC midnights and the week start is a **local** midnight, so with 
 
 - One row per user and day: insert, or update weight and note (`db/weight.go:27-29`). The id returned on update is SQLite's last insert id and **may belong to another row**; the API returns it (`app/api_handlers.go:228`). Compare it only on insert.
 - Web: date ISO, then `0 < w < 500` with comma or dot, else 422. Note without a limit. Future dates accepted. NaN passes and breaks the NOT NULL column -> 500 (run).
-- API: `0 < w <= 500`; exactly 500 breaks the DB check -> 500.
+- API: `0 < w <= 500`; exactly 500 breaks the DB check -> 500. The new app refuses it with 400 (DV-63).
 - Page: latest 365 rows; range `giorni` 30, 90 (default), 365; the chart needs 2 points.
 - The profile weight and the log are separate: saving one never updates the other.
 
@@ -117,13 +119,13 @@ Log dates are UTC midnights and the week start is a **local** midnight, so with 
 | Logged day | has a meal that is not a reminder |
 | Average day | sum of kcal of weeks with meals / sum of logged days |
 | Row and macro chart | week total / logged days; chart in kcal: `*4`, `*4`, `*9` |
-| Workouts, cheats per week | totals over weeks **with meals** / number of those weeks; a week with workouts but no meals is left out |
-| Water per day | `ml/7/1000` per week; tile = mean over weeks with water |
+| Workouts, cheats per week | totals over weeks **with meals** / number of those weeks; a week with workouts but no meals is left out (new app: all the weeks from the first one with meals, workouts or cheats, DV-59) |
+| Water per day | `ml/7/1000` per week; tile = mean over weeks with water (new app: the current week over the days passed, DV-58) |
 | TDEE chart | `has_enough` and at least 2 weeks with estimate > 0 (no 500..8000 filter here) |
 | Weight | logs from Monday of the first week to Sunday; at least 2 for the chart |
 | Streak | days with planned macros up to today, in order; R-04 streak with threshold 80 |
-| Week adherence | R-03 over 7 days, **future days included** |
-| Per meal name | exact, case-sensitive name; mean of the single-meal scores; future days included |
+| Week adherence | R-03 over 7 days, **future days included** (new app: up to today, DV-57) |
+| Per meal name | exact, case-sensitive name; mean of the single-meal scores; future days included (new app: up to today, DV-57) |
 
 Quirks:
 - `MeasuredAt.Before(first Monday)` compares a UTC midnight with a local one (`stats_view.go:145`): with a negative UTC offset the first Monday's weigh-in is dropped.

@@ -134,7 +134,7 @@ fn table() -> Vec<Row> {
         (
             "NUTREEK_OWNER_EMAIL",
             s(""),
-            "ada@example.com",
+            " ada@example.com ",
             s("ada@example.com"),
             "",
             |c| c.owner_email.clone(),

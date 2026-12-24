@@ -60,6 +60,13 @@ const MIGRATIONS: &[Migration] = &[
         name: "secret_check",
         sql: "CREATE TABLE secret_check (id INTEGER PRIMARY KEY CHECK (id = 1), sealed TEXT NOT NULL);",
     },
+    Migration {
+        // What `total_quantity` would be without the changes made by hand, and how much of it was
+        // typed (DV-51). NULL in the rows Go writes, also after a return to it.
+        name: "shopping_by_hand",
+        sql: "ALTER TABLE shopping_list_items ADD COLUMN base_quantity REAL;
+          ALTER TABLE shopping_list_items ADD COLUMN typed_quantity REAL;",
+    },
 ];
 
 /// What is in the file before anything is written to it.

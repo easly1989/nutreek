@@ -10,7 +10,7 @@ use axum::http::header::{CONTENT_TYPE, RETRY_AFTER};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use jiff::{ToSpan, ZonedDateTime, civil::Date};
-use nutreek_domain::body::is_api_weight;
+use nutreek_domain::body::is_weight;
 use nutreek_domain::date::{monday_of, parse_day};
 use nutreek_domain::id::UserId;
 use nutreek_domain::nutrition::{Unit, day_total};
@@ -253,7 +253,7 @@ pub(crate) async fn log_weight(
     let fields = Fields::read(body)?;
     let kg = fields.get("weight_kg", Value::as_f64)?;
     let date = fields.date()?;
-    if !is_api_weight(kg) {
+    if !is_weight(kg) {
         return Err(error(StatusCode::BAD_REQUEST, "invalid weight_kg"));
     }
     let id = app
@@ -282,6 +282,11 @@ pub(crate) async fn log_workout(
         .await;
     let id = id.map_err(|e| match e {
         Error::NotFound(What::Activity) => error(StatusCode::BAD_REQUEST, "unknown activity_id"),
+        // More minutes than the table takes (DV-63).
+        Error::Invalid("duration") => {
+            let message = "duration_minutes must be at most 720";
+            error(StatusCode::BAD_REQUEST, message)
+        }
         e => failed(&e, "could not save the workout"),
     })?;
     Ok(answer(StatusCode::CREATED, &json!({ "id": id })))

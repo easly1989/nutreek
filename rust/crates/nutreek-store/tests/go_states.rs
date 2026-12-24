@@ -31,7 +31,51 @@ fn is_left_out(table: &str, column: &str) -> bool {
     ]
     .contains(&column)
         || table == "shopping_list_items" && ["id", "sort_order"].contains(&column)
+        // Go has no such columns (DV-51).
+        || table == "shopping_list_items" && ["base_quantity", "typed_quantity"].contains(&column)
 }
+
+/// The rows that differ on purpose: the scenario, those of Go and those here.
+const DIFFERENT: [(&str, &[&str], &[&str]); 2] = [
+    // DV-49: a piece of 50 g that the Kid eats is 50 g of rice, not 1.
+    (
+        "shopping merge pieces weight",
+        &[
+            "+ shopping_list_items shopping_list_id=1 ingredient_id=5 total_quantity=488.5f checked=0 ignored=0",
+            "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=2 quantity=76f",
+        ],
+        &[
+            "- household_item_quantities person_id=2 meal_item_id=14 quantity=1f",
+            "+ household_item_quantities person_id=2 meal_item_id=14 quantity=50f",
+            "+ shopping_list_items shopping_list_id=1 ingredient_id=5 total_quantity=537.5f checked=0 ignored=0",
+            "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=2 quantity=125f",
+        ],
+    ),
+    // DV-52: the pancakes of 16 December have 33.3 g of oats and no egg, not 50 g and 50 g.
+    (
+        "shopping two weeks",
+        &[
+            "+ shopping_list_items shopping_list_id=3 ingredient_id=1 total_quantity=485f checked=0 ignored=0",
+            "+ shopping_list_items shopping_list_id=3 ingredient_id=2 total_quantity=450f checked=0 ignored=0",
+            "+ shopping_list_shares shopping_list_id=3 ingredient_id=1 person_id=0 quantity=210f",
+            "+ shopping_list_shares shopping_list_id=3 ingredient_id=1 person_id=1 quantity=160f",
+            "+ shopping_list_shares shopping_list_id=3 ingredient_id=1 person_id=2 quantity=115f",
+            "+ shopping_list_shares shopping_list_id=3 ingredient_id=2 person_id=0 quantity=200f",
+            "+ shopping_list_shares shopping_list_id=3 ingredient_id=2 person_id=1 quantity=150f",
+            "+ shopping_list_shares shopping_list_id=3 ingredient_id=2 person_id=2 quantity=100f",
+        ],
+        &[
+            "+ shopping_list_items shopping_list_id=3 ingredient_id=1 total_quantity=447.42499999999995f checked=0 ignored=0",
+            "+ shopping_list_items shopping_list_id=3 ingredient_id=2 total_quantity=337.5f checked=0 ignored=0",
+            "+ shopping_list_shares shopping_list_id=3 ingredient_id=1 person_id=0 quantity=193.3f",
+            "+ shopping_list_shares shopping_list_id=3 ingredient_id=1 person_id=1 quantity=147.475f",
+            "+ shopping_list_shares shopping_list_id=3 ingredient_id=1 person_id=2 quantity=106.65f",
+            "+ shopping_list_shares shopping_list_id=3 ingredient_id=2 person_id=0 quantity=150f",
+            "+ shopping_list_shares shopping_list_id=3 ingredient_id=2 person_id=1 quantity=112.5f",
+            "+ shopping_list_shares shopping_list_id=3 ingredient_id=2 person_id=2 quantity=75f",
+        ],
+    ),
+];
 
 /// The rows of a table as `dump` of the Go test prints them.
 fn dump(c: &Connection, tables: &BTreeSet<String>) -> BTreeSet<String> {
@@ -475,7 +519,13 @@ fn the_services_change_what_go_changes() {
         let new = after.difference(&before).map(|row| format!("+ {row}"));
         let got: BTreeSet<String> = gone.chain(new).collect();
         let changes = want["Changes"].as_array().unwrap().iter();
-        let changes: BTreeSet<String> = changes.map(|c| c.as_str().unwrap().into()).collect();
+        let mut changes: BTreeSet<String> = changes.map(|c| c.as_str().unwrap().into()).collect();
+        for (_, go, here) in DIFFERENT.iter().filter(|(scenario, ..)| scenario == name) {
+            for row in *go {
+                assert!(changes.remove(*row), "{name}: Go does not have {row}");
+            }
+            changes.extend(here.iter().map(ToString::to_string));
+        }
         for (mark, rows) in [
             ("only here", got.difference(&changes)),
             ("only Go", changes.difference(&got)),

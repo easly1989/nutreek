@@ -26,12 +26,15 @@ pub struct Product {
 
 fn product(r: &Row<'_>) -> rusqlite::Result<Product> {
     let quantity: String = r.get(3)?;
+    let per_100 = macros(r, 4)?;
+    let numbers = [per_100.kcal, per_100.protein, per_100.carbs, per_100.fat];
     Ok(Product {
         barcode: r.get(0)?,
         name: r.get(1)?,
         brand: r.get(2)?,
-        per_100: macros(r, 4)?,
-        is_complete: r.get(8)?,
+        per_100,
+        // Go stored a product with a number below 0 as complete (DV-67).
+        is_complete: r.get::<_, bool>(8)? && numbers.iter().all(|v| *v >= 0.0),
         image_url: r.get(9)?,
         serving_g: opt_number(r, 10)?,
         unit_weight_g: unit_weight_g(&quantity),
@@ -55,6 +58,7 @@ pub fn search(c: &Connection, q: &str, limit: u32) -> Result<Vec<Product>> {
                           bm25(off_products_fts, 0.0, 1.0, 1.0, 0.5) AS rank
                    FROM off_products p JOIN off_products_fts fts ON fts.rowid = p.rowid
                    WHERE off_products_fts MATCH ? AND p.has_full_nutrients = 1
+                       AND min(p.kcal_per_100, p.protein_per_100, p.carbs_per_100, p.fat_per_100) >= 0
                )
                SELECT barcode, product_name, brands, quantity,
                       kcal_per_100, protein_per_100, carbs_per_100, fat_per_100,

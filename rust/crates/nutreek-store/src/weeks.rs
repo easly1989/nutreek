@@ -618,7 +618,7 @@ pub fn update_item(
 }
 
 /// Forgets what the people of the household set by hand: it was in another unit, or of another food.
-fn forget_quantities(tx: &Write<'_>, item: i64) -> Result<()> {
+pub(crate) fn forget_quantities(tx: &Write<'_>, item: i64) -> Result<()> {
     let sql = "DELETE FROM household_item_quantities WHERE meal_item_id = ?";
     exec(tx, sql, [item])?;
     Ok(())

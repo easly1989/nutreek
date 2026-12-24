@@ -211,7 +211,8 @@ impl Config {
             reconcile_enabled: v.read("NUTREEK_RECONCILE_ENABLED", true, flag),
             reconcile_interval: v.read("NUTREEK_RECONCILE_INTERVAL", day, duration),
             admin_token: v.text("NUTREEK_ADMIN_TOKEN", ""),
-            owner_email: v.text("NUTREEK_OWNER_EMAIL", ""),
+            // A space around it would leave the instance without an owner (DV-62).
+            owner_email: v.trimmed("NUTREEK_OWNER_EMAIL").unwrap_or_default(),
             premium: v.read("NUTREEK_PREMIUM_ENABLED", false, flag),
             update_check: v.read("NUTREEK_UPDATE_CHECK", true, flag),
             backup_enabled: v.read("NUTREEK_BACKUP_ENABLED", false, flag),

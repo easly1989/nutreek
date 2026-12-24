@@ -114,7 +114,10 @@ pub struct Moment {
     pub now: ZonedDateTime,
     pub window: SignedDuration,
     pub lang: Lang,
+    /// Those of today that have a time.
     pub meals: Vec<MealSlot>,
+    /// Those of tomorrow: with a lead time, one just after midnight is announced today (DV-64).
+    pub meals_tomorrow: Vec<MealSlot>,
     /// The meals to be quiet for, by name in lower case.
     pub muted: HashSet<String>,
     pub water: Option<WaterState>,
@@ -139,7 +142,8 @@ impl Moment {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Event {
-    /// Makes it go out once.
+    /// Makes it go out once. It ends with the time set, so that a time moved later goes out again
+    /// (DV-65).
     pub key: String,
     pub title: String,
     pub body: String,
@@ -178,20 +182,26 @@ pub fn due(r: &Reminder, m: &Moment) -> Vec<Event> {
             let days = [Some(today), today.tomorrow().ok()].into_iter().flatten();
             let days = days.filter(|d| r.on(*d) && m.is_due(*d, minutes(&r.start) - r.lead_min));
             days.map(|day| Event {
-                key: format!("gym:{day}"),
+                key: format!("gym:{day}:{}", r.start),
                 title: t(m.lang, "notify.gym.title"),
                 body: at(&r.start),
                 tag: "nutreek-gym".to_owned(),
             })
             .collect()
         }
-        Kind::Meals if r.on(today) => {
+        Kind::Meals => {
             let loud = |meal: &&MealSlot| !m.muted.contains(&lower(&meal.name));
-            let due = |meal: &&MealSlot| m.is_due(today, minutes(&meal.start) - r.lead_min);
-            let meals = m.meals.iter().filter(loud).filter(due);
-            meals
-                .map(|meal| Event {
-                    key: format!("meal:{}:{today}", meal.id),
+            let today_and_tomorrow = [
+                (Some(today), &m.meals),
+                (today.tomorrow().ok(), &m.meals_tomorrow),
+            ];
+            let days = today_and_tomorrow.into_iter();
+            let days = days.filter_map(|(day, meals)| Some((day.filter(|d| r.on(*d))?, meals)));
+            days.flat_map(|(day, meals)| {
+                let due = move |meal: &&MealSlot| m.is_due(day, minutes(&meal.start) - r.lead_min);
+                let meals = meals.iter().filter(loud).filter(due);
+                meals.map(move |meal| Event {
+                    key: format!("meal:{}:{day}:{}", meal.id, meal.start),
                     title: meal.name.clone(),
                     body: if meal.note.is_empty() {
                         at(&meal.start)
@@ -200,10 +210,11 @@ pub fn due(r: &Reminder, m: &Moment) -> Vec<Event> {
                     },
                     tag: format!("nutreek-meal-{}", meal.id),
                 })
-                .collect()
+            })
+            .collect()
         }
         Kind::Custom if r.on(today) && m.is_due(today, minutes(&r.start)) => vec![Event {
-            key: format!("custom:{}:{today}", r.id),
+            key: format!("custom:{}:{today}:{}", r.id, r.start),
             title: r.title.clone(),
             body: String::new(),
             tag: format!("nutreek-custom-{}", r.id),
@@ -242,4 +253,77 @@ fn water(r: &Reminder, m: &Moment, today: Date) -> Vec<Event> {
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jiff::tz::TimeZone;
+
+    /// The first of March 2026 is a Sunday.
+    fn moment(day: i8, hour: i8, minute: i8) -> Moment {
+        let now = Date::constant(2026, 3, day).at(hour, minute, 0, 0);
+        Moment {
+            now: now.to_zoned_datetime(TimeZone::UTC).unwrap(),
+            window: WINDOW,
+            lang: Lang::En,
+            meals: Vec::new(),
+            meals_tomorrow: Vec::new(),
+            muted: HashSet::new(),
+            water: None,
+        }
+    }
+
+    fn reminder(kind: Kind, start: &str, lead_min: i64) -> Reminder {
+        Reminder {
+            id: 5,
+            kind,
+            title: "Pill".to_owned(),
+            enabled: true,
+            start: start.to_owned(),
+            end: String::new(),
+            every_min: 0,
+            days: 127,
+            lead_min,
+            skip_done: false,
+        }
+    }
+
+    fn keys(r: &Reminder, m: &Moment) -> Vec<String> {
+        due(r, m).into_iter().map(|e| e.key).collect()
+    }
+
+    fn slot(start: &str) -> MealSlot {
+        MealSlot {
+            id: 7,
+            name: "Snack".to_owned(),
+            start: start.to_owned(),
+            note: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_meal_after_midnight_is_announced_the_evening_before() {
+        let meals = reminder(Kind::Meals, "", 30);
+        let mut evening = moment(2, 23, 45);
+        evening.meals_tomorrow = vec![slot("00:15")];
+        assert_eq!(keys(&meals, &evening), ["meal:7:2026-03-03:00:15"]);
+        // Only when the reminder is on that day: Tuesday is not a Monday.
+        let mondays = Reminder { days: 1, ..meals };
+        assert_eq!(keys(&mondays, &evening), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_reminder_moved_later_goes_out_again() {
+        for kind in [Kind::Gym, Kind::Custom, Kind::Meals] {
+            let sent = |start: &str, minute| {
+                let mut m = moment(2, 12, minute);
+                m.meals = vec![slot(start)];
+                keys(&reminder(kind, start, 0), &m)
+            };
+            let (first, later) = (sent("12:00", 0), sent("12:30", 30));
+            assert_eq!((first.len(), later.len()), (1, 1), "{kind:?}");
+            assert_ne!(first, later);
+        }
+    }
 }

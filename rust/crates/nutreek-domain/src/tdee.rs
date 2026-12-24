@@ -3,7 +3,7 @@
 use jiff::civil::Date;
 use jiff::{SignedDuration, ToSpan, ZonedDateTime, tz::TimeZone};
 
-use crate::body::known_activity_factor;
+use crate::body::activity_factor;
 use crate::format::Lang;
 use crate::i18n::{fill, fill_count};
 use crate::nutrition::{Meal, week_total};
@@ -100,14 +100,17 @@ pub struct Report {
     pub over_target: f64,
 }
 
-/// `weeks` are the plans by their Monday, oldest first. The weight goes from Monday to Sunday: 6 days
-/// against 7 of meals (DV-12).
+/// `weeks` are the plans by their Monday, oldest first. A week counts once it is over (DV-55). Its
+/// weight goes from its Monday to the next, as many days as its meals (DV-54), and is known only with
+/// a weigh-in on the first or at most 7 days before, and one on the second or at most 7 days after
+/// (DV-53).
 pub fn report<'a>(
     weeks: impl IntoIterator<Item = (Date, &'a [Vec<Meal>; 7])>,
     weigh_ins: &[WeighIn],
     bmr: Option<f64>,
     activity: Option<&str>,
     target_kcal: Option<f64>,
+    today: Date,
 ) -> Report {
     let weight = |day: Date| {
         let at = day.to_zoned_datetime(TimeZone::UTC);
@@ -116,18 +119,26 @@ pub fn report<'a>(
     let week = |(monday, days): (Date, &[Vec<Meal>; 7])| {
         let kcal = week_total(days).kcal;
         let logged = days_logged(days);
+        let next = monday.saturating_add(7.days());
+        let weighed = |from: Date, to: Date| {
+            let days = from..=to;
+            weigh_ins.iter().any(|w| days.contains(&w.at.date()))
+        };
+        let bracketed = weighed(monday.saturating_sub(7.days()), monday)
+            && weighed(next, next.saturating_add(7.days()));
+        let measured = |day| if bracketed { weight(day) } else { 0.0 };
         let week = Week {
             avg_kcal: kcal / logged as f64,
-            start_weight: weight(monday),
-            end_weight: weight(monday.saturating_add(6.days())),
+            start_weight: measured(monday),
+            end_weight: measured(next),
         };
-        (logged > 0 && kcal != 0.0).then_some((monday, week))
+        (next <= today && logged > 0 && kcal != 0.0).then_some((monday, week))
     };
     let weeks: Vec<_> = weeks.into_iter().filter_map(week).collect();
     let history: Vec<_> = weeks.iter().map(|(_, w)| *w).collect();
     let (estimated, confidence) = estimate_from_history(&history);
     let bmr = bmr.filter(|b| *b > 0.0);
-    let factor = activity.and_then(known_activity_factor).unwrap_or(1.2);
+    let factor = activity_factor(activity.unwrap_or_default());
     let target = target_kcal.filter(|t| *t > 0.0 && estimated > 0.0);
     Report {
         estimated,
@@ -167,5 +178,113 @@ pub fn weight_trend(lang: Lang, change_kg: f64, span: SignedDuration) -> String 
             let weeks = (days as f64 / 7.0).round() as i64;
             fill_count(lang, "stats.trend.weeks", weeks, &args)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::nutrition::{Food, Ingredient, Macros, MealItem, Unit};
+
+    const MONDAY: Date = Date::constant(2026, 3, 2);
+
+    /// One meal of 2000 kcal on each of the seven days.
+    fn planned() -> [Vec<Meal>; 7] {
+        let meal = Meal {
+            id: 1,
+            name: "Lunch".to_owned(),
+            start_time: String::new(),
+            end_time: String::new(),
+            is_reminder: false,
+            note: String::new(),
+            items: vec![MealItem {
+                id: 1,
+                food: Food::Ingredient(Ingredient {
+                    id: 1,
+                    name: String::new(),
+                    unit: Unit::Gram,
+                    per_100: Macros {
+                        kcal: 2000.0,
+                        ..Macros::default()
+                    },
+                    unit_weight_g: None,
+                }),
+                quantity: 100.0,
+                pieces: false,
+                owner_skip: false,
+            }],
+            cheats: Vec::new(),
+        };
+        std::array::from_fn(|_| vec![meal.clone()])
+    }
+
+    /// The week of `MONDAY` with a weigh-in on each of these days after it, read `today` days after it.
+    fn measured(weigh_ins: &[(i64, f64)], today: i64) -> Vec<(Date, Week)> {
+        let day = |n: i64| MONDAY.saturating_add(n.days());
+        let weigh_ins: Vec<_> = weigh_ins
+            .iter()
+            .map(|(n, kg)| WeighIn {
+                at: day(*n).to_zoned_datetime(TimeZone::UTC).unwrap(),
+                kg: *kg,
+            })
+            .collect();
+        let days = planned();
+        report([(MONDAY, &days)], &weigh_ins, None, None, None, day(today)).weeks
+    }
+
+    fn weights(weigh_ins: &[(i64, f64)]) -> (f64, f64) {
+        let week = measured(weigh_ins, 30)[0].1;
+        (week.start_weight, week.end_weight)
+    }
+
+    #[test]
+    fn a_week_needs_weigh_ins_on_both_sides() {
+        for one_side in [
+            &[][..],
+            &[(0, 80.0)],
+            &[(-3, 80.0), (6, 79.0)],
+            &[(1, 80.0), (9, 79.0)],
+            // More than a week off a Monday.
+            &[(-8, 80.0), (7, 79.0)],
+            &[(0, 80.0), (15, 79.0)],
+            &[(0, 80.0), (77, 70.0)],
+        ] {
+            assert_eq!(weights(one_side), (0.0, 0.0), "{one_side:?}");
+        }
+        assert_eq!(weights(&[(0, 80.0), (7, 79.0)]), (80.0, 79.0));
+        assert_eq!(weights(&[(-7, 81.0), (14, 78.0)]), (80.0, 79.0));
+    }
+
+    #[test]
+    fn the_report_weighs_the_later_week_more_and_compares_it_with_the_goal() {
+        let day = |n: i64| MONDAY.saturating_add(n.days());
+        let weigh_ins = [(0, 80.0), (7, 79.3), (14, 79.3)].map(|(n, kg)| WeighIn {
+            at: day(n).to_zoned_datetime(TimeZone::UTC).unwrap(),
+            kg,
+        });
+        let days = planned();
+        let weeks = [(MONDAY, &days), (day(7), &days)];
+        let got = report(weeks, &weigh_ins, None, None, Some(2000.0), day(30));
+
+        let [older, later] = [0, 1].map(|at| estimate(got.weeks[at].1));
+        assert!(older > later + 500.0, "{older} {later}");
+        assert_eq!(got.estimated, (older + 2.0 * later) / 3.0);
+        assert_eq!(got.confidence, 50);
+        assert_eq!(got.over_target, got.estimated - 2000.0);
+    }
+
+    #[test]
+    fn the_weight_goes_from_monday_to_monday() {
+        let week = measured(&[(0, 80.0), (7, 79.3)], 30)[0].1;
+        assert!((estimate(week) - (2000.0 + 0.7 * KCAL_PER_KG / 7.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn an_unfinished_week_is_left_out() {
+        let weigh_ins = [(0, 80.0), (7, 79.0)];
+        for today in [0, 3, 6] {
+            assert!(measured(&weigh_ins, today).is_empty(), "{today}");
+        }
+        assert_eq!(measured(&weigh_ins, 7).len(), 1);
     }
 }

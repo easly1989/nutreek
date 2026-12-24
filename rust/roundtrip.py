@@ -7,7 +7,8 @@
 perf/gen makes the file with the Go migrations. Rust (crates/nutreek-store/examples/roundtrip.rs)
 opens a copy as the new app will: it adds the first migration and reads every account. On the file as
 Go left it, Rust then checks it, searches it and writes rows. The Go app opens that one: it must show
-those rows, find the same products in the same order, and write a row, which Rust reads back. Exit
+those rows, find the same products in the same order, and write a row, which Rust reads back. The Go
+app also works out a shopping list on the copy with the migrations (DV-51). Exit
 status 1 on any difference.
 """
 
@@ -37,6 +38,38 @@ def rust(mode, file):
 def expect(what, got, want):
     if got != want:
         fail(f"{what}: got {got!r}, want {want!r}")
+
+
+def regenerate(go, adopted, email, password):
+    """Go shows and works out a shopping list of the migrated file, and leaves the columns of Rust empty."""
+    query = ("SELECT s.ingredient_id, s.total_quantity, s.base_quantity, s.typed_quantity FROM shopping_list_items s"
+             " JOIN shopping_lists l ON l.id = s.shopping_list_id WHERE l.week_start LIKE ? ORDER BY 1")
+    db = sqlite3.connect(adopted / "nutreek.db")
+    [week] = db.execute("SELECT substr(max(week_start), 1, 10) FROM shopping_lists").fetchone()
+    want = db.execute(query, (week + "%",)).fetchall()
+    # As the new app leaves a corrected row.
+    db.execute("UPDATE shopping_list_items SET base_quantity = total_quantity, typed_quantity = 20,"
+               " total_quantity = total_quantity + 20")
+    db.commit()
+    db.close()
+    server = go(adopted)
+    try:
+        browser = sign_in(server.base, email, password)
+        url = f"{server.base}/shopping-list?week={week}"
+        status, _, page = get(browser, url)
+        expect("the list on the migrated file", status, 200)
+        token = html.unescape(re.search(r'name="csrf_token" value="([^"]*)"', page.decode())[1])
+        form = urllib.parse.urlencode({"csrf_token": token, "week": week}).encode()
+        request = urllib.request.Request(server.base + "/shopping-list/generate", form, {"Origin": server.base})
+        browser.open(request, timeout=30).close()
+    finally:
+        server.stop()
+    db = sqlite3.connect(adopted / "nutreek.db")
+    got = db.execute(query, (week + "%",)).fetchall()
+    db.close()
+    expect("rows of the list", bool(got), True)
+    expect("the list Go works out", [(i, round(q, 6), *own) for i, q, *own in got],
+           [(i, round(q, 6), *own) for i, q, *own in want])
 
 
 def main():
@@ -70,13 +103,21 @@ def main():
         imported = {b for b, in db.execute("SELECT off_barcode FROM ingredients WHERE off_barcode IS NOT NULL")}
         db.close()
 
-        go = Server("go", image or binary, bool(image), data, {
-            "NUTREEK_ENV": "dev",
-            "NUTREEK_SESSION_KEY": secrets.token_hex(32),
-            "NUTREEK_OFF_SYNC_ENABLED": "false",
-            "NUTREEK_RECONCILE_ENABLED": "false",
-            "NUTREEK_UPDATE_CHECK": "false",
-        })
+        if image:
+            adopted.chmod(0o777)
+            (adopted / "nutreek.db").chmod(0o666)
+
+        def start(folder):
+            return Server("go", image or binary, bool(image), folder, {
+                "NUTREEK_ENV": "dev",
+                "NUTREEK_SESSION_KEY": secrets.token_hex(32),
+                "NUTREEK_OFF_SYNC_ENABLED": "false",
+                "NUTREEK_RECONCILE_ENABLED": "false",
+                "NUTREEK_UPDATE_CHECK": "false",
+            })
+
+        regenerate(start, adopted, email, password)
+        go = start(data)
         try:
             browser = sign_in(go.base, email, password)
             products = 0

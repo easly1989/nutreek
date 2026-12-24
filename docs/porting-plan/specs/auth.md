@@ -318,8 +318,8 @@ Middleware order: token, then feature `api_access` (refusal as in premium-coach.
 | Endpoint rule | Behaviour |
 |---|---|
 | Water | integer > 0, no maximum |
-| Weight | `0 < w <= 500` in the handler (`app/api_handlers.go:218`) but `< 500` in the DB (migration 0014): exactly 500 -> **500** |
-| Workout | duration > 0; more than 720 breaks the DB check (migration 0050) -> **500** |
+| Weight | `0 < w <= 500` in the handler (`app/api_handlers.go:218`) but `< 500` in the DB (migration 0014): exactly 500 -> **500** (new app: 400, DV-63) |
+| Workout | duration > 0; more than 720 breaks the DB check (migration 0050) -> **500** (new app: 400, DV-63) |
 | Ingredient search | limit 1-100, default 20 |
 | Week | GET creates the week's row |
 | Numbers | `float64(int(f*100+0.5))/100` (`:129-131`); truncates toward zero, so negatives round differently |

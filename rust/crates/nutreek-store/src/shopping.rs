@@ -10,6 +10,7 @@ use jiff::civil::Date;
 use nutreek_domain::date::monday_of;
 use nutreek_domain::id::UserId;
 use nutreek_domain::nutrition;
+use nutreek_domain::shopping::ByHand;
 use rusqlite::{Connection, Row, params};
 
 use crate::error::found;
@@ -76,6 +77,8 @@ pub struct Item {
     pub id: i64,
     pub ingredient: nutrition::Ingredient,
     pub quantity: f64,
+    /// What of `quantity` is not of the meals.
+    pub by_hand: ByHand,
     pub checked: bool,
     /// Set aside: it does not count.
     pub ignored: bool,
@@ -200,18 +203,24 @@ fn user_items(c: &Connection, list: i64) -> Result<Vec<UserItem>> {
 pub fn load(c: &Connection, user: UserId, id: i64) -> Result<ListFull> {
     let list = get(c, user, id)?;
     let sql = concat!(
-        "SELECT s.id, s.total_quantity, s.checked, s.ignored, ",
+        "SELECT s.id, s.total_quantity, s.checked, s.ignored,
+           COALESCE(s.base_quantity, s.total_quantity), COALESCE(s.typed_quantity, 0.0), ",
         food_columns!(),
         " FROM shopping_list_items s JOIN ingredients i ON i.id = s.ingredient_id
           WHERE s.shopping_list_id = ? ORDER BY LOWER(i.name), i.id"
     );
     let items = all(c, sql, [id], |r| {
+        let quantity = number(r, 1)?;
         Ok(Item {
             id: r.get(0)?,
-            quantity: number(r, 1)?,
+            quantity,
+            by_hand: ByHand {
+                change: quantity - number(r, 4)?,
+                typed: number(r, 5)?,
+            },
             checked: r.get(2)?,
             ignored: r.get(3)?,
-            ingredient: food(r, 4)?,
+            ingredient: food(r, 6)?,
         })
     })?;
     // Keys that are not of a row are left out: no row can have them.
@@ -241,6 +250,7 @@ pub fn load(c: &Connection, user: UserId, id: i64) -> Result<ListFull> {
 pub struct NewItem {
     pub ingredient: i64,
     pub quantity: f64,
+    pub by_hand: ByHand,
     pub checked: bool,
     pub ignored: bool,
 }
@@ -272,8 +282,9 @@ pub fn replace_items(
         "DELETE FROM shopping_list_shares WHERE shopping_list_id = ?",
         [id],
     )?;
-    let sql = "INSERT INTO shopping_list_items (shopping_list_id, ingredient_id, total_quantity, checked, ignored, sort_order)
-               VALUES (?, ?, ?, ?, ?, ?)";
+    let sql = "INSERT INTO shopping_list_items (shopping_list_id, ingredient_id, total_quantity, base_quantity, typed_quantity,
+                                                checked, ignored, sort_order)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
     for (i, item) in items.iter().enumerate() {
         let quantity = positive(item.quantity)?;
         exec(
@@ -283,6 +294,8 @@ pub fn replace_items(
                 id,
                 item.ingredient,
                 quantity,
+                quantity - item.by_hand.change,
+                item.by_hand.typed,
                 item.checked,
                 item.ignored,
                 i as i64
@@ -321,7 +334,28 @@ pub fn merges(c: &Connection, user: UserId, id: i64) -> Result<HashMap<i64, i64>
     Ok(rows.into_iter().collect())
 }
 
-/// Corrects what the meals need of a row, until the list is worked out again.
+/// Changes the quantity of a row of the meals. The first change of a row Go wrote takes what it
+/// holds for what the meals need. Where they need nothing, all of it is typed.
+fn set_total(tx: &Write<'_>, item: i64, quantity: f64) -> Result<()> {
+    let sql = "UPDATE shopping_list_items SET
+                   base_quantity = COALESCE(base_quantity, total_quantity),
+                   typed_quantity = CASE WHEN base_quantity <= 0 THEN ?1 ELSE typed_quantity END,
+                   total_quantity = ?1 WHERE id = ?2";
+    exec(tx, sql, params![quantity, item])?;
+    Ok(())
+}
+
+/// Adds to a row of the meals what was typed by hand, or takes it off again when it is below 0.
+pub(crate) fn add_typed(tx: &Write<'_>, item: i64, more: f64) -> Result<()> {
+    let sql = "UPDATE shopping_list_items SET
+                   base_quantity = COALESCE(base_quantity, total_quantity),
+                   typed_quantity = MAX(COALESCE(typed_quantity, 0) + ?1, 0),
+                   total_quantity = total_quantity + ?1 WHERE id = ?2";
+    exec(tx, sql, params![more, item])?;
+    Ok(())
+}
+
+/// Corrects a row of the meals. The difference stays when the list is worked out again (DV-51).
 pub fn set_quantity(
     tx: &Write<'_>,
     user: UserId,
@@ -345,12 +379,11 @@ pub fn set_quantity(
     if quantity > MAX_QUANTITY {
         return Err(QUANTITY);
     }
-    let sql = "UPDATE shopping_list_items SET total_quantity = ? WHERE id = ?
-               AND shopping_list_id IN (SELECT id FROM shopping_lists WHERE user_id = ?)";
-    found(
-        exec(tx, sql, params![quantity, item, user.get()])?,
-        What::Item,
-    )
+    let sql =
+        "SELECT 1 FROM shopping_list_items s JOIN shopping_lists l ON l.id = s.shopping_list_id
+               WHERE s.id = ? AND l.user_id = ?";
+    first(tx, sql, [item, user.get()], |_| Ok(()))?.ok_or(Error::NotFound(What::Item))?;
+    set_total(tx, item, quantity)
 }
 
 // ---- the state and the order of all the rows ------------------------------------------------------
@@ -487,8 +520,11 @@ fn at_home(tx: &Write<'_>, item: &Item, have: &Have) -> Result<()> {
         left = Some(item.quantity - have).filter(|left| *left > 0.05);
     }
     let ignored = !matches!(have, Have::Nothing) && left.is_none();
-    let sql = "UPDATE shopping_list_items SET ignored = ?, total_quantity = COALESCE(?, total_quantity) WHERE id = ?";
-    exec(tx, sql, params![ignored, left, item.id])?;
+    if let Some(left) = left {
+        set_total(tx, item.id, left)?;
+    }
+    let sql = "UPDATE shopping_list_items SET ignored = ? WHERE id = ?";
+    exec(tx, sql, params![ignored, item.id])?;
     Ok(())
 }
 
@@ -597,8 +633,7 @@ pub fn add_item(
             let i = &item.ingredient;
             let pieces = unit == "pz";
             if unit == unit_text(i.unit) || pieces && i.piece_weight().is_some() {
-                let sql = "UPDATE shopping_list_items SET total_quantity = total_quantity + ? WHERE id = ?";
-                exec(tx, sql, params![i.grams(quantity, pieces), item.id])?;
+                add_typed(tx, item.id, i.grams(quantity, pieces))?;
                 return Ok(true);
             }
         }

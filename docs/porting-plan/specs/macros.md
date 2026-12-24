@@ -51,7 +51,7 @@ Properties: a negative quantity gives zero; negative per-100 values pass through
 - Per serving = R-01 recipe total, then "per serving"; `n` planned servings = per serving `* n`; fractions allowed.
 - Servings: whole number > 0, no maximum (`app/recipes_handlers.go:333`). `<= 0` would give zero macros, never a division by zero.
 - Row and item quantity: `0 < q <= 100000`, comma or dot (`app/validation.go:18-25`).
-- The shopping list uses the base rows and ignores customizations (R-14, DV-12), so eaten and bought amounts differ on purpose.
+- The shopping list uses the base rows and ignores customizations (R-14), so eaten and bought amounts differ. The new app buys what is eaten (DV-52).
 
 ## R-38 Workouts and goal raise (`internal/domain/workout.go:23-28`, `db/workout.go`, `app/workout_handlers.go`)
 
@@ -59,7 +59,7 @@ Properties: a negative quantity gives zero; negative per-100 values pass through
 
 | Rule | Value |
 |---|---|
-| Minutes | integer 1..720 (web, `:44`); API: > 0 only, more than 720 -> 500 from the DB check |
+| Minutes | integer 1..720 (web, `:44`); API: > 0 only, more than 720 -> 500 from the DB check (new app: 400, DV-63) |
 | Time | empty or `HH:MM`, stored normalised (`9:05` -> `09:05`) |
 | Date | ISO, no bounds |
 | Activity | built-in, or the user's own; another user's -> "select an activity" |

@@ -32,8 +32,8 @@ A list with no rows is generated on every GET. Generating creates an empty `week
 
 | Consequence | Status |
 |---|---|
-| Recipe variations (customizations) are not used; base rows are | quirk, DV-12 (parity) |
-| Corrected quantities, "I have some" reductions and hand-made items merged into a row are lost at the next generation | quirk |
+| Recipe variations (customizations) are not used; base rows are | defect, fixed in the new app: DV-52 |
+| Corrected quantities, "I have some" reductions and hand-made items merged into a row are lost at the next generation | defect, fixed in the new app: DV-51 |
 | Items added by hand are untouched | rule |
 | `servings <= 0` contributes nothing | rule |
 | Rows are merged in Go map order, so where three or more become one the last bits can differ from run to run. People alone do not matter: one addition per ingredient, person and week | **DV-16**: the rewrite proposes one fixed order (ascending ingredient id, then source order) and the oracle comparison needs a tolerance there only |
@@ -99,7 +99,9 @@ Row keys: `i<ingredient id>`, `u<item id>`, canonical decimal only (`i05` is ref
 The generation runs **after** the commit: if it fails, the plan has already changed.
 Merging A into B and then B into A leaves a self-merge that is ignored on load (`:293`).
 
-**Undo** (`app/shopping_handlers.go:253-328`): kept in the session for the last merge only, valid while `age <= 3 min`; the toast shows once, the undo itself works for the whole time. It puts back only plan rows that still hold keep's ingredient, restores the merge records and generates again; for manual merges it restores the old numbers (absolute values, so a later change of that row is lost) and inserts the item again with a new id. The household's hand-set quantities are not touched by merge or undo.
+**Undo** (`app/shopping_handlers.go:253-328`): kept in the session for the last merge only, valid while `age <= 3 min`; the toast shows once, the undo itself works for the whole time. It puts back only plan rows that still hold keep's ingredient, restores the merge records and generates again; for manual merges it restores the old numbers (absolute values, so a later change of that row is lost; the new app: DV-50) and inserts the item again with a new id. The household's hand-set quantities are not touched by merge or undo (the new app: DV-49).
+
+**Required of the undo handler of the new app** (to be built with the page): it takes the undo token out of the session in the same write transaction that runs `shopping_plan::undo_merge`, for every kind of merge, so that of two sends only the first finds it. The store refuses a second undo of two ingredients; of an item added by hand it cannot tell one from the first, and would add the item again and take its quantity off again. Go removes the token after the undo, outside its transaction.
 
 **Similar rows** (`app/shopping_similar.go`), offered only among rows to buy, not beyond 400 rows, each row in one notice at most:
 
@@ -139,4 +141,4 @@ See integrations.md for `Estimate`. The list total adds the cents of the rows th
 ## Open points
 
 1. Decided: DV-19 (week selector defect: fixed).
-2. Owner: DV-12 (variations ignored) kept in Phase A as planned; confirm for later.
+2. Decided 2026-12-24: the variations count (DV-52); a meal with cheats adds nothing (DV-12).

@@ -233,13 +233,28 @@ impl MealItem {
 
     /// The ingredients of a recipe row and how much of each is eaten; empty for an ingredient.
     pub fn scaled_ingredients(&self) -> Vec<(&Ingredient, f64)> {
+        self.ingredients_for(self.quantity)
+    }
+
+    /// The same for who eats `quantity` servings: the variations are for the quantity of the row.
+    pub fn ingredients_for(&self, quantity: f64) -> Vec<(&Ingredient, f64)> {
         match &self.food {
             Food::Recipe {
                 customizations: Some(rows),
                 ..
-            } => rows.iter().map(|(i, grams)| (i, *grams)).collect(),
+            } => {
+                let scale = if quantity == self.quantity {
+                    1.0
+                } else if self.quantity > 0.0 {
+                    quantity / self.quantity
+                } else {
+                    0.0
+                };
+                let rows = rows.iter();
+                rows.map(|(i, grams)| (i, grams * scale)).collect()
+            }
             Food::Recipe { recipe, .. } if recipe.servings > 0 => {
-                let scale = self.quantity / recipe.servings as f64;
+                let scale = quantity / recipe.servings as f64;
                 let rows = recipe.rows.iter();
                 rows.map(|r| (&r.ingredient, r.grams() * scale)).collect()
             }

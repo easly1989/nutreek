@@ -111,6 +111,11 @@ fn a_new_database_has_the_schema_of_go() {
     let new = Connection::open(dir.path().join("nutreek.db")).unwrap();
     // What the migrations of the new app added is all there is besides.
     let mut got = objects(&new);
+    let added = ", base_quantity REAL, typed_quantity REAL"; // DV-51
+    let list = got.iter_mut().find(|o| o[1] == "shopping_list_items");
+    let sql = &mut list.unwrap()[3];
+    assert_eq!(sql.matches(added).count(), 1, "{sql}");
+    *sql = sql.replace(added, "");
     got.retain(|[_, name, ..]| {
         ![
             "schema_meta",

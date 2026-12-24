@@ -57,7 +57,7 @@ What the Go application does today, at oracle commit `3ed29a0`, as a contract th
 | U-08 | 40 variables in the code, 40 in `docs/env-vars.md`; the 41st match is the prefix `NUTREEK_DEMO_` |
 | U-11, U-14 | auth.md |
 | U-12 | the bypass exists (auth.md); DV-08 decides it |
-| U-17 | both factors are used: 1.4 and 1.2 (profile-tdee.md, R-05); DV-12 keeps them |
+| U-17 | both factors are used: 1.4 and 1.2 (profile-tdee.md, R-05); the new app has 1.2 only (DV-56) |
 | U-20 | exact expressions are pinned in each spec |
 | U-21, U-38 | weeks are stored; the random order only breaks ties (planner-adherence.md) |
 | U-22 | two of three comments call it a "permissive fallback" (`app/features.go:75,90`), so it is deliberate |
@@ -75,8 +75,8 @@ What the Go application does today, at oracle commit `3ed29a0`, as a contract th
 
 | Item | Question | Default |
 |---|---|---|
-| U-16 | 6 days of weight against 7 of intake | keep (DV-12) |
-| U-18 | shopping ignores variations and cheats | keep (DV-12) |
+| U-16 | 6 days of weight against 7 of intake | fixed (DV-54, decided 2026-12-24) |
+| U-18 | shopping ignores variations and cheats | variations: fixed (DV-52, decided 2026-12-24); cheats: keep (DV-12) |
 | U-19 | what generating a list may change | the rows of the list, and no plan row (DV-09, decided 2026-12-24) |
 | U-26 | one time model | server zone for days, user zone for reminders, as today |
 | U-33 | the ingredient catalogue is shared | keep |
@@ -100,7 +100,7 @@ They carry no ids there; most are the same questions.
 | Point | Item | State |
 |---|---|---|
 | 1 tests not run | U-15 | closed |
-| 2 week of 6 or 7 days, "exponential" | U-16 | owner; the weights are linear |
+| 2 week of 6 or 7 days, "exponential" | U-16 | closed (DV-54); the weights are linear |
 | 3 two factor tables | U-17 | closed |
 | 4 shopping against variations and cheats | U-18 | owner |
 | 5 what `Generate` changes | U-19 | owner |

@@ -1,6 +1,7 @@
 //! The accounts.
 
 use jiff::Timestamp;
+use nutreek_domain::body::Sex;
 use nutreek_domain::id::UserId;
 use nutreek_domain::profile;
 use nutreek_domain::progress::Targets;
@@ -39,9 +40,19 @@ pub struct Profile {
     /// "M" or "F".
     pub sex: Option<String>,
     pub targets: Targets,
+    /// As of the last save, for Go: read [`Profile::indices`].
     pub bmi: Option<f64>,
     pub bmr: Option<f64>,
     pub activity_level: Option<String>,
+}
+
+impl Profile {
+    /// The body mass index and the metabolic rate at the age reached in `year` (DV-60).
+    pub fn indices(&self, year: i64) -> Option<(f64, f64)> {
+        let sex = self.sex.as_deref().and_then(Sex::parse);
+        let (weight, height) = (self.weight_kg, self.height_cm);
+        profile::indices(weight, height, self.birth_year, sex, year)
+    }
 }
 
 /// The settings that are on or off.
