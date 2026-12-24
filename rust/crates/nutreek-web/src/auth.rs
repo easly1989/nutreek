@@ -275,6 +275,9 @@ pub(crate) async fn login(
     }
     let fields = Fields::from(form);
     let email = fields.get("email").trim().to_owned();
+    let given = fields.get("password").to_owned();
+    // The list of a form can be far bigger than its body: not kept while waiting.
+    drop(fields);
 
     // Before the try is counted: one that is refused here was none.
     let turn = match app.passwords.turn().await {
@@ -303,7 +306,6 @@ pub(crate) async fn login(
         Err(e) => return visit.failed(&app, &e).await,
     };
     let hash = user.as_ref().map(|u| u.password_hash.clone());
-    let given = fields.get("password").to_owned();
     let right = match app.passwords.verify(turn, given, hash).await {
         Ok(right) => right,
         Err(_) => return visit.failed(&app, &Error::Invalid("password hash")).await,
@@ -367,6 +369,7 @@ pub(crate) async fn register(State(app): Shared, visit: Visit, form: Posted) -> 
     let email = fields.get("email").trim().to_owned();
     let name = fields.get("display_name").trim().to_owned();
     let given = fields.get("password").to_owned();
+    drop(fields); // as in `login`
     let error = if email.is_empty() || name.is_empty() || given.is_empty() {
         "fields_required"
     } else if !mail::is_address(&email) {

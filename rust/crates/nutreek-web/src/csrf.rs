@@ -5,7 +5,6 @@ use std::error::Error;
 use std::iter::successors;
 use std::sync::Arc;
 
-use axum::Form;
 use axum::body::{Body, to_bytes};
 use axum::extract::{FromRequest as _, MatchedPath, Multipart, Request, State};
 use axum::http::header::{CONTENT_TYPE, HOST, ORIGIN, REFERER, SET_COOKIE};
@@ -98,7 +97,7 @@ pub(crate) async fn check(State(app): State<Arc<App>>, mut req: Request, next: N
 fn limit(req: &Request) -> Option<usize> {
     let route = req.extensions().get::<MatchedPath>()?;
     let signed_in = req.extensions().get::<CurrentUser>().is_some();
-    if signed_in && UPLOADS.contains(&route.as_str()) {
+    if signed_in && req.method() == Method::POST && UPLOADS.contains(&route.as_str()) {
         return Some(MAX_BODY);
     }
     Some(SMALL_BODY)
@@ -187,10 +186,13 @@ async fn field(req: Request) -> Option<String> {
         }
         return None;
     }
-    let form = Form::<Vec<(String, String)>>::from_request(req, &()).await;
-    let Form(fields) = form.ok()?;
-    let found = fields.into_iter().find(|(name, _)| name == NAME);
-    found.map(|(_, value)| value)
+    if !kind.starts_with("application/x-www-form-urlencoded") {
+        return None;
+    }
+    // One pair at a time: a list of them all can be 25 times the size of the body.
+    let body = to_bytes(req.into_body(), usize::MAX).await.ok()?;
+    let found = form_urlencoded::parse(&body).find(|(name, _)| name == NAME);
+    found.map(|(_, value)| value.into_owned())
 }
 
 /// What the browser says of where the request comes from; nothing at all is a refusal.

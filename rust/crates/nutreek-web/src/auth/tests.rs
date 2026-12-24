@@ -623,6 +623,7 @@ async fn how_much_is_read() {
         // Nobody looks whether the token is there.
         (&stranger, "/none", 1000, token, true, 404, none),
         (&stranger, "/none", BIG, token, false, 404, none),
+        (&stranger, "/none", BIG, token, true, 413, none),
         (&ada, "/none", BIG, token, false, 404, none),
         (&ada, "/api/v1/none", BIG, token, false, 404, none),
         (&ada, "/recipes/7/photo/none", BIG, token, false, 404, none),
@@ -652,6 +653,19 @@ async fn how_much_is_read() {
         assert_eq!(res.status().as_u16(), want, "{what}");
         assert!(taken <= most, "{what}: {taken} taken");
     }
+
+    // The room for a file goes with `POST`, not with the address alone.
+    let cookies = ada.cookies.iter().map(|(n, v)| format!("{n}={v}"));
+    let req = Request::put("/recipes/7/photo")
+        .header("cookie", cookies.collect::<Vec<_>>().join("; "))
+        .header("x-csrf-token", token)
+        .header("host", "a.example")
+        .header("origin", "http://a.example")
+        .header("content-length", 2 * SMALL)
+        .body(Body::from(vec![0; 2 * SMALL]))
+        .unwrap();
+    let res = routes.oneshot(req).await.unwrap();
+    assert_eq!(res.status().as_u16(), 413, "PUT");
 }
 
 /// DV-73: an address that long is nobody's.
