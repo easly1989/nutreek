@@ -1,0 +1,483 @@
+//! What the services promise beside what go_states.rs compares with Go: one that refuses writes
+//! nothing, one that reads makes no row (DV-09), two at once do not both pass a check (DV-30), and
+//! what the new app does its own way.
+
+mod common;
+
+use std::sync::Arc;
+use std::thread;
+
+use common::{dump, food, fresh, user};
+use jiff::civil::{Date, date};
+use jiff::{SignedDuration, Timestamp};
+use nutreek_domain::nutrition::{Macros, Unit};
+use nutreek_domain::profile::Form;
+use nutreek_store::features::Gate;
+use nutreek_store::ingredients::{Owner, Values};
+use nutreek_store::recipes::Edit;
+use nutreek_store::shopping::RowKey;
+use nutreek_store::shopping_plan::{MergeUndo, Merged, PlanRow};
+use nutreek_store::*;
+use tempfile::TempDir;
+
+const MONDAY: Date = date(2026, 12, 21);
+/// A week of Alice with no meals, and one she never opened.
+const FREE: Date = date(2026, 12, 28);
+const NEVER: Date = date(2027, 2, 1);
+
+/// The accounts of states/seed.sql: 1 is Alice, 2 is Bob.
+fn seeded() -> (TempDir, Db) {
+    let (dir, db) = fresh();
+    db.write_blocking(|tx| Ok(tx.execute_batch(include_str!("states/seed.sql"))?))
+        .unwrap();
+    (dir, db)
+}
+
+fn state(db: &Db) -> String {
+    db.read_blocking(|c| Ok(dump(c))).unwrap()
+}
+
+/// Runs a service that must refuse; the database stays as it is.
+fn refused<T: std::fmt::Debug>(db: &Db, service: impl FnOnce(&Write<'_>) -> Result<T>) -> Error {
+    let before = state(db);
+    let error = db.write_blocking(service).expect_err("it is not refused");
+    assert!(before == state(db), "{error:?}, and it writes");
+    error
+}
+
+fn count(db: &Db, sql: &str) -> i64 {
+    db.read_blocking(|c| Ok(c.query_row(sql, [], |r| r.get(0))?))
+        .unwrap()
+}
+
+#[test]
+fn a_week_that_cannot_be_filled_stays_as_it_is() {
+    let (_dir, db) = seeded();
+    let (alice, bob) = (user(1), user(2));
+    for date in [MONDAY, date(2026, 12, 27)] {
+        let full = refused(&db, |tx| planning::generate(tx, alice, date));
+        assert!(matches!(full, Error::NotEmpty), "{full:?}");
+    }
+    // Bob has no target. The week he never opened is not made.
+    let no_target = refused(&db, |tx| planning::generate(tx, bob, FREE));
+    assert!(matches!(no_target, Error::NoTarget), "{no_target:?}");
+    let empty = refused(&db, |tx| planning::copy_previous(tx, alice, NEVER));
+    assert!(matches!(empty, Error::Empty), "{empty:?}");
+    let foreign = refused(&db, |tx| planning::apply_template(tx, alice, NEVER, 2));
+    let hidden = matches!(foreign, Error::Forbidden(_) | Error::NotFound(_));
+    assert!(hidden, "{foreign:?}");
+
+    db.write_blocking(|tx| {
+        for item in 1..=7 {
+            nutrition_plans::delete_item(tx, alice, 1, item)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let nothing = refused(&db, |tx| planning::generate(tx, alice, NEVER));
+    assert!(matches!(nothing, Error::NothingToPick), "{nothing:?}");
+
+    let before = state(&db);
+    db.write_blocking(|tx| planning::reset(tx, alice, NEVER))
+        .unwrap();
+    assert!(before == state(&db), "a week was made to empty it");
+}
+
+/// DV-30: of two at once one passes, and the other sees what it did.
+#[test]
+fn checks_hold_with_two_at_once() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    let both = |service: fn(&Write<'_>) -> Result<()>| {
+        let won = thread::scope(|s| {
+            let runs = [(), ()].map(|()| s.spawn(|| db.write_blocking(service).is_ok()));
+            runs.map(|run| run.join().unwrap())
+        });
+        assert_eq!(won.iter().filter(|w| **w).count(), 1);
+    };
+    both(|tx| planning::generate(tx, user(1), FREE).map(drop));
+    let meals = "SELECT count(*) FROM meals WHERE weekly_plan_id = 3";
+    assert_eq!(count(&db, meals), 21);
+
+    let people = "SELECT count(*) FROM household_people WHERE user_id = 1";
+    while count(&db, people) < 5 {
+        db.write_blocking(|tx| household::add(tx, alice, "One more", 1800.0))
+            .unwrap();
+    }
+    both(|tx| household::add(tx, user(1), "The last", 1800.0).map(drop));
+    assert_eq!(count(&db, people), 6);
+}
+
+/// The connections that read cannot write: what runs on one makes no row (OQ-30, DV-09).
+#[test]
+fn reading_makes_no_row() {
+    let (_dir, db) = seeded();
+    let (alice, bob) = (user(1), user(2));
+    let before = state(&db);
+    db.read_blocking(|c| {
+        let stats = report::stats(c, bob, NEVER)?;
+        assert_eq!((stats.weeks.len(), stats.tdee.estimated), (12, 0.0));
+        let header = export::week_csv(c, alice, NEVER)?;
+        assert_eq!(header.lines().count(), 1);
+        export::user_json(c, bob, "2026-12-24T10:00:00Z".parse().unwrap())?;
+        nutrition_plans::effective(c, bob)?;
+        household::item(c, alice, MONDAY, 10)?;
+        Ok(())
+    })
+    .unwrap();
+    assert!(before == state(&db));
+
+    // A new account has no plan, and looking for it makes none.
+    db.write_blocking(|tx| {
+        let new = users::create(tx, "new@x.example", "h", "New")?;
+        assert_eq!(nutrition_plans::effective(tx, new)?, None);
+        Ok(())
+    })
+    .unwrap();
+
+    // The list has its rows; the weeks it covers are not made for it.
+    let weeks = "SELECT count(*) FROM weekly_plans";
+    let had = count(&db, weeks);
+    let list = db.write_blocking(|tx| shopping_plan::show(tx, alice, NEVER, Some(4)));
+    assert!(list.unwrap().items.is_empty());
+    assert_eq!(count(&db, weeks), had);
+}
+
+#[test]
+fn a_shown_list_is_worked_out_only_when_it_has_to() {
+    let (_dir, db) = seeded();
+    db.write_blocking(|tx| {
+        let oats = |weeks| {
+            let list = shopping_plan::show(tx, user(1), MONDAY, weeks).unwrap();
+            let oats = list.items.iter().find(|i| i.ingredient.id == 1);
+            oats.unwrap().quantity
+        };
+        // As the seed has it, although the meals need more.
+        assert_eq!((oats(None), oats(Some(1))), (100.0, 100.0));
+        assert_eq!(oats(Some(2)), 252.5);
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// What is kept between two requests names rows: only the user's own change.
+#[test]
+fn an_undo_reaches_only_the_rows_of_the_user() {
+    let (_dir, db) = seeded();
+    let undo = |list, item| MergeUndo {
+        list,
+        merged: Merged::Plan {
+            from: 6,
+            to: 5,
+            before: None,
+            retargeted: vec![],
+            rows: vec![PlanRow {
+                id: item,
+                quantity: 999.0,
+                unit: "g".into(),
+            }],
+        },
+    };
+    refused(&db, |tx| {
+        shopping_plan::undo_merge(tx, user(1), 2, &undo(2, 20))
+    });
+    refused(&db, |tx| {
+        shopping_plan::undo_merge(tx, user(1), 1, &undo(2, 20))
+    });
+    // Row 20 is of Bob; row 10 does not hold ingredient 5 any more.
+    for item in [20, 10] {
+        db.write_blocking(|tx| shopping_plan::undo_merge(tx, user(1), 1, &undo(1, item)))
+            .unwrap();
+    }
+    let changed = "SELECT count(*) FROM meal_items WHERE quantity = 999";
+    assert_eq!(count(&db, changed), 0);
+    let missing = refused(&db, |tx| {
+        let (keep, drop) = (RowKey::Ingredient(1), RowKey::Ingredient(7));
+        shopping_plan::merge(tx, user(1), 1, keep, drop)
+    });
+    assert!(matches!(missing, Error::Invalid("merge")), "{missing:?}");
+}
+
+/// After the pin of Go: a copy with nothing changed is not kept, nor two equal recipes.
+#[test]
+fn recipes_that_are_refused() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    let values = recipes::Values {
+        name: "Kept",
+        description: None,
+        servings: 2,
+        is_public: false,
+    };
+    let draft = refused(&db, |tx| recipes::update(tx, alice, 5, &values));
+    assert!(
+        matches!(&draft, Error::Draft(Some(same)) if same == "Pancakes"),
+        "{draft:?}"
+    );
+
+    // One row more, and taking it away makes it equal to the other again.
+    let item = db
+        .write_blocking(|tx| {
+            let (ingredient, quantity, unit) = (3, 10.0, "ml");
+            let add = Edit::Add {
+                ingredient,
+                quantity,
+                unit,
+            };
+            recipes::edit(tx, alice, 5, add)?;
+            recipes::update(tx, alice, 5, &values)?;
+            let full = recipes::get(tx, alice, 5)?;
+            assert!(!full.recipe.is_draft);
+            Ok(full.items.last().unwrap().id)
+        })
+        .unwrap();
+    let same = refused(&db, |tx| recipes::edit(tx, alice, 5, Edit::Remove { item }));
+    assert!(
+        matches!(&same, Error::Same(other) if other == "Pancakes"),
+        "{same:?}"
+    );
+    for name in ["", " ", "TOAST", &"n".repeat(201)] {
+        refused(&db, |tx| recipes::duplicate(tx, alice, 3, name));
+    }
+    refused(&db, |tx| recipes::duplicate(tx, alice, 4, "Not hers"));
+    // The bowl was eaten instead of the plan.
+    let held = refused(&db, |tx| recipes::delete_all(tx, alice, &[1, 2]));
+    assert!(
+        matches!(&held, Error::Held(h) if h.iter().any(|h| h.day == "2026-12-23")),
+        "{held:?}"
+    );
+}
+
+#[test]
+fn who_may_change_an_ingredient() {
+    let (_dir, db) = seeded();
+    let values = Values {
+        name: "Changed",
+        brand: None,
+        unit: Unit::Gram,
+        per_100: Macros::default(),
+        unit_weight_g: None,
+        default_quantity: None,
+        micros: Default::default(),
+    };
+    let (alice, bread) = (user(1), 7); // of Bob
+    let save = |owner, category| {
+        db.write_blocking(|tx| {
+            let saved =
+                ingredients::save(tx, alice, owner, bread, &values, Some(category), &[1, 999])?;
+            let category = categories::of_ingredients(tx, alice, &[bread])?[&bread].id;
+            let name = ingredients::get(tx, bread)?.food.name;
+            let allergens = categories::allergens_of(tx, &[bread])?;
+            Ok((saved, category, name, allergens.len()))
+        })
+    };
+    // Her category is hers to give, and nothing else.
+    let kept = (false, 2, "Bread".into(), 0);
+    assert_eq!(save(Owner::Unset, 2).unwrap(), kept);
+    assert_eq!(save(Owner::Another, 2).unwrap(), kept);
+    let changed = (true, 1, "Changed".into(), 1);
+    assert_eq!(save(Owner::User, 1).unwrap(), changed);
+    refused(&db, |tx| {
+        ingredients::save(tx, alice, Owner::User, 1, &values, Some(3), &[])
+    });
+}
+
+#[test]
+fn numbers_out_of_range_are_refused() {
+    let (_dir, db) = seeded();
+    let me = user(1);
+    for kg in [0.0, -1.0, 500.1, f64::NAN, f64::INFINITY] {
+        refused(&db, |tx| weight::log(tx, me, MONDAY, kg, None));
+    }
+    for kcal in [0.9, 2000.1, f64::NAN] {
+        refused(&db, |tx| workout::create_activity(tx, me, "Climb", kcal));
+    }
+    for name in ["  ", &"n".repeat(61)] {
+        refused(&db, |tx| workout::create_activity(tx, me, name, 300.0));
+    }
+    for minutes in [0, -5, 721] {
+        refused(&db, |tx| workout::log(tx, me, 1, MONDAY, minutes, "", None));
+    }
+    for estimate in [499.0, 8001.0, f64::NAN] {
+        refused(&db, |tx| report::accept_estimate(tx, me, estimate));
+    }
+}
+
+#[test]
+fn a_new_account_is_set_up() {
+    let (_dir, db) = seeded();
+    let (bob, today) = (user(2), date(2027, 2, 3));
+    db.write_blocking(|tx| {
+        let form = Form {
+            weight_kg: "80,5",
+            height_cm: "180",
+            birth_year: "1990",
+            sex: "M",
+            activity: "moderate",
+            kcal: "2500",
+            ..Default::default()
+        };
+        onboarding::targets(tx, bob, &form)?;
+        onboarding::body(tx, bob, &form, today)?;
+        let p = users::get(tx, bob)?.profile;
+        assert_eq!((p.weight_kg, p.targets.kcal), (Some(80.5), Some(2500.0)));
+        // Mifflin-St Jeor, at 37 years: 805 + 1125 - 185 + 5.
+        assert_eq!(p.bmr, Some(1750.0));
+        assert!((p.bmi.unwrap() - 24.845_679).abs() < 1e-6);
+
+        // The template fills the week of today, and does not a second time; that of another never.
+        onboarding::first_week(tx, bob, 1, today)?;
+        assert_eq!(weeks::find(tx, bob, today)?, None);
+        for _ in 0..2 {
+            onboarding::first_week(tx, bob, 2, today)?;
+            let week = weeks::find(tx, bob, today)?.unwrap();
+            assert_eq!(weeks::count_meals(tx, bob, week.id)?, 7);
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn the_report_puts_together_the_last_weeks() {
+    let (_dir, db) = seeded();
+    db.read_blocking(|c| {
+        let stats = report::stats(c, user(1), date(2026, 12, 23))?;
+        assert_eq!(stats.weeks[0].monday, date(2026, 10, 5));
+        let last = stats.weeks.last().unwrap();
+        assert_eq!((last.monday, last.days_logged), (MONDAY, 4));
+        assert_eq!(
+            (last.workouts, last.workout_kcal, last.water_ml),
+            (2, 497.3, 750)
+        );
+        // 300 ml of Sunday are of the week before.
+        assert_eq!(stats.weeks[10].water_ml, 300);
+        let kg: Vec<_> = stats.weights.iter().map(|w| w.weight_kg).collect();
+        assert_eq!(kg, [71.0, 70.55]);
+        let measured: Vec<_> = stats.tdee.weeks.iter().map(|w| w.0).collect();
+        assert_eq!(measured, [date(2026, 12, 14), MONDAY]);
+        assert!(stats.by_meal.iter().any(|(name, ..)| name == "Breakfast"));
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn an_exported_week_comes_back() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    db.write_blocking(|tx| {
+        let odd = food(tx, alice, "Nuts, \"mixed\"", None)?;
+        let meal = weeks::add_meal(tx, alice, 2, 6, "Snack", "", "")?;
+        weeks::add_item(tx, alice, meal, FoodId::Ingredient(odd), 12.346, "g")?;
+        let file = export::week_csv(tx, alice, MONDAY)?;
+        assert!(
+            file.contains("Domenica,Snack,ingrediente,\"Nuts, \"\"mixed\"\"\",12.35,g,"),
+            "{file}"
+        );
+
+        // Into a week with the same meals and no food.
+        weeks::add_meal(tx, alice, 3, 6, "SNACK", "", "")?;
+        let file = export::read_week(tx, alice, &file)?.unwrap();
+        let got = export::import_week(tx, alice, FREE, &file)?;
+        assert_eq!((got.count, got.missing_ingredients.len()), (1, 0));
+        assert!(got.missing_meals.contains(&"lunedi/Breakfast".into()));
+        let days = weeks::load(tx, alice, 3)?;
+        assert_eq!(days[6][0].items[0].quantity, 12.35);
+
+        // No week is made for a file whose meals are not there.
+        let got = export::import_week(tx, alice, NEVER, &file)?;
+        assert_eq!((got.count, weeks::find(tx, alice, NEVER)?), (0, None));
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// The names are looked for before the write, which only adds the rows.
+#[test]
+fn an_import_searches_on_a_connection_that_reads() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    let mut text = "day,meal,kind,name,quantity,unit\n".to_owned();
+    for name in ["Nuts", "rice", "Nuts", "Rice"] {
+        text += &format!("Lunedi,Lunch,ingrediente,{name},5,g\n");
+    }
+    let nuts = db
+        .write_blocking(|tx| food(tx, alice, "Nuts", None))
+        .unwrap();
+    let file = db
+        .read_blocking(|c| export::read_week(c, alice, &text))
+        .unwrap()
+        .unwrap();
+    // One that is deleted in between is missing, and the others are added.
+    let got = db.write_blocking(|tx| {
+        ingredients::delete_unused(tx, vec![nuts])?;
+        // Without a name to find: the write does not search again.
+        tx.execute("UPDATE ingredients SET name = 'Renamed' WHERE id = 5", [])?;
+        export::import_week(tx, alice, MONDAY, &file)
+    });
+    let got = got.unwrap();
+    assert_eq!(
+        (got.count, got.missing_ingredients),
+        (2, vec!["Nuts".into()])
+    );
+    let added =
+        "SELECT count(*) FROM meal_items WHERE meal_id = 11 AND ingredient_id = 5 AND quantity = 5";
+    assert_eq!(count(&db, added), 2);
+}
+
+/// OQ-19, DV-31: who the database cannot vouch for does not get in.
+#[tokio::test]
+async fn premium_features_close_when_the_database_does_not_answer() {
+    let (_dir, db) = seeded();
+    let (alice, bob) = (user(1), user(2));
+    let now: Timestamp = "2026-12-24T10:00:00Z".parse().unwrap();
+    let key = db
+        .write(move |tx| {
+            subscriptions::grant(tx, alice, "manual", None, "", "")?;
+            let key = features::list(tx)?[0].key.clone();
+            features::set_enabled(tx, &key, true)?;
+            features::set_premium(tx, &key, true)?;
+            Ok(key)
+        })
+        .await
+        .unwrap();
+    let gate = Arc::new(Gate::new(true));
+    let has = async |user, at| gate.allows(&db, user, false, &key, at).await;
+    assert!(has(Some(alice), now).await);
+    assert!(!has(Some(bob), now).await && !has(None, now).await);
+
+    // The list is kept for a minute, unless an administrator changes it.
+    let free = key.clone();
+    db.write(move |tx| features::set_premium(tx, &free, false))
+        .await
+        .unwrap();
+    let after = |s| now + SignedDuration::from_secs(s);
+    assert!(!has(Some(bob), after(59)).await);
+    assert!(has(Some(bob), after(60)).await);
+    let premium = key.clone();
+    db.write(move |tx| features::set_premium(tx, &premium, true))
+        .await
+        .unwrap();
+    gate.forget();
+    assert!(!has(Some(bob), after(60)).await);
+
+    // The subscriptions cannot be read, then the features neither.
+    for table in ["subscriptions", "features"] {
+        gate.forget();
+        assert!(has(Some(alice), now).await, "before {table}");
+        db.write(move |tx| Ok(tx.execute_batch(&format!("ALTER TABLE {table} RENAME TO away"))?))
+            .await
+            .unwrap();
+        gate.forget();
+        assert!(!has(Some(alice), now).await, "without {table}");
+        assert!(gate.allows(&db, Some(bob), true, &key, now).await, "owner");
+        let open = Arc::new(Gate::new(false));
+        assert!(open.allows(&db, None, false, &key, now).await);
+        db.write(move |tx| Ok(tx.execute_batch(&format!("ALTER TABLE away RENAME TO {table}"))?))
+            .await
+            .unwrap();
+        // A failure is not kept.
+        assert!(has(Some(alice), now).await, "after {table}");
+    }
+}

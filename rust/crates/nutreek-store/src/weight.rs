@@ -1,12 +1,13 @@
 //! The body weight over time.
 
 use jiff::civil::Date;
+use nutreek_domain::body::is_api_weight;
 use nutreek_domain::id::UserId;
 use rusqlite::{Connection, Row, params};
 
 use crate::error::found;
 use crate::row::{all, day, exec, number, value};
-use crate::{Result, What, Write};
+use crate::{Error, Result, What, Write};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct WeightLog {
@@ -27,6 +28,9 @@ fn weight_log(r: &Row<'_>) -> rusqlite::Result<WeightLog> {
 
 /// A day has one weight: the last one saved.
 pub fn log(tx: &Write<'_>, user: UserId, date: Date, kg: f64, note: Option<&str>) -> Result<i64> {
+    if !is_api_weight(kg) {
+        return Err(Error::Invalid("weight"));
+    }
     let sql = "INSERT INTO weight_logs (user_id, measured_at, weight_kg, note) VALUES (?, ?, ?, ?)
                ON CONFLICT (user_id, measured_at)
                DO UPDATE SET weight_kg = excluded.weight_kg, note = excluded.note RETURNING id";

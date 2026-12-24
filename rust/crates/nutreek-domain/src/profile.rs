@@ -61,9 +61,6 @@ pub fn read(form: &Form, year: i64) -> Result<Profile, &'static str> {
     if let Some(error) = impossible(&targets) {
         return Err(error);
     }
-    let body = weight_kg.zip(height_cm).zip(birth_year);
-    let body = body.filter(|_| can_compute_indices(weight_kg, height_cm, birth_year, sex, year));
-    let indices = body.map(|((kg, cm), born)| (bmi(kg, cm), bmr(kg, cm, year - born, sex)));
     Ok(Profile {
         weight_kg,
         height_cm,
@@ -72,8 +69,59 @@ pub fn read(form: &Form, year: i64) -> Result<Profile, &'static str> {
         activity,
         water_ml,
         targets,
-        indices,
+        indices: indices(weight_kg, height_cm, birth_year, sex, year),
     })
+}
+
+/// The body and the activity as the setup of a new account reads them: what is wrong counts as empty,
+/// and only the sign of the numbers is checked. `None` when nothing was typed. No targets.
+pub fn lenient_body(form: &Form, year: i64) -> Option<Profile> {
+    let positive = |text| decimal(text).ok().filter(|v| *v > 0.0);
+    let weight_kg = positive(form.weight_kg);
+    let height_cm = positive(form.height_cm);
+    let birth_year: Option<i64> = form.birth_year.parse().ok();
+    let numbers = weight_kg.is_some() || height_cm.is_some() || birth_year.is_some();
+    if !numbers && form.sex.is_empty() && form.activity.is_empty() {
+        return None;
+    }
+    let sex = Sex::parse(form.sex);
+    Some(Profile {
+        weight_kg,
+        height_cm,
+        birth_year,
+        sex,
+        activity: known_activity_factor(form.activity).map(|_| form.activity.to_owned()),
+        water_ml: None,
+        targets: Targets::default(),
+        indices: indices(weight_kg, height_cm, birth_year, sex, year),
+    })
+}
+
+/// The same for the targets.
+pub fn lenient_targets(form: &Form) -> Option<Targets> {
+    let [kcal, protein, carbs, fat] =
+        [form.kcal, form.protein, form.carbs, form.fat].map(|t| non_negative(t).ok());
+    let any = [kcal, protein, carbs, fat].iter().any(Option::is_some);
+    any.then_some(Targets {
+        kcal,
+        protein,
+        carbs,
+        fat,
+    })
+}
+
+fn indices(
+    weight_kg: Option<f64>,
+    height_cm: Option<f64>,
+    birth_year: Option<i64>,
+    sex: Option<Sex>,
+    year: i64,
+) -> Option<(f64, f64)> {
+    if !can_compute_indices(weight_kg, height_cm, birth_year, sex, year) {
+        return None;
+    }
+    let (kg, cm) = weight_kg.zip(height_cm)?;
+    Some((bmi(kg, cm), bmr(kg, cm, year - birth_year?, sex)))
 }
 
 /// `Some(None)` for an empty text, `None` for a wrong one.

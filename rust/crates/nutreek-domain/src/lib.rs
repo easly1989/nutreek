@@ -10,6 +10,7 @@ mod accept_language;
 pub mod address;
 pub mod body;
 pub mod coach;
+pub mod csv;
 pub mod date;
 pub mod demo;
 mod float;

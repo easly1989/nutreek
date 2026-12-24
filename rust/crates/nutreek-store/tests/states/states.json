@@ -1,0 +1,651 @@
+{
+ "activity create": {
+  "Changes": [
+   "+ workout_activities id=12 name='Climbing' kcal_per_hour=505.5f sort_order=0 user_id=1"
+  ]
+ },
+ "client add": {
+  "Changes": [
+   "+ coach_clients id=1 coach_id=1 client_id=2"
+  ]
+ },
+ "client nobody": {
+  "Changes": []
+ },
+ "client self": {
+  "Changes": []
+ },
+ "expenditure": {
+  "Changes": [
+   "- users id=1 email='alice@x.example' display_name='Alice \"A\" <&>' weight_kg=70.5f target_kcal=2000f target_protein=120f target_carbs=220f target_fat=60f water_target_ml=2000 locale='' shopping_group='none' keep_awake=0 show_meal_times=1 off_rank=0 off_enabled=1 prices_notice_hidden=0 workouts_in_goal=0 show_recipe_photos=1",
+   "+ users id=1 email='alice@x.example' display_name='Alice \"A\" <&>' weight_kg=70.5f target_kcal=2346f target_protein=120f target_carbs=220f target_fat=60f water_target_ml=2000 locale='' shopping_group='none' keep_awake=0 show_meal_times=1 off_rank=0 off_enabled=1 prices_notice_hidden=0 workouts_in_goal=0 show_recipe_photos=1"
+  ]
+ },
+ "export user": {
+  "Changes": [],
+  "Body": "{\"exported_at\":\"now\",\"user\":{\"id\":1,\"email\":\"alice@x.example\",\"display_name\":\"Alice \\\"A\\\" \\u003c\\u0026\\u003e\",\"weight_kg\":70.5,\"created_at\":\"2026-12-01T10:00:00Z\"},\"weight_logs\":[{\"ID\":1,\"UserID\":1,\"MeasuredAt\":\"2026-12-21T00:00:00Z\",\"WeightKg\":70.55,\"Note\":\"after \\u003crun\\u003e \\u0026 \\\"rest\\\"\",\"CreatedAt\":\"2026-12-21T07:00:00Z\"},{\"ID\":2,\"UserID\":1,\"MeasuredAt\":\"2026-12-14T00:00:00Z\",\"WeightKg\":71,\"Note\":null,\"CreatedAt\":\"2026-12-14T07:00:00Z\"}],\"water_logs\":{\"2026-12-20\":300,\"2026-12-21\":750},\"workout_logs\":[{\"ID\":2,\"UserID\":1,\"ActivityID\":2,\"ActivityCode\":\"beach_volleyball\",\"ActivityName\":\"Beach Volley\",\"LoggedAt\":\"0001-01-01T00:00:00Z\",\"DurationMinutes\":45,\"KcalBurned\":210,\"AtTime\":\"\",\"Note\":null,\"CreatedAt\":\"2026-12-21T19:00:00Z\"},{\"ID\":1,\"UserID\":1,\"ActivityID\":1,\"ActivityCode\":\"gym\",\"ActivityName\":\"Palestra\",\"LoggedAt\":\"0001-01-01T00:00:00Z\",\"DurationMinutes\":30,\"KcalBurned\":287.3,\"AtTime\":\"18:00\",\"Note\":\"slow\",\"CreatedAt\":\"2026-12-21T18:00:00Z\"}],\"recipes\":[{\"ID\":1,\"UserID\":1,\"Name\":\"Pancakes\",\"Description\":\"Mix, then fry.\",\"Servings\":2,\"IsPublic\":false,\"IsDraft\":false,\"CreatedAt\":\"2026-12-01T10:00:00Z\",\"UpdatedAt\":\"2026-12-02T11:30:00Z\"},{\"ID\":2,\"UserID\":1,\"Name\":\"Rice bowl\",\"Description\":null,\"Servings\":1,\"IsPublic\":true,\"IsDraft\":false,\"CreatedAt\":\"2026-12-01T10:00:00Z\",\"UpdatedAt\":\"2026-12-01T10:00:00Z\"},{\"ID\":3,\"UserID\":2,\"Name\":\"Toast\",\"Description\":null,\"Servings\":1,\"IsPublic\":true,\"IsDraft\":false,\"CreatedAt\":\"2026-12-01T10:00:00Z\",\"UpdatedAt\":\"2026-12-01T10:00:00Z\"}]}\n"
+ },
+ "export user without logs": {
+  "Changes": [
+   "- weight_logs id=1 user_id=1 measured_at='2026-12-21' weight_kg=70.55f note='after <run> & \"rest\"'",
+   "- weight_logs id=2 user_id=1 measured_at='2026-12-14' weight_kg=71f",
+   "- water_logs id=1 user_id=1 logged_at='2026-12-21' amount_ml=250",
+   "- water_logs id=2 user_id=1 logged_at='2026-12-21' amount_ml=500",
+   "- water_logs id=3 user_id=1 logged_at='2026-12-20' amount_ml=300",
+   "- workout_logs id=1 user_id=1 activity_id=1 logged_at='2026-12-21' duration_minutes=30 kcal_burned=287.3f note='slow' at_time='18:00'",
+   "- workout_logs id=2 user_id=1 activity_id=2 logged_at='2026-12-21' duration_minutes=45 kcal_burned=210f"
+  ],
+  "Body": "{\"exported_at\":\"now\",\"user\":{\"id\":1,\"email\":\"alice@x.example\",\"display_name\":\"Alice \\\"A\\\" \\u003c\\u0026\\u003e\",\"weight_kg\":70.5,\"created_at\":\"2026-12-01T10:00:00Z\"},\"weight_logs\":null,\"water_logs\":{},\"workout_logs\":null,\"recipes\":[{\"ID\":1,\"UserID\":1,\"Name\":\"Pancakes\",\"Description\":\"Mix, then fry.\",\"Servings\":2,\"IsPublic\":false,\"IsDraft\":false,\"CreatedAt\":\"2026-12-01T10:00:00Z\",\"UpdatedAt\":\"2026-12-02T11:30:00Z\"},{\"ID\":2,\"UserID\":1,\"Name\":\"Rice bowl\",\"Description\":null,\"Servings\":1,\"IsPublic\":true,\"IsDraft\":false,\"CreatedAt\":\"2026-12-01T10:00:00Z\",\"UpdatedAt\":\"2026-12-01T10:00:00Z\"},{\"ID\":3,\"UserID\":2,\"Name\":\"Toast\",\"Description\":null,\"Servings\":1,\"IsPublic\":true,\"IsDraft\":false,\"CreatedAt\":\"2026-12-01T10:00:00Z\",\"UpdatedAt\":\"2026-12-01T10:00:00Z\"}]}\n"
+ },
+ "export week": {
+  "Changes": [],
+  "Body": "giorno,pasto,tipo,nome,quantita,unita,kcal,proteine,carbs,grassi,ora\nLunedi,Breakfast,ingrediente,Oats,60,g,228.0,8.1,36.1,4.2,07:30–08:00\nLunedi,Breakfast,ingrediente,Milk,200,ml,128.0,6.6,9.6,7.2,07:30–08:00\nLunedi,Vitamin,promemoria,Vitamin,,,,,,,08:00\nLunedi,Lunch,ricetta,Pancakes,1,porzioni,261.5,13.1,30.4,8.2,\nLunedi,Lunch,ingrediente,Rice,80,g,280.0,5.6,62.4,0.5,\nMartedi,Dinner,ingrediente,Egg,2,pz,143.0,12.6,0.7,9.5,20:00\nMartedi,Dinner,ingrediente,Brown rice,70,g,238.0,5.2,50.4,1.9,20:00\nMercoledi,Lunch,ricetta,Rice bowl,1,porzioni,351.5,11.9,62.8,5.2,12:30\nMercoledi,Lunch,ingrediente,Oats,30,,114.0,4.0,18.0,2.1,12:30\nGiovedi,Dinner,ingrediente,Big egg,3,pz,0.0,0.0,0.0,0.0,\n"
+ },
+ "household add": {
+  "Changes": [
+   "+ household_people id=4 user_id=1 name='Aunt' target_kcal=1700f sort_order=2"
+  ]
+ },
+ "household auto": {
+  "Changes": [
+   "- household_item_quantities person_id=1 meal_item_id=10 quantity=45f"
+  ]
+ },
+ "household bad number": {
+  "Changes": []
+ },
+ "household delete": {
+  "Changes": [
+   "- household_people id=1 user_id=1 name='Guest' target_kcal=1600f sort_order=0",
+   "- household_item_quantities person_id=1 meal_item_id=10 quantity=45f"
+  ]
+ },
+ "household edit": {
+  "Changes": [
+   "- household_people id=1 user_id=1 name='Guest' target_kcal=1600f sort_order=0",
+   "+ household_people id=1 user_id=1 name='Uncle' target_kcal=1650f sort_order=0"
+  ]
+ },
+ "household owner back": {
+  "Changes": [
+   "- meal_items id=17 meal_id=15 ingredient_id=4 quantity=3f sort_order=0 quantity_unit='pz' owner_skip=1",
+   "+ meal_items id=17 meal_id=15 ingredient_id=4 quantity=3f sort_order=0 quantity_unit='pz' owner_skip=0"
+  ]
+ },
+ "household owner skip": {
+  "Changes": [
+   "- meal_items id=10 meal_id=10 ingredient_id=1 quantity=60f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=10 meal_id=10 ingredient_id=1 quantity=60f sort_order=0 quantity_unit='g' owner_skip=1"
+  ]
+ },
+ "household people": {
+  "Changes": [
+   "- meal_items id=14 meal_id=13 ingredient_id=2 quantity=2f sort_order=0 quantity_unit='pz' owner_skip=0",
+   "- household_item_quantities person_id=2 meal_item_id=14 quantity=1f",
+   "+ meal_items id=14 meal_id=13 ingredient_id=2 quantity=3f sort_order=0 quantity_unit='pz' owner_skip=0",
+   "+ household_item_quantities person_id=1 meal_item_id=14 quantity=2f",
+   "+ household_item_quantities person_id=2 meal_item_id=14 quantity=0f"
+  ]
+ },
+ "household skip a meal": {
+  "Changes": [
+   "+ household_meal_skips person_id=1 meal_id=10"
+  ]
+ },
+ "household unit": {
+  "Changes": [
+   "- meal_items id=14 meal_id=13 ingredient_id=2 quantity=2f sort_order=0 quantity_unit='pz' owner_skip=0",
+   "- household_item_quantities person_id=2 meal_item_id=14 quantity=1f",
+   "+ meal_items id=14 meal_id=13 ingredient_id=2 quantity=120f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ household_item_quantities person_id=2 meal_item_id=14 quantity=0f"
+  ]
+ },
+ "import nonsense": {
+  "Changes": []
+ },
+ "import week": {
+  "Changes": [
+   "+ meal_items id=21 meal_id=10 ingredient_id=5 quantity=12.5f sort_order=2 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=22 meal_id=13 ingredient_id=2 quantity=2f sort_order=2 quantity_unit='pz' owner_skip=0",
+   "+ meal_items id=23 meal_id=13 ingredient_id=5 quantity=2f sort_order=3 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=24 meal_id=11 ingredient_id=5 quantity=99999999f sort_order=2 quantity_unit='g' owner_skip=0"
+  ]
+ },
+ "ingredient create": {
+  "Changes": [
+   "+ ingredients id=8 source='local' name='Barley' unit='g' kcal_per_100=354f protein_per_100=12.5f carbs_per_100=73f fat_per_100=2.3f created_by=1 fiber_per_100=17f off_aligned=0",
+   "+ ingredient_allergens ingredient_id=8 allergen_id=1",
+   "+ ingredient_allergens ingredient_id=8 allergen_id=3",
+   "+ ingredient_user_categories user_id=1 ingredient_id=8 category_id=1"
+  ]
+ },
+ "ingredient move": {
+  "Changes": [
+   "- recipe_ingredients id=1 recipe_id=1 ingredient_id=1 quantity=100f sort_order=0 quantity_unit='g'",
+   "- recipe_ingredients id=7 recipe_id=5 ingredient_id=1 quantity=100f sort_order=0 quantity_unit='g'",
+   "- nutritionist_meal_items id=1 variation_id=1 ingredient_id=1 quantity=60f quantity_unit='g' sort_order=0",
+   "- meal_items id=1 meal_id=1 ingredient_id=1 quantity=50f sort_order=0 quantity_unit='g' owner_skip=0",
+   "- meal_items id=10 meal_id=10 ingredient_id=1 quantity=60f sort_order=0 quantity_unit='g' owner_skip=0",
+   "- meal_item_customizations id=1 meal_item_id=2 ingredient_id=1 quantity=33.3f sort_order=0",
+   "- meal_cheat_items id=2 meal_id=14 ingredient_id=1 quantity=30f sort_order=1",
+   "+ recipe_ingredients id=1 recipe_id=1 ingredient_id=5 quantity=100f sort_order=0 quantity_unit='g'",
+   "+ recipe_ingredients id=7 recipe_id=5 ingredient_id=5 quantity=100f sort_order=0 quantity_unit='g'",
+   "+ nutritionist_meal_items id=1 variation_id=1 ingredient_id=5 quantity=60f quantity_unit='g' sort_order=0",
+   "+ meal_items id=1 meal_id=1 ingredient_id=5 quantity=50f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=10 meal_id=10 ingredient_id=5 quantity=60f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_item_customizations id=1 meal_item_id=2 ingredient_id=5 quantity=33.3f sort_order=0",
+   "+ meal_cheat_items id=2 meal_id=14 ingredient_id=5 quantity=30f sort_order=1"
+  ]
+ },
+ "ingredient move pieces": {
+  "Changes": []
+ },
+ "ingredient move unit": {
+  "Changes": []
+ },
+ "ingredient save": {
+  "Changes": [
+   "- ingredients id=1 source='local' name='Oats' unit='g' kcal_per_100=380f protein_per_100=13.5f carbs_per_100=60.1f fat_per_100=7f created_by=1 off_aligned=0",
+   "- ingredient_user_categories user_id=1 ingredient_id=1 category_id=1",
+   "+ ingredients id=1 source='local' name='Oats' brand='Mill' unit='g' kcal_per_100=381f protein_per_100=13.5f carbs_per_100=60.1f fat_per_100=7f created_by=1 default_quantity=40f off_aligned=0",
+   "+ ingredient_allergens ingredient_id=1 allergen_id=1",
+   "+ ingredient_user_categories user_id=1 ingredient_id=1 category_id=2"
+  ]
+ },
+ "meal time": {
+  "Changes": [
+   "+ meal_time_defaults user_id=1 name='Dinner' start_time='19:30' end_time='20:15'"
+  ]
+ },
+ "onboarding body": {
+  "Changes": [
+   "- users id=1 email='alice@x.example' display_name='Alice \"A\" <&>' weight_kg=70.5f target_kcal=2000f target_protein=120f target_carbs=220f target_fat=60f water_target_ml=2000 locale='' shopping_group='none' keep_awake=0 show_meal_times=1 off_rank=0 off_enabled=1 prices_notice_hidden=0 workouts_in_goal=0 show_recipe_photos=1",
+   "+ users id=1 email='alice@x.example' display_name='Alice \"A\" <&>' weight_kg=80f target_kcal=2000f water_target_ml=2000 locale='' shopping_group='none' keep_awake=0 show_meal_times=1 off_rank=0 off_enabled=1 prices_notice_hidden=0 workouts_in_goal=0 show_recipe_photos=1"
+  ]
+ },
+ "onboarding name": {
+  "Changes": [
+   "+ meal_templates id=3 user_id=1 name='First' is_active=0"
+  ]
+ },
+ "onboarding nothing": {
+  "Changes": []
+ },
+ "onboarding targets": {
+  "Changes": [
+   "- users id=1 email='alice@x.example' display_name='Alice \"A\" <&>' weight_kg=70.5f target_kcal=2000f target_protein=120f target_carbs=220f target_fat=60f water_target_ml=2000 locale='' shopping_group='none' keep_awake=0 show_meal_times=1 off_rank=0 off_enabled=1 prices_notice_hidden=0 workouts_in_goal=0 show_recipe_photos=1",
+   "+ users id=1 email='alice@x.example' display_name='Alice \"A\" <&>' weight_kg=70.5f target_kcal=1900f target_carbs=0f water_target_ml=2000 locale='' shopping_group='none' keep_awake=0 show_meal_times=1 off_rank=0 off_enabled=1 prices_notice_hidden=0 workouts_in_goal=0 show_recipe_photos=1"
+  ]
+ },
+ "profile": {
+  "Changes": [
+   "- users id=1 email='alice@x.example' display_name='Alice \"A\" <&>' weight_kg=70.5f target_kcal=2000f target_protein=120f target_carbs=220f target_fat=60f water_target_ml=2000 locale='' shopping_group='none' keep_awake=0 show_meal_times=1 off_rank=0 off_enabled=1 prices_notice_hidden=0 workouts_in_goal=0 show_recipe_photos=1",
+   "+ users id=1 email='alice@x.example' display_name='Alice \"A\" <&>' weight_kg=71.5f sex='F' target_kcal=2100f target_carbs=200f target_fat=0f activity_level='moderate' water_target_ml=2500 locale='' shopping_group='none' keep_awake=0 show_meal_times=1 off_rank=0 off_enabled=1 prices_notice_hidden=0 workouts_in_goal=0 show_recipe_photos=1"
+  ]
+ },
+ "profile refused": {
+  "Changes": []
+ },
+ "recipe add": {
+  "Changes": [
+   "+ recipe_ingredients id=9 recipe_id=1 ingredient_id=3 quantity=150f sort_order=2 quantity_unit='ml'"
+  ]
+ },
+ "recipe draft": {
+  "Changes": [
+   "- recipes id=5 user_id=1 name='Pancakes again' servings=2 is_public=0 is_draft=1",
+   "- recipe_ingredients id=8 recipe_id=5 ingredient_id=2 quantity=2f sort_order=1 quantity_unit='pz'",
+   "+ recipes id=5 user_id=1 name='Pancakes again' servings=2 is_public=0 is_draft=0",
+   "+ recipe_ingredients id=8 recipe_id=5 ingredient_id=2 quantity=3f sort_order=1 quantity_unit='pz'"
+  ]
+ },
+ "recipe duplicate": {
+  "Changes": [
+   "+ recipes id=6 user_id=1 name='My toast' servings=1 is_public=1 is_draft=1",
+   "+ recipe_ingredients id=9 recipe_id=6 ingredient_id=7 quantity=60f sort_order=0 quantity_unit='g'"
+  ]
+ },
+ "recipe remove": {
+  "Changes": [
+   "- recipe_ingredients id=2 recipe_id=1 ingredient_id=2 quantity=2f sort_order=1 quantity_unit='pz'"
+  ]
+ },
+ "recipe replace": {
+  "Changes": [
+   "- recipe_ingredients id=2 recipe_id=1 ingredient_id=2 quantity=2f sort_order=1 quantity_unit='pz'",
+   "+ recipe_ingredients id=2 recipe_id=1 ingredient_id=4 quantity=100f sort_order=1 quantity_unit='g'"
+  ]
+ },
+ "recipe update": {
+  "Changes": [
+   "- recipe_ingredients id=2 recipe_id=1 ingredient_id=2 quantity=2f sort_order=1 quantity_unit='pz'",
+   "+ recipe_ingredients id=2 recipe_id=1 ingredient_id=2 quantity=3f sort_order=1 quantity_unit='pz'"
+  ]
+ },
+ "reminder": {
+  "Changes": [
+   "+ meals id=21 weekly_plan_id=2 day_of_week=1 name='Tablet' sort_order=1 start_time='09:00' is_reminder=1 note='half'"
+  ]
+ },
+ "settings": {
+  "Changes": [
+   "- users id=1 email='alice@x.example' display_name='Alice \"A\" <&>' weight_kg=70.5f target_kcal=2000f target_protein=120f target_carbs=220f target_fat=60f water_target_ml=2000 locale='' shopping_group='none' keep_awake=0 show_meal_times=1 off_rank=0 off_enabled=1 prices_notice_hidden=0 workouts_in_goal=0 show_recipe_photos=1",
+   "+ users id=1 email='alice@x.example' display_name='Alice \"A\" <&>' weight_kg=70.5f target_kcal=2000f target_protein=120f target_carbs=220f target_fat=60f water_target_ml=2000 locale='it' shopping_group='category' keep_awake=1 show_meal_times=0 off_rank=0 off_enabled=1 prices_notice_hidden=0 workouts_in_goal=1 show_recipe_photos=0"
+  ]
+ },
+ "shopping generate": {
+  "Changes": [
+   "- shopping_list_items shopping_list_id=1 ingredient_id=1 total_quantity=100f checked=1 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=2 total_quantity=300f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=3 total_quantity=500f checked=0 ignored=1",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=4 total_quantity=180f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=5 total_quantity=200f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=6 total_quantity=154f checked=1 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=1 total_quantity=252.5f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=2 total_quantity=337.5f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=3 total_quantity=480f checked=0 ignored=1",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=4 total_quantity=150f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=5 total_quantity=195f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=6 total_quantity=165f checked=0 ignored=0",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=0 quantity=110f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=1 quantity=82.5f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=2 quantity=60f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=2 person_id=0 quantity=150f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=2 person_id=1 quantity=112.5f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=2 person_id=2 quantity=75f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=0 quantity=200f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=1 quantity=160f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=2 quantity=120f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=4 person_id=1 quantity=150f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=0 quantity=80f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=1 quantity=65f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=2 quantity=50f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=6 person_id=0 quantity=70f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=6 person_id=1 quantity=55f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=6 person_id=2 quantity=40f"
+  ]
+ },
+ "shopping merge into row": {
+  "Changes": [
+   "- shopping_list_items shopping_list_id=1 ingredient_id=5 total_quantity=200f checked=0 ignored=0",
+   "- shopping_user_items id=3 shopping_list_id=1 description='rice' quantity_text='50 g' checked=0 sort_order=2 quantity=50f unit='g' ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=5 total_quantity=250f checked=0 ignored=0"
+  ]
+ },
+ "shopping merge items": {
+  "Changes": [
+   "- shopping_user_items id=1 shopping_list_id=1 description='Candles' quantity_text='4 pz' checked=0 sort_order=0 quantity=4f unit='pz' ignored=0",
+   "- shopping_user_items id=2 shopping_list_id=1 description='candles' quantity_text='2 pz' checked=1 sort_order=1 quantity=2f unit='pz' ignored=0",
+   "+ shopping_user_items id=1 shopping_list_id=1 description='Candles' quantity_text='6 pz' checked=0 sort_order=0 quantity=6f unit='pz' ignored=0"
+  ]
+ },
+ "shopping merge pieces": {
+  "Changes": [
+   "- meal_items id=17 meal_id=15 ingredient_id=4 quantity=3f sort_order=0 quantity_unit='pz' owner_skip=1",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=1 total_quantity=100f checked=1 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=2 total_quantity=300f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=3 total_quantity=500f checked=0 ignored=1",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=4 total_quantity=180f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=5 total_quantity=200f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=6 total_quantity=154f checked=1 ignored=0",
+   "+ meal_items id=17 meal_id=15 ingredient_id=2 quantity=3.6f sort_order=0 quantity_unit='pz' owner_skip=1",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=1 total_quantity=252.5f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=2 total_quantity=487.5f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=3 total_quantity=480f checked=0 ignored=1",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=5 total_quantity=195f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=6 total_quantity=165f checked=0 ignored=0",
+   "+ shopping_list_merges shopping_list_id=1 from_ingredient_id=4 to_ingredient_id=2",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=0 quantity=110f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=1 quantity=82.5f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=2 quantity=60f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=2 person_id=0 quantity=150f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=2 person_id=1 quantity=262.5f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=2 person_id=2 quantity=75f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=0 quantity=200f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=1 quantity=160f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=2 quantity=120f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=0 quantity=80f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=1 quantity=65f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=2 quantity=50f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=6 person_id=0 quantity=70f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=6 person_id=1 quantity=55f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=6 person_id=2 quantity=40f"
+  ]
+ },
+ "shopping merge pieces weight": {
+  "Changes": [
+   "- meal_items id=14 meal_id=13 ingredient_id=2 quantity=2f sort_order=0 quantity_unit='pz' owner_skip=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=1 total_quantity=100f checked=1 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=2 total_quantity=300f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=3 total_quantity=500f checked=0 ignored=1",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=4 total_quantity=180f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=5 total_quantity=200f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=6 total_quantity=154f checked=1 ignored=0",
+   "+ meal_items id=14 meal_id=13 ingredient_id=5 quantity=100f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=1 total_quantity=252.5f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=3 total_quantity=480f checked=0 ignored=1",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=4 total_quantity=150f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=5 total_quantity=488.5f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=6 total_quantity=165f checked=0 ignored=0",
+   "+ shopping_list_merges shopping_list_id=1 from_ingredient_id=2 to_ingredient_id=5",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=0 quantity=110f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=1 quantity=82.5f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=2 quantity=60f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=0 quantity=200f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=1 quantity=160f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=2 quantity=120f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=4 person_id=1 quantity=150f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=0 quantity=230f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=1 quantity=182.5f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=2 quantity=76f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=6 person_id=0 quantity=70f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=6 person_id=1 quantity=55f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=6 person_id=2 quantity=40f"
+  ]
+ },
+ "shopping merge plan": {
+  "Changes": [
+   "- meal_items id=15 meal_id=13 ingredient_id=6 quantity=70f sort_order=1 quantity_unit='g' owner_skip=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=1 total_quantity=100f checked=1 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=2 total_quantity=300f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=3 total_quantity=500f checked=0 ignored=1",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=4 total_quantity=180f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=5 total_quantity=200f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=6 total_quantity=154f checked=1 ignored=0",
+   "+ meal_items id=15 meal_id=13 ingredient_id=5 quantity=70f sort_order=1 quantity_unit='g' owner_skip=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=1 total_quantity=252.5f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=2 total_quantity=337.5f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=3 total_quantity=480f checked=0 ignored=1",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=4 total_quantity=150f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=5 total_quantity=360f checked=0 ignored=0",
+   "+ shopping_list_merges shopping_list_id=1 from_ingredient_id=6 to_ingredient_id=5",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=0 quantity=110f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=1 quantity=82.5f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=2 quantity=60f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=2 person_id=0 quantity=150f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=2 person_id=1 quantity=112.5f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=2 person_id=2 quantity=75f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=0 quantity=200f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=1 quantity=160f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=2 quantity=120f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=4 person_id=1 quantity=150f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=0 quantity=150f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=1 quantity=120f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=2 quantity=90f"
+  ]
+ },
+ "shopping merge refused": {
+  "Changes": []
+ },
+ "shopping two weeks": {
+  "Changes": [
+   "+ shopping_lists id=3 user_id=1 week_start='2026-12-14' week_count=2",
+   "+ shopping_list_items shopping_list_id=3 ingredient_id=1 total_quantity=485f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=3 ingredient_id=2 total_quantity=450f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=3 ingredient_id=3 total_quantity=480f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=3 ingredient_id=4 total_quantity=150f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=3 ingredient_id=5 total_quantity=195f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=3 ingredient_id=6 total_quantity=165f checked=0 ignored=0",
+   "+ shopping_list_shares shopping_list_id=3 ingredient_id=1 person_id=0 quantity=210f",
+   "+ shopping_list_shares shopping_list_id=3 ingredient_id=1 person_id=1 quantity=160f",
+   "+ shopping_list_shares shopping_list_id=3 ingredient_id=1 person_id=2 quantity=115f",
+   "+ shopping_list_shares shopping_list_id=3 ingredient_id=2 person_id=0 quantity=200f",
+   "+ shopping_list_shares shopping_list_id=3 ingredient_id=2 person_id=1 quantity=150f",
+   "+ shopping_list_shares shopping_list_id=3 ingredient_id=2 person_id=2 quantity=100f",
+   "+ shopping_list_shares shopping_list_id=3 ingredient_id=3 person_id=0 quantity=200f",
+   "+ shopping_list_shares shopping_list_id=3 ingredient_id=3 person_id=1 quantity=160f",
+   "+ shopping_list_shares shopping_list_id=3 ingredient_id=3 person_id=2 quantity=120f",
+   "+ shopping_list_shares shopping_list_id=3 ingredient_id=4 person_id=1 quantity=150f",
+   "+ shopping_list_shares shopping_list_id=3 ingredient_id=5 person_id=0 quantity=80f",
+   "+ shopping_list_shares shopping_list_id=3 ingredient_id=5 person_id=1 quantity=65f",
+   "+ shopping_list_shares shopping_list_id=3 ingredient_id=5 person_id=2 quantity=50f",
+   "+ shopping_list_shares shopping_list_id=3 ingredient_id=6 person_id=0 quantity=70f",
+   "+ shopping_list_shares shopping_list_id=3 ingredient_id=6 person_id=1 quantity=55f",
+   "+ shopping_list_shares shopping_list_id=3 ingredient_id=6 person_id=2 quantity=40f"
+  ]
+ },
+ "shopping undo chain": {
+  "Changes": [
+   "- meal_items id=15 meal_id=13 ingredient_id=6 quantity=70f sort_order=1 quantity_unit='g' owner_skip=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=1 total_quantity=100f checked=1 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=2 total_quantity=300f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=3 total_quantity=500f checked=0 ignored=1",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=4 total_quantity=180f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=5 total_quantity=200f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=6 total_quantity=154f checked=1 ignored=0",
+   "+ meal_items id=15 meal_id=13 ingredient_id=5 quantity=70f sort_order=1 quantity_unit='g' owner_skip=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=1 total_quantity=252.5f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=2 total_quantity=337.5f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=3 total_quantity=480f checked=0 ignored=1",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=4 total_quantity=150f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=5 total_quantity=360f checked=0 ignored=0",
+   "+ shopping_list_merges shopping_list_id=1 from_ingredient_id=6 to_ingredient_id=5",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=0 quantity=110f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=1 quantity=82.5f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=2 quantity=60f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=2 person_id=0 quantity=150f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=2 person_id=1 quantity=112.5f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=2 person_id=2 quantity=75f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=0 quantity=200f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=1 quantity=160f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=2 quantity=120f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=4 person_id=1 quantity=150f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=0 quantity=150f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=1 quantity=120f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=2 quantity=90f"
+  ]
+ },
+ "shopping undo into row": {
+  "Changes": [
+   "- shopping_user_items id=3 shopping_list_id=1 description='rice' quantity_text='50 g' checked=0 sort_order=2 quantity=50f unit='g' ignored=0",
+   "+ shopping_user_items id=6 shopping_list_id=1 description='rice' quantity_text='50 g' checked=0 sort_order=2 quantity=50f unit='g' ignored=0"
+  ]
+ },
+ "shopping undo items": {
+  "Changes": [
+   "- shopping_user_items id=2 shopping_list_id=1 description='candles' quantity_text='2 pz' checked=1 sort_order=1 quantity=2f unit='pz' ignored=0",
+   "+ shopping_user_items id=6 shopping_list_id=1 description='candles' quantity_text='2 pz' checked=1 sort_order=1 quantity=2f unit='pz' ignored=0"
+  ]
+ },
+ "shopping undo plan": {
+  "Changes": [
+   "- shopping_list_items shopping_list_id=1 ingredient_id=1 total_quantity=100f checked=1 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=2 total_quantity=300f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=3 total_quantity=500f checked=0 ignored=1",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=4 total_quantity=180f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=5 total_quantity=200f checked=0 ignored=0",
+   "- shopping_list_items shopping_list_id=1 ingredient_id=6 total_quantity=154f checked=1 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=1 total_quantity=252.5f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=2 total_quantity=337.5f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=3 total_quantity=480f checked=0 ignored=1",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=4 total_quantity=150f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=5 total_quantity=195f checked=0 ignored=0",
+   "+ shopping_list_items shopping_list_id=1 ingredient_id=6 total_quantity=165f checked=0 ignored=0",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=0 quantity=110f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=1 quantity=82.5f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=1 person_id=2 quantity=60f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=2 person_id=0 quantity=150f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=2 person_id=1 quantity=112.5f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=2 person_id=2 quantity=75f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=0 quantity=200f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=1 quantity=160f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=3 person_id=2 quantity=120f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=4 person_id=1 quantity=150f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=0 quantity=80f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=1 quantity=65f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=5 person_id=2 quantity=50f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=6 person_id=0 quantity=70f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=6 person_id=1 quantity=55f",
+   "+ shopping_list_shares shopping_list_id=1 ingredient_id=6 person_id=2 quantity=40f"
+  ]
+ },
+ "water": {
+  "Changes": [
+   "+ water_logs id=4 user_id=1 logged_at='2026-12-22' amount_ml=330"
+  ]
+ },
+ "week copy": {
+  "Changes": [
+   "+ meals id=21 weekly_plan_id=3 day_of_week=0 name='Breakfast' sort_order=0 start_time='07:30' end_time='08:00' is_reminder=0 note=''",
+   "+ meals id=22 weekly_plan_id=3 day_of_week=0 name='Lunch' sort_order=1 is_reminder=0 note=''",
+   "+ meals id=23 weekly_plan_id=3 day_of_week=0 name='Vitamin' sort_order=0 start_time='08:00' is_reminder=1 note='one'",
+   "+ meals id=24 weekly_plan_id=3 day_of_week=1 name='Dinner' sort_order=0 start_time='20:00' is_reminder=0 note=''",
+   "+ meals id=25 weekly_plan_id=3 day_of_week=2 name='Lunch' sort_order=0 start_time='12:30' is_reminder=0 note=''",
+   "+ meals id=26 weekly_plan_id=3 day_of_week=3 name='Dinner' sort_order=0 is_reminder=0 note=''",
+   "+ meal_items id=21 meal_id=21 ingredient_id=1 quantity=60f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=22 meal_id=21 ingredient_id=3 quantity=200f sort_order=1 quantity_unit='ml' owner_skip=0",
+   "+ meal_items id=23 meal_id=22 recipe_id=1 quantity=1f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=24 meal_id=22 ingredient_id=5 quantity=80f sort_order=1 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=25 meal_id=24 ingredient_id=2 quantity=2f sort_order=0 quantity_unit='pz' owner_skip=0",
+   "+ meal_items id=26 meal_id=24 ingredient_id=6 quantity=70f sort_order=1 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=27 meal_id=25 ingredient_id=5 quantity=100f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=28 meal_id=26 ingredient_id=4 quantity=3f sort_order=0 quantity_unit='pz' owner_skip=1",
+   "+ household_item_quantities person_id=1 meal_item_id=21 quantity=45f",
+   "+ household_item_quantities person_id=2 meal_item_id=25 quantity=1f",
+   "+ household_meal_skips person_id=2 meal_id=26"
+  ]
+ },
+ "week copy not empty": {
+  "Changes": []
+ },
+ "week generate": {
+  "Changes": [
+   "- weekly_plans id=3 user_id=1 week_start='2026-12-28'",
+   "+ weekly_plans id=3 user_id=1 week_start='2026-12-28' source_plan_id=1",
+   "+ meals id=21 weekly_plan_id=3 day_of_week=0 name='Breakfast' sort_order=0 start_time='07:30' end_time='08:00' is_reminder=0 note=''",
+   "+ meals id=22 weekly_plan_id=3 day_of_week=0 name='Lunch' sort_order=1 start_time='12:30' is_reminder=0 note=''",
+   "+ meals id=23 weekly_plan_id=3 day_of_week=0 name='Dinner' sort_order=2 is_reminder=0 note=''",
+   "+ meals id=24 weekly_plan_id=3 day_of_week=1 name='Breakfast' sort_order=0 start_time='07:30' end_time='08:00' is_reminder=0 note=''",
+   "+ meals id=25 weekly_plan_id=3 day_of_week=1 name='Lunch' sort_order=1 start_time='12:30' is_reminder=0 note=''",
+   "+ meals id=26 weekly_plan_id=3 day_of_week=1 name='Dinner' sort_order=2 is_reminder=0 note=''",
+   "+ meals id=27 weekly_plan_id=3 day_of_week=2 name='Breakfast' sort_order=0 start_time='07:30' end_time='08:00' is_reminder=0 note=''",
+   "+ meals id=28 weekly_plan_id=3 day_of_week=2 name='Lunch' sort_order=1 start_time='12:30' is_reminder=0 note=''",
+   "+ meals id=29 weekly_plan_id=3 day_of_week=2 name='Dinner' sort_order=2 is_reminder=0 note=''",
+   "+ meals id=30 weekly_plan_id=3 day_of_week=3 name='Breakfast' sort_order=0 start_time='07:30' end_time='08:00' is_reminder=0 note=''",
+   "+ meals id=31 weekly_plan_id=3 day_of_week=3 name='Lunch' sort_order=1 start_time='12:30' is_reminder=0 note=''",
+   "+ meals id=32 weekly_plan_id=3 day_of_week=3 name='Dinner' sort_order=2 is_reminder=0 note=''",
+   "+ meals id=33 weekly_plan_id=3 day_of_week=4 name='Breakfast' sort_order=0 start_time='07:30' end_time='08:00' is_reminder=0 note=''",
+   "+ meals id=34 weekly_plan_id=3 day_of_week=4 name='Lunch' sort_order=1 start_time='12:30' is_reminder=0 note=''",
+   "+ meals id=35 weekly_plan_id=3 day_of_week=4 name='Dinner' sort_order=2 is_reminder=0 note=''",
+   "+ meals id=36 weekly_plan_id=3 day_of_week=5 name='Breakfast' sort_order=0 start_time='07:30' end_time='08:00' is_reminder=0 note=''",
+   "+ meals id=37 weekly_plan_id=3 day_of_week=5 name='Lunch' sort_order=1 start_time='12:30' is_reminder=0 note=''",
+   "+ meals id=38 weekly_plan_id=3 day_of_week=5 name='Dinner' sort_order=2 is_reminder=0 note=''",
+   "+ meals id=39 weekly_plan_id=3 day_of_week=6 name='Breakfast' sort_order=0 start_time='07:30' end_time='08:00' is_reminder=0 note=''",
+   "+ meals id=40 weekly_plan_id=3 day_of_week=6 name='Lunch' sort_order=1 start_time='12:30' is_reminder=0 note=''",
+   "+ meals id=41 weekly_plan_id=3 day_of_week=6 name='Dinner' sort_order=2 is_reminder=0 note=''",
+   "+ meal_items id=21 meal_id=21 ingredient_id=1 quantity=60f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=22 meal_id=21 ingredient_id=3 quantity=200f sort_order=1 quantity_unit='ml' owner_skip=0",
+   "+ meal_items id=23 meal_id=22 recipe_id=2 quantity=1.5f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=24 meal_id=23 recipe_id=1 quantity=1f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=25 meal_id=23 ingredient_id=6 quantity=70f sort_order=1 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=26 meal_id=24 ingredient_id=1 quantity=60f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=27 meal_id=24 ingredient_id=3 quantity=200f sort_order=1 quantity_unit='ml' owner_skip=0",
+   "+ meal_items id=28 meal_id=25 recipe_id=2 quantity=1.5f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=29 meal_id=26 recipe_id=1 quantity=1f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=30 meal_id=26 ingredient_id=6 quantity=70f sort_order=1 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=31 meal_id=27 ingredient_id=1 quantity=60f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=32 meal_id=27 ingredient_id=3 quantity=200f sort_order=1 quantity_unit='ml' owner_skip=0",
+   "+ meal_items id=33 meal_id=28 recipe_id=2 quantity=1.5f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=34 meal_id=29 recipe_id=1 quantity=1f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=35 meal_id=29 ingredient_id=6 quantity=70f sort_order=1 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=36 meal_id=30 ingredient_id=1 quantity=60f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=37 meal_id=30 ingredient_id=3 quantity=200f sort_order=1 quantity_unit='ml' owner_skip=0",
+   "+ meal_items id=38 meal_id=31 recipe_id=2 quantity=1.5f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=39 meal_id=32 recipe_id=1 quantity=1f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=40 meal_id=32 ingredient_id=6 quantity=70f sort_order=1 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=41 meal_id=33 ingredient_id=1 quantity=60f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=42 meal_id=33 ingredient_id=3 quantity=200f sort_order=1 quantity_unit='ml' owner_skip=0",
+   "+ meal_items id=43 meal_id=34 recipe_id=2 quantity=1.5f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=44 meal_id=35 recipe_id=1 quantity=1f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=45 meal_id=35 ingredient_id=6 quantity=70f sort_order=1 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=46 meal_id=36 ingredient_id=1 quantity=60f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=47 meal_id=36 ingredient_id=3 quantity=200f sort_order=1 quantity_unit='ml' owner_skip=0",
+   "+ meal_items id=48 meal_id=37 recipe_id=2 quantity=1.5f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=49 meal_id=38 recipe_id=1 quantity=1f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=50 meal_id=38 ingredient_id=6 quantity=70f sort_order=1 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=51 meal_id=39 ingredient_id=1 quantity=60f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=52 meal_id=39 ingredient_id=3 quantity=200f sort_order=1 quantity_unit='ml' owner_skip=0",
+   "+ meal_items id=53 meal_id=40 recipe_id=2 quantity=1.5f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=54 meal_id=41 recipe_id=1 quantity=1f sort_order=0 quantity_unit='g' owner_skip=0",
+   "+ meal_items id=55 meal_id=41 ingredient_id=6 quantity=70f sort_order=1 quantity_unit='g' owner_skip=0"
+  ]
+ },
+ "week generate not empty": {
+  "Changes": []
+ },
+ "week reset": {
+  "Changes": [
+   "- meals id=10 weekly_plan_id=2 day_of_week=0 name='Breakfast' sort_order=0 start_time='07:30' end_time='08:00' is_reminder=0 note=''",
+   "- meals id=11 weekly_plan_id=2 day_of_week=0 name='Lunch' sort_order=1 is_reminder=0 note=''",
+   "- meals id=12 weekly_plan_id=2 day_of_week=0 name='Vitamin' sort_order=0 start_time='08:00' is_reminder=1 note='one'",
+   "- meals id=13 weekly_plan_id=2 day_of_week=1 name='Dinner' sort_order=0 start_time='20:00' is_reminder=0 note=''",
+   "- meals id=14 weekly_plan_id=2 day_of_week=2 name='Lunch' sort_order=0 start_time='12:30' is_reminder=0 note=''",
+   "- meals id=15 weekly_plan_id=2 day_of_week=3 name='Dinner' sort_order=0 is_reminder=0 note=''",
+   "- meal_items id=10 meal_id=10 ingredient_id=1 quantity=60f sort_order=0 quantity_unit='g' owner_skip=0",
+   "- meal_items id=11 meal_id=10 ingredient_id=3 quantity=200f sort_order=1 quantity_unit='ml' owner_skip=0",
+   "- meal_items id=12 meal_id=11 recipe_id=1 quantity=1f sort_order=0 quantity_unit='g' owner_skip=0",
+   "- meal_items id=13 meal_id=11 ingredient_id=5 quantity=80f sort_order=1 quantity_unit='g' owner_skip=0",
+   "- meal_items id=14 meal_id=13 ingredient_id=2 quantity=2f sort_order=0 quantity_unit='pz' owner_skip=0",
+   "- meal_items id=15 meal_id=13 ingredient_id=6 quantity=70f sort_order=1 quantity_unit='g' owner_skip=0",
+   "- meal_items id=16 meal_id=14 ingredient_id=5 quantity=100f sort_order=0 quantity_unit='g' owner_skip=0",
+   "- meal_items id=17 meal_id=15 ingredient_id=4 quantity=3f sort_order=0 quantity_unit='pz' owner_skip=1",
+   "- meal_cheat_items id=1 meal_id=14 recipe_id=2 quantity=1f sort_order=0",
+   "- meal_cheat_items id=2 meal_id=14 ingredient_id=1 quantity=30f sort_order=1",
+   "- household_item_quantities person_id=1 meal_item_id=10 quantity=45f",
+   "- household_item_quantities person_id=2 meal_item_id=14 quantity=1f",
+   "- household_meal_skips person_id=2 meal_id=15"
+  ]
+ },
+ "week template": {
+  "Changes": [
+   "- weekly_plans id=3 user_id=1 week_start='2026-12-28'",
+   "+ weekly_plans id=3 user_id=1 week_start='2026-12-28' template_id=1 source_plan_id=1",
+   "+ meals id=21 weekly_plan_id=3 day_of_week=0 name='Breakfast' sort_order=0 start_time='07:30' end_time='08:00' is_reminder=0 note=''",
+   "+ meals id=22 weekly_plan_id=3 day_of_week=1 name='Breakfast' sort_order=0 start_time='07:30' end_time='08:00' is_reminder=0 note=''",
+   "+ meals id=23 weekly_plan_id=3 day_of_week=2 name='Breakfast' sort_order=0 start_time='07:30' end_time='08:00' is_reminder=0 note=''",
+   "+ meals id=24 weekly_plan_id=3 day_of_week=3 name='Breakfast' sort_order=0 start_time='07:30' end_time='08:00' is_reminder=0 note=''",
+   "+ meals id=25 weekly_plan_id=3 day_of_week=4 name='Breakfast' sort_order=0 start_time='07:30' end_time='08:00' is_reminder=0 note=''",
+   "+ meals id=26 weekly_plan_id=3 day_of_week=5 name='Breakfast' sort_order=0 start_time='07:30' end_time='08:00' is_reminder=0 note=''",
+   "+ meals id=27 weekly_plan_id=3 day_of_week=6 name='Breakfast' sort_order=0 start_time='07:30' end_time='08:00' is_reminder=0 note=''",
+   "+ meals id=28 weekly_plan_id=3 day_of_week=0 name='Lunch' sort_order=1 start_time='12:30' is_reminder=0 note=''",
+   "+ meals id=29 weekly_plan_id=3 day_of_week=1 name='Lunch' sort_order=1 start_time='12:30' is_reminder=0 note=''",
+   "+ meals id=30 weekly_plan_id=3 day_of_week=2 name='Lunch' sort_order=1 start_time='12:30' is_reminder=0 note=''",
+   "+ meals id=31 weekly_plan_id=3 day_of_week=3 name='Lunch' sort_order=1 start_time='12:30' is_reminder=0 note=''",
+   "+ meals id=32 weekly_plan_id=3 day_of_week=4 name='Lunch' sort_order=1 start_time='12:30' is_reminder=0 note=''",
+   "+ meals id=33 weekly_plan_id=3 day_of_week=5 name='Lunch' sort_order=1 start_time='12:30' is_reminder=0 note=''",
+   "+ meals id=34 weekly_plan_id=3 day_of_week=6 name='Lunch' sort_order=1 start_time='12:30' is_reminder=0 note=''",
+   "+ meals id=35 weekly_plan_id=3 day_of_week=5 name='Brunch' sort_order=0 is_reminder=0 note=''"
+  ]
+ },
+ "week template not empty": {
+  "Changes": []
+ },
+ "weight": {
+  "Changes": [
+   "+ weight_logs id=4 user_id=1 measured_at='2026-12-22' weight_kg=70.2f note='hi'"
+  ]
+ },
+ "weight again": {
+  "Changes": [
+   "- weight_logs id=1 user_id=1 measured_at='2026-12-21' weight_kg=70.55f note='after <run> & \"rest\"'",
+   "+ weight_logs id=1 user_id=1 measured_at='2026-12-21' weight_kg=69.9f"
+  ]
+ },
+ "workout": {
+  "Changes": [
+   "+ workout_logs id=3 user_id=1 activity_id=2 logged_at='2026-12-22' duration_minutes=50 kcal_burned=251.8f at_time='18:15'"
+  ]
+ },
+ "workout copy": {
+  "Changes": [
+   "+ workout_logs id=3 user_id=1 activity_id=1 logged_at='2026-12-22' duration_minutes=30 kcal_burned=287.3f note='slow' at_time='18:00'",
+   "+ workout_logs id=4 user_id=1 activity_id=2 logged_at='2026-12-22' duration_minutes=45 kcal_burned=210f"
+  ]
+ },
+ "workout edit": {
+  "Changes": [
+   "- workout_logs id=1 user_id=1 activity_id=1 logged_at='2026-12-21' duration_minutes=30 kcal_burned=287.3f note='slow' at_time='18:00'",
+   "+ workout_logs id=1 user_id=1 activity_id=2 logged_at='2026-12-21' duration_minutes=20 kcal_burned=100.7f note='slow'"
+  ]
+ }
+}

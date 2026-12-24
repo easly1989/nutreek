@@ -83,7 +83,7 @@ Log dates are UTC midnights and the week start is a **local** midnight, so with 
 
 1. `n <= 0` -> 12. `from = week_start - 7*(n-1)` days.
 2. Logs from `from - 7` days to `week_start + 6`.
-3. For each week, oldest first: get **or create** the plan (DV-09), load it. An error skips the week silently.
+3. For each week, oldest first: get **or create** the plan (the new app creates none, DV-09), load it. An error skips the week silently.
 4. `days` = days with at least one meal that is not a reminder. An empty meal counts.
 5. Skip the week if `days == 0` or the week's kcal is exactly 0.
 6. `avg = kcal/days`; start weight at Monday, end weight at **Sunday**: 6 days of weight against 7 of intake, preserved by DV-12.
@@ -110,7 +110,7 @@ Log dates are UTC midnights and the week start is a **local** midnight, so with 
 
 ## R-10 Statistics (`app/stats_handlers.go:31-169`, `app/stats_view.go:80-200`)
 
-12 weeks ending with the current one; opening the page creates the missing plan rows (DV-09).
+12 weeks ending with the current one; opening the page creates the missing plan rows; in the new app it does not (DV-09).
 
 | Item | Rule |
 |---|---|

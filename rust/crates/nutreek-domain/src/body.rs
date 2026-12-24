@@ -9,6 +9,14 @@ pub enum Sex {
 }
 
 impl Sex {
+    /// As it is stored.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Male => "M",
+            Self::Female => "F",
+        }
+    }
+
     /// `None` for a stored value that is neither: the formulas then have their own answer.
     pub fn parse(s: &str) -> Option<Self> {
         match s {

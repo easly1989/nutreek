@@ -205,10 +205,8 @@ fn recipes_are_private_public_or_drafts() {
             recipes::list(tx, bob)?.iter().all(|r| r.id != copy),
             "a draft is not listed"
         );
-        assert!(matches!(
-            recipes::duplicate(tx, bob, public, "Public"),
-            Err(Error::Taken(_))
-        ));
+        let as_source = recipes::duplicate(tx, bob, public, "public");
+        assert!(matches!(as_source, Err(Error::Same(_))), "{as_source:?}");
         // Its author can plan a draft; it is public but nobody else can.
         let week = weeks::open(tx, bob, MONDAY)?.id;
         let meal = weeks::add_meal(tx, bob, week, 0, "Lunch", "", "")?;
@@ -244,9 +242,13 @@ fn recipes_in_use_are_held() {
         assert_eq!(got, [("2026-12-23", false), ("", true)]);
         let held = recipes::delete(tx, alice, soup);
         assert!(
-            matches!(held, Err(Error::Constraint(Constraint::ForeignKey, _))),
+            matches!(&held, Err(Error::Held(h)) if h.len() == 2),
             "{held:?}"
         );
+        // One that is held keeps the others too.
+        let free = recipe(tx, alice, "Free", false)?;
+        assert!(recipes::delete_all(tx, alice, &[free, soup]).is_err());
+        recipes::get(tx, alice, free)?;
         Ok(())
     });
 }
