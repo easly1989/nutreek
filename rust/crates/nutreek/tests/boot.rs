@@ -232,13 +232,8 @@ fn a_signal_stops_it() {
             &[],
         );
         let id = server.0.id().to_string();
-        assert!(
-            Command::new("kill")
-                .args([signal, &id])
-                .status()
-                .unwrap()
-                .success()
-        );
+        let mut kill = spawn(Command::new("kill").args([signal, &id]));
+        assert!(kill.wait().unwrap().success());
         let start = Instant::now();
         while server.0.try_wait().unwrap().is_none() {
             assert!(start.elapsed() < Duration::from_secs(12));
