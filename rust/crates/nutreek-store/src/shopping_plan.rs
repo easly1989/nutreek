@@ -33,8 +33,8 @@ pub fn show(tx: &Write<'_>, user: UserId, date: Date, weeks: Option<i64>) -> Res
 }
 
 /// Works out again what the meals of the weeks of a list need. A row stays in the cart while its
-/// quantity is the same, and set aside whatever it becomes; what was changed by hand stays (DV-51).
-/// A week the user never opened needs nothing, and is not made (DV-09).
+/// quantity is the same, and set aside by the user whatever it becomes; what was changed by hand
+/// stays (DV-51). A week the user never opened needs nothing, and is not made (DV-09).
 pub fn generate(tx: &Write<'_>, user: UserId, id: i64) -> Result<()> {
     work_out(tx, user, id, None)
 }
@@ -86,8 +86,10 @@ fn work_out(
         *row = row.plus(item.by_hand);
     }
     if let Some((merged, into, changes)) = split {
-        // Without any the row holds nothing by hand any more: there is nothing to take off.
-        if let Some(row) = by_hand.get_mut(&into).filter(|r| **r != ByHand::default()) {
+        // Also from a row that holds nothing by hand: two changes can cancel out. So when the merged
+        // row dropped a correction in between, the row kept gets the opposite of `changes`, and
+        // the two differences still add up to that of the merged row (DV-51).
+        if let Some(row) = by_hand.get_mut(&into) {
             *row = row.minus(changes);
         }
         by_hand.insert(merged, changes);
@@ -101,13 +103,13 @@ fn work_out(
             let old = old.get(&ingredient);
             let by_hand = by_hand.get(&ingredient).copied().unwrap_or_default();
             let needed = needs.totals.get(&ingredient).copied().unwrap_or(0.0);
-            let (quantity, by_hand, covered) = by_hand.row(needed)?;
+            let (quantity, by_hand) = by_hand.row(needed)?;
             Some(NewItem {
                 ingredient,
                 quantity,
                 by_hand,
                 checked: old.is_some_and(|i| i.checked && stays_checked(i.quantity, quantity)),
-                ignored: covered || old.is_some_and(|i| i.ignored),
+                ignored: old.is_some_and(|i| i.ignored),
             })
         })
         .collect();
@@ -346,7 +348,9 @@ fn merge_ingredients(
 /// Puts back what [`merge`] changed in this list. A row of the plan that holds another ingredient by
 /// now stays as it is. An item typed by hand is taken off the quantity its row has now, so what was
 /// changed after the merge stays (DV-50); `Invalid` when the row holds less than that, or counts in
-/// another unit.
+/// another unit. Of two ingredients, `Invalid` when the list does not remember the merge any more,
+/// as after an undo. Of an item added by hand a second undo cannot be told from the first: whoever
+/// keeps `undo` must drop it in the transaction that runs this.
 pub fn undo_merge(tx: &Write<'_>, user: UserId, id: i64, undo: &MergeUndo) -> Result<()> {
     if undo.list != id {
         return Err(MERGE);
@@ -361,6 +365,9 @@ pub fn undo_merge(tx: &Write<'_>, user: UserId, id: i64, undo: &MergeUndo) -> Re
             rows,
             by_hand,
         } => {
+            let sql = "SELECT 1 FROM shopping_list_merges
+                       WHERE shopping_list_id = ? AND from_ingredient_id = ? AND to_ingredient_id = ?";
+            first(tx, sql, [id, *from, *to], |_| Ok(()))?.ok_or(MERGE)?;
             for row in rows {
                 let sql =
                     "SELECT mi.quantity_unit FROM meal_items mi JOIN meals m ON m.id = mi.meal_id

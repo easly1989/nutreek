@@ -130,22 +130,22 @@ impl ByHand {
         }
     }
 
-    /// The row when the meals need `needed`: its quantity, what of it is by hand, and whether to set
-    /// it aside because what is at home covers it, as [`check_before_shopping`] does. `None` for no row.
-    pub fn row(self, needed: f64) -> Option<(f64, Self, bool)> {
+    /// The row when the meals need `needed`: its quantity and what of it is by hand. `None` for no
+    /// row. It never sets a row aside: a reduction that would take all the meals need and what was
+    /// typed is dropped. What was typed is never dropped.
+    pub fn row(self, needed: f64) -> Option<(f64, Self)> {
+        let typed = Self {
+            change: self.typed,
+            typed: self.typed,
+        };
         if needed <= 0.0 {
-            let q = self.change.min(self.typed);
-            let only = Self {
-                change: q,
-                typed: q,
-            };
-            return (q > 0.005).then_some((q, only, false));
+            return (self.typed > 0.005).then_some((self.typed, typed));
         }
         let q = needed + self.change;
         Some(if self.change >= 0.0 || q > 0.05 {
-            (q, self, false)
+            (q, self)
         } else {
-            (needed, Self::default(), true)
+            (needed + typed.change, typed)
         })
     }
 }

@@ -101,6 +101,8 @@ Merging A into B and then B into A leaves a self-merge that is ignored on load (
 
 **Undo** (`app/shopping_handlers.go:253-328`): kept in the session for the last merge only, valid while `age <= 3 min`; the toast shows once, the undo itself works for the whole time. It puts back only plan rows that still hold keep's ingredient, restores the merge records and generates again; for manual merges it restores the old numbers (absolute values, so a later change of that row is lost; the new app: DV-50) and inserts the item again with a new id. The household's hand-set quantities are not touched by merge or undo (the new app: DV-49).
 
+**Required of the undo handler of the new app** (to be built with the page): it takes the undo token out of the session in the same write transaction that runs `shopping_plan::undo_merge`, for every kind of merge, so that of two sends only the first finds it. The store refuses a second undo of two ingredients; of an item added by hand it cannot tell one from the first, and would add the item again and take its quantity off again. Go removes the token after the undo, outside its transaction.
+
 **Similar rows** (`app/shopping_similar.go`), offered only among rows to buy, not beyond 400 rows, each row in one notice at most:
 
 1. Tokens: lowercase; text in brackets removed; `àáâä`, `èéêë`, `ìíîï`, `òóôö`, `ùúûü` mapped to the plain vowel; anything other than `a-z` splits; one-letter words and the stopword list (`:11-16`) removed.

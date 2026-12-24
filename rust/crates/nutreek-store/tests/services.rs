@@ -189,8 +189,11 @@ fn an_undo_reaches_only_the_rows_of_the_user() {
     });
     // Row 20 is of Bob; row 10 does not hold ingredient 5 any more.
     for item in [20, 10] {
-        db.write_blocking(|tx| shopping_plan::undo_merge(tx, user(1), 1, &undo(1, item)))
-            .unwrap();
+        db.write_blocking(|tx| {
+            tx.execute_batch("INSERT INTO shopping_list_merges VALUES (1, 6, 5)")?;
+            shopping_plan::undo_merge(tx, user(1), 1, &undo(1, item))
+        })
+        .unwrap();
     }
     let changed = "SELECT count(*) FROM meal_items WHERE quantity = 999";
     assert_eq!(count(&db, changed), 0);
@@ -369,7 +372,15 @@ fn changes_by_hand_outlive_a_new_list() {
         shopping_plan::show(tx, alice, MONDAY, Some(1))?;
         assert_eq!(rows([1, 5, 6]), want);
 
-        // The meals need 25 g of brown rice now, less than there is at home: it is set aside.
+        // The meals need 25 g of brown rice, less than there is at home, and then 1680: what they
+        // need is shown, and nothing is set aside.
+        for (grams, need) in [(10.0, 25.0), (700.0, 1680.0)] {
+            weeks::update_item(tx, alice, 15, grams, "g")?;
+            shopping_plan::generate(tx, alice, 1)?;
+            assert_eq!(row(tx, 6), Some((need, false)));
+        }
+        // Set aside by the user, it stays so whatever the meals need.
+        shopping::apply_at_home(tx, alice, 1, &[(brown, Have::All)])?;
         weeks::update_item(tx, alice, 15, 10.0, "g")?;
         shopping_plan::generate(tx, alice, 1)?;
         assert_eq!(row(tx, 6), Some((25.0, true)));
@@ -384,6 +395,78 @@ fn changes_by_hand_outlive_a_new_list() {
         Ok(())
     })
     .unwrap();
+}
+
+/// DV-51: a correction made before does not take away what was typed.
+#[test]
+fn a_correction_does_not_take_what_was_typed() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    db.write_blocking(|tx| {
+        shopping_plan::generate(tx, alice, 1)?;
+        // 195 g of rice and 165 of brown rice: both corrected down, then 50 typed.
+        change(tx, 5, 100.0)?;
+        change(tx, 6, 65.0)?;
+        assert!(shopping::add_item(tx, alice, 1, "Rice", 50.0, "g")?);
+        assert!(shopping::add_item(tx, alice, 1, "Brown rice", 50.0, "g")?);
+
+        // The correction would take the 25 g and the 50 typed: both count.
+        weeks::update_item(tx, alice, 15, 10.0, "g")?;
+        shopping_plan::generate(tx, alice, 1)?;
+        assert_eq!(row(tx, 6), Some((75.0, false)));
+
+        planning::reset(tx, alice, MONDAY)?;
+        shopping_plan::generate(tx, alice, 1)?;
+        let typed = Some((50.0, false));
+        assert_eq!((row(tx, 5), row(tx, 6)), (typed, typed));
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// DV-51: an undo gives back two differences that a merge cancelled out.
+#[test]
+fn an_undo_gives_back_differences_that_cancel_out() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    db.write_blocking(|tx| {
+        shopping_plan::generate(tx, alice, 1)?;
+        // 20 g more of rice, 20 g less of brown rice.
+        change(tx, 5, 215.0)?;
+        change(tx, 6, 145.0)?;
+        let (rice, brown) = (RowKey::Ingredient(5), RowKey::Ingredient(6));
+        let undo = shopping_plan::merge(tx, alice, 1, rice, brown)?;
+        assert_eq!(row(tx, 5), Some((360.0, false)));
+        shopping_plan::undo_merge(tx, alice, 1, &undo)?;
+        let want = (Some((215.0, false)), Some((145.0, false)));
+        assert_eq!((row(tx, 5), row(tx, 6)), want);
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// An undo of two ingredients sent twice is refused: it would count the differences twice.
+#[test]
+fn an_undo_of_two_ingredients_works_once() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    let undo = db
+        .write_blocking(|tx| {
+            shopping_plan::generate(tx, alice, 1)?;
+            change(tx, 6, 145.0)?;
+            let (rice, brown) = (RowKey::Ingredient(5), RowKey::Ingredient(6));
+            let undo = shopping_plan::merge(tx, alice, 1, rice, brown)?;
+            shopping_plan::undo_merge(tx, alice, 1, &undo)?;
+            // Merged and undone again, the rows are as before.
+            let undo = shopping_plan::merge(tx, alice, 1, rice, brown)?;
+            shopping_plan::undo_merge(tx, alice, 1, &undo)?;
+            let want = (Some((195.0, false)), Some((145.0, false)));
+            assert_eq!((row(tx, 5), row(tx, 6)), want);
+            Ok(undo)
+        })
+        .unwrap();
+    let again = refused(&db, |tx| shopping_plan::undo_merge(tx, alice, 1, &undo));
+    assert!(matches!(again, Error::Invalid("merge")), "{again:?}");
 }
 
 /// After the pin of Go: a copy with nothing changed is not kept, nor two equal recipes.
