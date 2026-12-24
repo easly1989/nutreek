@@ -24,6 +24,7 @@ pub mod password_resets;
 mod pool;
 pub mod recipes;
 mod row;
+mod secret;
 pub mod shopping;
 mod skeleton;
 pub mod stores;

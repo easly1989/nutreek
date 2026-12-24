@@ -73,7 +73,7 @@ fn main() -> Result<()> {
 /// Every object of the schema but those that only one of the apps has.
 fn schema(c: &Connection) -> rusqlite::Result<Vec<(String, String)>> {
     let sql = "SELECT name, COALESCE(sql, '') FROM sqlite_schema
-               WHERE tbl_name NOT IN ('schema_meta', 'goose_db_version') ORDER BY type, name";
+               WHERE tbl_name NOT IN ('schema_meta', 'secret_check', 'goose_db_version') ORDER BY type, name";
     let mut stmt = c.prepare(sql)?;
     stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect()

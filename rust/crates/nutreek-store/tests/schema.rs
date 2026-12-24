@@ -114,6 +114,7 @@ fn a_new_database_has_the_schema_of_go() {
     got.retain(|[_, name, ..]| {
         ![
             "schema_meta",
+            "secret_check",
             "idx_shopping_user_items_list",
             "idx_ingredients_created_by",
             "idx_meal_template_slots_template",

@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 
 use crate::pool::{Options, WAIT, configure, connect};
 use crate::row::hex;
-use crate::{Error, Result, backup};
+use crate::{Error, Result, backup, secret};
 
 /// The schema of Go's migration 57 and the rows it seeds. `tests/schema.rs` makes both files from
 /// the migrations and fails when they differ.
@@ -47,13 +47,20 @@ struct Migration {
 }
 
 /// Forward only. The version is the position, from 1; a released one never changes.
-const MIGRATIONS: &[Migration] = &[Migration {
-    // Each is the only way to these rows from their parent (06, OC-03).
-    name: "missing_indexes",
-    sql: "CREATE INDEX idx_shopping_user_items_list ON shopping_user_items(shopping_list_id);
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        // Each is the only way to these rows from their parent (06, OC-03).
+        name: "missing_indexes",
+        sql: "CREATE INDEX idx_shopping_user_items_list ON shopping_user_items(shopping_list_id);
           CREATE INDEX idx_ingredients_created_by ON ingredients(created_by);
           CREATE INDEX idx_meal_template_slots_template ON meal_template_slots(template_id);",
-}];
+    },
+    Migration {
+        // See `secret.rs`.
+        name: "secret_check",
+        sql: "CREATE TABLE secret_check (id INTEGER PRIMARY KEY CHECK (id = 1), sealed TEXT NOT NULL);",
+    },
+];
 
 /// What is in the file before anything is written to it.
 struct Found {
@@ -62,7 +69,7 @@ struct Found {
     version: Option<i64>,
 }
 
-fn table_exists(conn: &Connection, name: &str) -> Result<bool> {
+pub(crate) fn table_exists(conn: &Connection, name: &str) -> Result<bool> {
     let sql = "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?)";
     Ok(conn.query_row(sql, [name], |r| r.get(0))?)
 }
@@ -174,6 +181,8 @@ fn migrate(path: &Path, options: &Options, migrations: &[Migration]) -> Result<(
         (Some(_), Some(manifest)) => check_stored(&conn, manifest)?,
         _ => {}
     }
+    // Before anything is written.
+    secret::verify(&conn, options)?;
     conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)?;
     configure(&conn, options.synchronous)?;
     for (i, migration) in migrations.iter().enumerate() {
@@ -652,6 +661,26 @@ mod tests {
         drop(open(&path, &options).unwrap());
         options.manifest = manifest;
         assert!(refusal(open(&path, &options)).contains("not the one"));
+    }
+
+    #[test]
+    fn a_start_refused_for_its_key_leaves_the_file_of_go() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, mut options) = go_file(dir.path());
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "INSERT INTO store_plugins (user_id, name, base_url, token_sealed, position)
+                 VALUES (7, 'Own', 'https://a.example', 'sealed with another key', 0)",
+        )
+        .unwrap();
+        drop(conn);
+        let before = hash(&path);
+        options.manifest.as_mut().unwrap().source_sha256 = before.clone();
+        assert!(refusal(open(&path, &options)).contains("set NUTREEK_SECRET_KEY"));
+        let key = nutreek_domain::sealed::SecretBox::new("a made-up wrong key").unwrap();
+        options.secret = Some(key);
+        assert!(refusal(open(&path, &options)).contains("1 stay closed"));
+        assert_eq!(hash(&path), before);
     }
 
     #[test]
