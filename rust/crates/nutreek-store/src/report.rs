@@ -41,10 +41,11 @@ pub fn stats(c: &Connection, user: UserId, today: Date) -> Result<Stats> {
     let mut weeks = Vec::with_capacity(REPORT_WEEKS);
     for (monday, days) in &plans {
         let sunday = monday.saturating_add(6.days());
-        let mut week = Week::of_plan(*monday, days);
+        let mut week = Week::of_plan(*monday, days, today);
         week.workouts = workout::range(c, user, *monday, sunday)?.len();
         week.workout_kcal = workout::kcal_burned(c, user, *monday, sunday)?;
-        week.water_ml = water::totals(c, user, *monday, sunday)?.values().sum();
+        let so_far = sunday.min(today);
+        week.water_ml = water::totals(c, user, *monday, so_far)?.values().sum();
         weeks.push(week);
     }
 
@@ -65,12 +66,12 @@ pub fn stats(c: &Connection, user: UserId, today: Date) -> Result<Stats> {
     let tdee = tdee::report(
         by_monday(),
         &weigh_ins,
-        profile.bmr,
+        profile.indices(today.year().into()).map(|(_, bmr)| bmr),
         profile.activity_level.as_deref(),
         profile.targets.kcal,
+        today,
     );
-    let meals = plans.iter().flat_map(|(_, days)| days.iter().flatten());
-    let by_meal = stats::by_meal(meals).into_iter();
+    let by_meal = stats::by_meal(by_monday(), today).into_iter();
     Ok(Stats {
         weeks,
         weights,

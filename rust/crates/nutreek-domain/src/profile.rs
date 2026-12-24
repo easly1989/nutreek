@@ -1,6 +1,7 @@
 //! R-05 of specs/profile-tdee.md: the form of the profile.
 
 use crate::body::{Sex, bmi, bmr, can_compute_indices, known_activity_factor};
+use crate::format::Lang;
 use crate::number::{decimal, non_negative};
 use crate::progress::Targets;
 
@@ -110,7 +111,8 @@ pub fn lenient_targets(form: &Form) -> Option<Targets> {
     })
 }
 
-fn indices(
+/// The body mass index and the metabolic rate at the age reached in `year`, once the body is known.
+pub fn indices(
     weight_kg: Option<f64>,
     height_cm: Option<f64>,
     birth_year: Option<i64>,
@@ -154,12 +156,15 @@ fn impossible(t: &Targets) -> Option<&'static str> {
     high.then_some("profile.error.protein_high")
 }
 
-/// A number as the form shows it again: whole, or with one decimal.
-pub fn field(v: f64) -> String {
-    if v.fract() == 0.0 {
-        return format!("{}", v as i64);
+/// A number as the form shows it again: in full, so that saving it untouched changes nothing
+/// (DV-61).
+pub fn field(lang: Lang, v: f64) -> String {
+    // Adding 0 makes -0 a 0.
+    let text = (v + 0.0).to_string();
+    match lang {
+        Lang::It => text.replace('.', ","),
+        Lang::En => text,
     }
-    format!("{v:.1}")
 }
 
 #[cfg(test)]
@@ -244,9 +249,18 @@ mod tests {
         let indices = |form: Form| read(&form, 2026).unwrap().indices;
         assert_eq!(indices(FULL), Some((bmi(80.5, 180.0), 1755.0)));
         assert_eq!(indices(Form { sex: "", ..FULL }), None);
-        assert_eq!(
-            (field(80.0), field(80.25), field(-0.0)),
-            ("80".into(), "80.2".into(), "0".into())
-        );
+    }
+
+    #[test]
+    fn a_number_is_shown_in_full() {
+        let shown = [80.0, 72.25, -0.0].map(|v| field(Lang::En, v));
+        assert_eq!(shown, ["80", "72.25", "0"]);
+        let saved = field(Lang::It, 72.25);
+        assert_eq!(saved, "72,25");
+        let form = Form {
+            weight_kg: &saved,
+            ..Form::default()
+        };
+        assert_eq!(read(&form, 2026).unwrap().weight_kg, Some(72.25));
     }
 }

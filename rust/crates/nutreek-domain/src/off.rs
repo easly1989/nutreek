@@ -165,7 +165,7 @@ pub struct Numbers {
     pub protein: f64,
     pub carbs: f64,
     pub fat: f64,
-    /// The four above are there and plausible.
+    /// The four above are there, plausible and none below 0 (DV-67).
     pub complete: bool,
     pub unit_weight_g: Option<f64>,
     pub serving_g: Option<f64>,
@@ -211,7 +211,7 @@ impl RawProduct {
             protein,
             carbs,
             fat,
-            complete: plausible && macros.iter().all(Option::is_some),
+            complete: plausible && macros.iter().all(|v| v.is_some_and(|v| v >= 0.0)),
             unit_weight_g: unit_weight_g(&self.quantity),
             serving_g: self.serving_g(),
             fiber: grams("fiber"),
@@ -365,4 +365,22 @@ pub fn barcode(text: &str) -> Option<String> {
 pub fn search_query(typed: &str) -> Option<String> {
     let words: Vec<_> = words(typed).map(|w| format!("\"{w}\"*")).collect();
     (!words.is_empty()).then(|| words.join(" "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn negative_numbers_are_not_complete() {
+        let complete = |fat: f64| {
+            let json = format!(
+                r#"{{"nutriments":{{"energy-kcal_100g":100,"proteins_100g":1,"carbohydrates_100g":2,"fat_100g":{fat}}}}}"#
+            );
+            let product: RawProduct = serde_json::from_str(&json).unwrap();
+            product.numbers().complete
+        };
+        assert!(complete(0.0) && complete(3.0));
+        assert!(!complete(-0.1));
+    }
 }

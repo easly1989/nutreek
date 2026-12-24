@@ -3,9 +3,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use jiff::SignedDuration;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
+use jiff::{SignedDuration, ToSpan};
 use nutreek_domain::ingredient::{self, Facts};
 use nutreek_domain::off_sync::{self, Reason};
 use nutreek_domain::planner::Refusal;
@@ -342,25 +342,52 @@ fn weeks_and_statistics_match_the_oracle() {
             kg: float(&l["WeightKg"]),
         };
         let logs: Vec<_> = list(&i["logs"]).iter().map(weigh_in).collect();
+        // Read after all the weeks, so that none is unfinished (DV-55).
         let got = tdee::report(
             weeks.iter().map(|(monday, days)| (*monday, days)),
             &logs,
             optional(&i["bmr"]),
             i["activity"].as_str(),
             optional(&i["target"]),
+            Date::constant(2100, 1, 1),
         );
-        same(got.estimated, &out["EstimatedTDEE"]);
-        assert_eq!(got.confidence, out["Confidence"]);
         same(got.by_formula, &out["FormulaBasedTDEE"]);
-        same(got.over_target, &out["SuggestionDiff"]);
-        assert_eq!(got.estimated > 0.0, out["HasEnoughData"]);
         let want = list(&out["WeeklyData"]);
         assert_eq!(got.weeks.len(), want.len());
+        let mut weights_of_go = true;
         for ((monday, got), want) in got.weeks.iter().zip(want) {
             assert_eq!(*monday, day_of(&want["WeekStart"]));
             same(got.avg_kcal, &want["AvgKcal"]);
-            same(got.start_weight, &want["StartWeight"]);
-            same(got.end_weight, &want["EndWeight"]);
+            // DV-53 and DV-54: the weights are known only between weigh-ins, and the second is the
+            // one of the next Monday.
+            let next = monday.saturating_add(7.days());
+            let bracketed = logs.iter().any(|l| l.at.date() <= *monday)
+                && logs.iter().any(|l| l.at.date() >= next);
+            let (start, end) = if bracketed {
+                let next = next.to_zoned_datetime(TimeZone::UTC).unwrap();
+                let end = tdee::interpolate_weight(&logs, &next);
+                (float(&want["StartWeight"]), end)
+            } else {
+                (0.0, 0.0)
+            };
+            let bits = |a: f64, b: f64| (a.to_bits(), b.to_bits());
+            assert_eq!(bits(got.start_weight, got.end_weight), bits(start, end));
+            weights_of_go &=
+                start == float(&want["StartWeight"]) && end == float(&want["EndWeight"]);
+        }
+        // With the weights of Go, so is all that follows from them.
+        if weights_of_go {
+            same(got.estimated, &out["EstimatedTDEE"]);
+            assert_eq!(got.confidence, out["Confidence"]);
+            same(got.over_target, &out["SuggestionDiff"]);
+            assert_eq!(got.estimated > 0.0, out["HasEnoughData"]);
+        } else {
+            let history: Vec<_> = got.weeks.iter().map(|(_, w)| *w).collect();
+            let expected = tdee::estimate_from_history(&history);
+            assert_eq!((got.estimated, got.confidence), expected);
+            let target = optional(&i["target"]).filter(|_| got.estimated > 0.0);
+            let over = target.filter(|t| *t > 0.0).map(|t| got.estimated - t);
+            assert_eq!(got.over_target, over.unwrap_or(0.0));
         }
     });
     vectors("service.PlannerService.GenerateWeek", |i, out| {
@@ -425,6 +452,8 @@ fn weeks_and_statistics_match_the_oracle() {
             total: macros(&w["Total"]),
             days_logged: int(&w["DaysLogged"]) as usize,
             cheats: int(&w["Cheats"]) as usize,
+            // The vectors have past weeks only (DV-58).
+            days_passed: 7,
             adherence: (w["Planned"] == true).then(|| float(&w["Adherence"])),
             workouts: int(&w["Workouts"]) as usize,
             workout_kcal: float(&w["WorkoutKcal"]),
@@ -453,8 +482,11 @@ fn weeks_and_statistics_match_the_oracle() {
             })
         };
         assert_eq!(shown(summary.kcal, 0), out["tiles"][0]);
-        assert_eq!(shown(summary.workouts, 1), out["tiles"][2]);
-        assert_eq!(shown(summary.cheats, 1), out["tiles"][3]);
+        // DV-59: Go leaves the weeks without meals out of these two means.
+        if weeks.iter().all(|w| w.days_logged > 0) {
+            assert_eq!(shown(summary.workouts, 1), out["tiles"][2]);
+            assert_eq!(shown(summary.cheats, 1), out["tiles"][3]);
+        }
         assert_eq!(shown(summary.water_l, 1), out["tiles"][4]);
 
         let charts = &out["charts"];
@@ -477,7 +509,15 @@ fn weeks_and_statistics_match_the_oracle() {
         assert_eq!(got, text(out));
     });
     vectors("app.formatOptFloat", |i, out| {
-        assert_eq!(profile::field(float(&i["v"])), text(out));
+        let v = float(&i["v"]);
+        let got = profile::field(Lang::En, v);
+        let go: f64 = text(out).parse().unwrap();
+        if go == v || go.is_nan() && v.is_nan() {
+            assert_eq!(got, text(out));
+        } else {
+            // DV-61: where Go loses digits, the number is shown in full.
+            assert_eq!(got.parse::<f64>().map(f64::to_bits), Ok(v.to_bits()));
+        }
     });
     vectors("db.validPerson", |i, out| {
         let got = household::person_name(text(&i["name"]), float(&i["kcal"]));
@@ -571,6 +611,8 @@ fn reminders_match_the_oracle() {
             window: SignedDuration::from_secs(int(&i["window"])),
             lang: lang(i),
             meals: meals.collect(),
+            // Go does not look at them (DV-64).
+            meals_tomorrow: Vec::new(),
             muted: muted.map(|(name, _)| name.clone()).collect(),
             water: water.is_object().then(|| WaterState {
                 total_ml: whole(&water["Total"]),
@@ -581,7 +623,18 @@ fn reminders_match_the_oracle() {
         let got = reminders::due(&reminder(&i["reminder"]), &moment);
         assert_eq!(got.len(), list(out).len());
         for (got, want) in got.iter().zip(list(out)) {
-            assert_eq!(got.key, want["Key"]);
+            // DV-65: the key of Go, then the time set.
+            let key = text(&want["Key"]);
+            let key = match key.split(':').collect::<Vec<_>>()[..] {
+                ["gym" | "custom", ..] => format!("{key}:{}", text(&i["reminder"]["Start"])),
+                ["meal", id, _] => {
+                    let mut meals = list(&i["meals"]).iter();
+                    let meal = meals.find(|m| int(&m["ID"]).to_string() == id).unwrap();
+                    format!("{key}:{}", text(&meal["Start"]))
+                }
+                _ => key.to_owned(),
+            };
+            assert_eq!(got.key, key);
             let want = &want["Message"];
             assert_eq!(got.title, string(&want["Title"]));
             assert_eq!(got.body, string(&want["Body"]));
@@ -645,7 +698,9 @@ fn texts_of_products_match_the_oracle() {
         assert_eq!(got.unwrap_or_default(), first.join(" "));
         for word in list(out) {
             // Every word finds the product, and only with complete numbers.
-            let (name, word) = ((text(&i["text"]), ""), (text(word), ""));
+            let per_100 = Macros::default();
+            let name = (text(&i["text"]), "", per_100);
+            let word = (text(word), "", per_100);
             assert!(ingredient::is_match(name, word, true));
             assert!(!ingredient::is_match(name, word, false));
         }

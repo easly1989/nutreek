@@ -315,7 +315,13 @@ fn body_indices_match_the_oracle() {
         same(body::bmr(kg, cm, age, sex(&i["sex"])), out);
     });
     vectors("profile.ActivityFactor", |i, out| {
-        same(body::activity_factor(i["code"].as_str().unwrap()), out);
+        let code = i["code"].as_str().unwrap();
+        if body::known_activity_factor(code).is_some() {
+            same(body::activity_factor(code), out);
+        } else {
+            // DV-56: 1.4 without a level in Go.
+            assert_eq!((float(out), body::activity_factor(code)), (1.4, 1.2));
+        }
     });
     vectors("profile.TDEE", |i, out| {
         same(body::tdee(float(&i["bmr"]), float(&i["factor"])), out);
@@ -490,7 +496,10 @@ fn product_numbers_match_the_oracle() {
         same(got.protein, &out["Protein"]);
         same(got.carbs, &out["Carbs"]);
         same(got.fat, &out["Fat"]);
-        assert_eq!(got.complete, out["HasFullNutrients"]);
+        // DV-67: a number below 0 is not complete here.
+        let numbers = ["Kcal", "Protein", "Carbs", "Fat"];
+        let negative = numbers.iter().any(|name| float(&out[*name]) < 0.0);
+        assert_eq!(got.complete, !negative && out["HasFullNutrients"] == true);
         same_optional(got.unit_weight_g, &out["UnitWeightG"]);
         same_optional(got.serving_g, &out["ServingG"]);
         same_optional(got.fiber, &out["Fiber"]);

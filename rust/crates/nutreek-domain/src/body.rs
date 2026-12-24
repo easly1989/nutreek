@@ -67,9 +67,9 @@ pub fn known_activity_factor(code: &str) -> Option<f64> {
     }
 }
 
-/// For the profile. The report of the measured expenditure has another default (DV-12).
+/// Sedentary without a level, on every page (DV-56).
 pub fn activity_factor(code: &str) -> f64 {
-    known_activity_factor(code).unwrap_or(1.4)
+    known_activity_factor(code).unwrap_or(1.2)
 }
 
 pub fn tdee(bmr: f64, factor: f64) -> f64 {
@@ -106,12 +106,13 @@ pub fn can_compute_indices(
     !missing && (5..=130).contains(&year.saturating_sub(born))
 }
 
-/// A weight typed in the diary.
+/// A weight of the diary, typed or sent to the API: what the table takes (DV-63).
 pub fn is_weight(kg: f64) -> bool {
     kg > 0.0 && kg < 500.0
 }
 
-/// A weight sent to the API, which takes 500 too (quirk of Go, kept).
-pub fn is_api_weight(kg: f64) -> bool {
-    kg > 0.0 && kg <= 500.0
+#[test]
+fn one_default_activity_level() {
+    assert_eq!(activity_factor(""), 1.2);
+    assert_eq!(activity_factor("light"), 1.375);
 }

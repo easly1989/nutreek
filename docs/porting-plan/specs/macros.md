@@ -59,7 +59,7 @@ Properties: a negative quantity gives zero; negative per-100 values pass through
 
 | Rule | Value |
 |---|---|
-| Minutes | integer 1..720 (web, `:44`); API: > 0 only, more than 720 -> 500 from the DB check |
+| Minutes | integer 1..720 (web, `:44`); API: > 0 only, more than 720 -> 500 from the DB check (new app: 400, DV-63) |
 | Time | empty or `HH:MM`, stored normalised (`9:05` -> `09:05`) |
 | Date | ISO, no bounds |
 | Activity | built-in, or the user's own; another user's -> "select an activity" |

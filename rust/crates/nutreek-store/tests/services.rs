@@ -527,6 +527,31 @@ fn a_new_account_is_set_up() {
 }
 
 #[test]
+fn the_metabolic_rate_follows_the_years() {
+    let (_dir, db) = seeded();
+    let bob = user(2);
+    db.write_blocking(|tx| {
+        let form = Form {
+            weight_kg: "80",
+            height_cm: "180",
+            birth_year: "1990",
+            sex: "M",
+            activity: "moderate",
+            ..Default::default()
+        };
+        onboarding::body(tx, bob, &form, date(2026, 12, 23))?;
+        // Saved at 36 years: 800 + 1125 - 180 + 5. Five years later, 25 kcal less (DV-60).
+        for (year, bmr) in [(2026, 1750.0), (2031, 1725.0)] {
+            let stats = report::stats(tx, bob, date(year, 12, 23))?;
+            assert_eq!(stats.tdee.by_formula, bmr * 1.55, "{year}");
+        }
+        assert_eq!(users::get(tx, bob)?.profile.bmr, Some(1750.0));
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
 fn the_report_puts_together_the_last_weeks() {
     let (_dir, db) = seeded();
     db.read_blocking(|c| {
@@ -542,8 +567,11 @@ fn the_report_puts_together_the_last_weeks() {
         assert_eq!(stats.weeks[10].water_ml, 300);
         let kg: Vec<_> = stats.weights.iter().map(|w| w.weight_kg).collect();
         assert_eq!(kg, [71.0, 70.55]);
+        // The current week is not over yet (DV-55).
         let measured: Vec<_> = stats.tdee.weeks.iter().map(|w| w.0).collect();
-        assert_eq!(measured, [date(2026, 12, 14), MONDAY]);
+        assert_eq!(measured, [date(2026, 12, 14)]);
+        // Three days have passed (DV-58).
+        assert_eq!(last.water_l_per_day(), 0.25);
         assert!(stats.by_meal.iter().any(|(name, ..)| name == "Breakfast"));
         Ok(())
     })

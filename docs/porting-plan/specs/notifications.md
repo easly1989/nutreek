@@ -51,10 +51,10 @@ HTTP (`app/notifications_handlers.go`): invalid reminder or quiet hours -> flash
 | meals | today is on; each of **today's** timed meals not muted, moment = start - lead | `meal:<id>:<day>` | `nutreek-meal-<id>` |
 | custom | today is on, moment = start (no lead) | `custom:<id>:<day>` | `nutreek-custom-<id>` |
 
-Quirks to keep:
-- A meal shortly after midnight whose lead reaches into the evening before is never announced; gym handles that case, meals do not.
-- Rows of kind "reminder" in the plan are included among the timed meals.
-- Changing a time after the notice went out: only water gets a new key (it holds the slot time) and can go out again; gym, meal and custom keep the same key and do not go out twice in a day.
+Defects of Go that the new app does not copy, and one quirk it keeps:
+- A meal shortly after midnight whose lead reaches into the evening before is never announced; gym handles that case, meals do not (fixed: DV-64).
+- Rows of kind "reminder" in the plan are included among the timed meals (kept).
+- Changing a time after the notice went out: only water gets a new key (it holds the slot time) and can go out again; gym, meal and custom keep the same key and do not go out twice in a day (fixed: their keys end with the time, DV-65).
 
 Texts come from the catalog keys `notify.*`. Meal: title = meal name, body = `<note> · <time>` when there is a note.
 

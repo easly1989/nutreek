@@ -46,7 +46,7 @@ Rules: `specs/profile-tdee.md`.
 |---|---|
 | Indices are computed only when "can compute" holds; then BMI, BMR and TDEE are finite | T, P |
 | BMI limits 18.5, 25 and 30; NaN gives "obese" (quirk) | V |
-| Two default activity factors, 1.4 and 1.2, each at its own call site (DV-12) | V |
+| One default activity factor, 1.2, where Go has 1.4 and 1.2 (DV-56) | V |
 | Protein weight equals the JS version in `profile.js` | V, one vector file run through both |
 | A weekly estimate is 0 when average, start or end is 0; history keeps `500 < t < 8000`; weights are linear; confidence is `25*n` up to 100 | V |
 | The weighted mean is finite and close to the range of its inputs. Exact containment is not claimed: rounding can pass the maximum by a last bit | P |
@@ -237,7 +237,7 @@ See 3.8. Before cutover the owner's database is copied and the migration is run 
 | Family | Main evidence | Still open |
 |---|---|---|
 | Macros, units | V, P | stored part of DV-15 |
-| Body, TDEE | V, P | zone model (OQ-43) |
+| Body, TDEE | V, P | zone model (OQ-43); DV-53 to DV-56, DV-60 |
 | Planner | V, P | one transaction (OQ-60) |
 | Shopping | V, P, D | DV-12, DV-16, DV-49 to DV-52 |
 | Household | V, P, D | - |

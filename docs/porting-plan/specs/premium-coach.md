@@ -46,7 +46,7 @@ Demo: by id, only from the coach's own demo group (`app/demo_handlers.go:89-100`
 `HasFeature(user, key)`, first match wins:
 
 1. Premium gating off for the instance (`Cfg.PremiumEnabled` false) -> **yes**, even for a disabled feature.
-2. The user is the owner -> **yes**, even for a disabled feature.
+2. The user is the owner -> **yes**, even for a disabled feature. A space around `NUTREEK_OWNER_EMAIL` leaves Go without an owner; the new app trims it (DV-62).
 3. The feature list cannot be read -> **yes** (fail open, commented as intended); the new app says no (DV-31).
 4. The feature exists:
    1. `enabled = 0` -> no (kill switch);

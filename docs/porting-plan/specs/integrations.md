@@ -67,7 +67,7 @@ auth.md section 11.
 3. kcal: `energy-kcal`, else `energy / 4.184`.
 4. A value may be a number or a text number; `null` is missing. Text goes through `ParseFloat`, so `"NaN"` and `"Inf"` would be read as such (from the function's rules; not run).
 
-**Complete** = all four found, `kcal <= 900`, `p+c+f <= 105`. **No lower bound**: negatives pass. NaN fails the comparisons, so it is not complete.
+**Complete** = all four found, `kcal <= 900`, `p+c+f <= 105`. **No lower bound**: negatives pass (the new app refuses them, DV-67). NaN fails the comparisons, so it is not complete.
 
 | Helper | Rule |
 |---|---|
@@ -119,10 +119,10 @@ If the delta index cannot be read just after a good bootstrap, the sync is an er
 1. Up to 50 hand-made ingredients, not superseded, **without a barcode**, not checked for 7 days; never-checked first, then oldest, then id (`db/ingredients.go:410-430`).
 2. Words: lower case, split on space, tab, `, . - / (`; **>= 4 bytes** (an accented letter counts 2); minus the stop words (`:146-150`).
 3. No words -> no match. Search with the first two (or the one).
-4. First result, in rank order, that is complete, shares a whole word, and has the same brand ignoring case when both have one. **Macros are not compared.**
+4. First result, in rank order, that is complete, shares a whole word, and has the same brand ignoring case when both have one. **Macros are not compared** (the new app compares them, DV-66).
 5. Match -> create the ingredient without an author, or take the existing one with that barcode; mark the local one superseded. No match -> only the check date moves. Search error -> date not moved.
 
-The first run is one interval after start. Quirk to keep: a generic name can be replaced by a product with different macros. Replacing is a pointer (`superseded_by`): old rows keep the old ingredient.
+The first run is one interval after start. Defect: a generic name can be replaced by a product with different macros (the new app: DV-66). Replacing is a pointer (`superseded_by`): old rows keep the old ingredient.
 
 ## R-32 Imported name and "aligned" flag (derived from code)
 

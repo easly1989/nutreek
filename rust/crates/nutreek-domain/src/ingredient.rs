@@ -48,14 +48,31 @@ pub fn search_for(name: &str) -> Option<String> {
     (!first.is_empty()).then(|| first.join(" "))
 }
 
-/// A product found, by name and brand, is the same food as the ingredient: its numbers are
-/// complete, a word is in both names, and the brand is the same when both have one.
-pub fn is_match(ingredient: (&str, &str), product: (&str, &str), complete: bool) -> bool {
+/// A product found, by name, brand and numbers per 100, is the same food as the ingredient: its
+/// numbers are complete and close to the ingredient's (DV-66), a word is in both names, and the brand
+/// is the same when both have one.
+pub fn is_match(
+    ingredient: (&str, &str, Macros),
+    product: (&str, &str, Macros),
+    complete: bool,
+) -> bool {
     let words = significant_words(ingredient.0);
     let found = significant_words(product.0);
     let (ours, theirs) = (ingredient.1.trim(), product.1.trim());
     let same_brand = ours.is_empty() || theirs.is_empty() || same_fold(ours, theirs);
-    complete && same_brand && found.iter().any(|w| words.contains(w))
+    let close = close_numbers(ingredient.2, product.2);
+    complete && close && same_brand && found.iter().any(|w| words.contains(w))
+}
+
+/// Within 15 % or 20 kcal, and within 20 % or 3 g for protein, carbs and fat, whichever is more.
+fn close_numbers(ours: Macros, theirs: Macros) -> bool {
+    let close = |a: f64, b: f64, share: f64, least: f64| (a - b).abs() <= (a * share).max(least);
+    let grams = [
+        (ours.protein, theirs.protein),
+        (ours.carbs, theirs.carbs),
+        (ours.fat, theirs.fat),
+    ];
+    close(ours.kcal, theirs.kcal, 0.15, 20.0) && grams.iter().all(|(a, b)| close(*a, *b, 0.2, 3.0))
 }
 
 /// What OpenFoodFacts says of an ingredient.
@@ -97,4 +114,31 @@ impl Facts {
 pub fn pieces_to_weight(pieces: f64, old: Option<f64>, new: Option<f64>) -> Option<f64> {
     let lost = old.filter(|w| *w > 0.0 && new.is_none_or(|n| n <= 0.0));
     lost.map(|w| pieces * w)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_product_with_other_numbers_is_another_food() {
+        let per_100 = |kcal, protein, carbs, fat| Macros {
+            kcal,
+            protein,
+            carbs,
+            fat,
+        };
+        let ours = per_100(100.0, 10.0, 50.0, 2.0);
+        let matches = |theirs| is_match(("Rye bread", "", ours), ("Bread", "", theirs), true);
+        assert!(matches(ours));
+        assert!(matches(per_100(120.0, 13.0, 60.0, 5.0)));
+        for other in [
+            per_100(121.0, 10.0, 50.0, 2.0),
+            per_100(100.0, 13.5, 50.0, 2.0),
+            per_100(100.0, 10.0, 39.0, 2.0),
+            per_100(100.0, 10.0, 50.0, 5.5),
+        ] {
+            assert!(!matches(other), "{other:?}");
+        }
+    }
 }

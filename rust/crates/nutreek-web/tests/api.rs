@@ -179,6 +179,17 @@ async fn writes() {
             r#"{"date":"2026-12-24","weight_kg":501}"#,
             "invalid weight_kg",
         ),
+        // DV-63: the limits of the tables.
+        (
+            "weight",
+            r#"{"date":"2026-12-24","weight_kg":500}"#,
+            "invalid weight_kg",
+        ),
+        (
+            "workout",
+            r#"{"date":"2026-12-24","activity_id":1,"duration_minutes":721}"#,
+            "duration_minutes must be at most 720",
+        ),
         ("weight", r#"{"date":"2026-12-24"}"#, "invalid weight_kg"),
         (
             "workout",

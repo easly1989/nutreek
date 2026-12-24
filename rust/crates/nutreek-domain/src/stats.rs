@@ -16,7 +16,9 @@ pub struct Week {
     pub total: Macros,
     pub days_logged: usize,
     pub cheats: usize,
-    /// 0 to 100; `None` when nothing was planned.
+    /// From Monday up to today.
+    pub days_passed: usize,
+    /// 0 to 100, of those days; `None` when nothing was planned in them.
     pub adherence: Option<f64>,
     pub workouts: usize,
     pub workout_kcal: f64,
@@ -25,13 +27,16 @@ pub struct Week {
 
 impl Week {
     /// The part that comes from the plan.
-    pub fn of_plan(monday: Date, days: &[Vec<Meal>; 7]) -> Self {
-        let scores = days.each_ref().map(|d| adherence(d));
+    pub fn of_plan(monday: Date, days: &[Vec<Meal>; 7], today: Date) -> Self {
+        let scores: Vec<_> = passed([(monday, days)], today)
+            .map(|d| adherence(d))
+            .collect();
         let meals = days.iter().flatten();
         Self {
             monday,
             total: week_total(days),
             days_logged: days_logged(days),
+            days_passed: scores.len(),
             cheats: meals.filter(|m| !m.cheats.is_empty()).count(),
             adherence: scores.iter().any(planned).then(|| week_score(&scores)),
             workouts: 0,
@@ -54,9 +59,9 @@ impl Week {
         [m.protein * 4.0, m.carbs * 4.0, m.fat * 9.0]
     }
 
-    /// The mean of the seven days.
+    /// The mean of the days passed (DV-58).
     pub fn water_l_per_day(&self) -> f64 {
-        self.water_ml as f64 / 7.0 / 1000.0
+        self.water_ml as f64 / self.days_passed.max(1) as f64 / 1000.0
     }
 
     /// What was measured in the week, when anything was.
@@ -71,7 +76,7 @@ impl Week {
 pub struct Summary {
     /// By day with meals.
     pub kcal: Option<f64>,
-    /// By week with meals, like the next two.
+    /// By week shown, like the next two (DV-59); `None` without any meal or workout.
     pub workouts: Option<f64>,
     /// `None` also when no workout used any energy.
     pub workout_kcal: Option<f64>,
@@ -84,8 +89,7 @@ impl Summary {
     pub fn new(weeks: &[Week]) -> Self {
         let (mut kcal, mut days) = (0.0, 0);
         let (mut workouts, mut workout_kcal, mut cheats) = (0, 0.0, 0);
-        let with_meals = weeks.iter().filter(|w| w.days_logged > 0);
-        for w in with_meals.clone() {
+        for w in weeks {
             kcal += w.total.kcal;
             days += w.days_logged;
             workouts += w.workouts;
@@ -95,7 +99,11 @@ impl Summary {
         let with_water = weeks.iter().filter(|w| w.water_ml > 0);
         let water = with_water.clone().fold(0.0, |l, w| l + w.water_l_per_day());
         let mean = |sum: f64, n: usize| (n > 0).then(|| sum / n as f64);
-        let n = with_meals.count();
+        let n = if days > 0 || workouts > 0 {
+            weeks.len()
+        } else {
+            0
+        };
         Self {
             kcal: mean(kcal, days),
             workouts: mean(workouts as f64, n),
@@ -110,27 +118,39 @@ fn planned(day: &Adherence) -> bool {
     day.planned != Macros::default()
 }
 
+/// The days of the weeks up to `today`, in order: what is to come was not followed yet (DV-57).
+fn passed<'a>(
+    weeks: impl IntoIterator<Item = (Date, &'a [Vec<Meal>; 7])>,
+    today: Date,
+) -> impl Iterator<Item = &'a Vec<Meal>> {
+    let days = weeks.into_iter().flat_map(|(monday, days)| {
+        let dates = (0..7).map(move |d| monday.saturating_add(d.days()));
+        dates.zip(days)
+    });
+    days.filter(move |(date, _)| *date <= today)
+        .map(|(_, meals)| meals)
+}
+
 /// The last days in a row close to their plan, up to `today`. Days with nothing planned do not
 /// count. The weeks are oldest first.
 pub fn streak_days<'a>(
     weeks: impl IntoIterator<Item = (Date, &'a [Vec<Meal>; 7])>,
     today: Date,
 ) -> usize {
-    let days = weeks.into_iter().flat_map(|(monday, days)| {
-        let dates = (0..7).map(move |d| monday.saturating_add(d.days()));
-        dates.zip(days)
-    });
-    let past = days.filter(|(date, _)| *date <= today);
-    let scores = past.map(|(_, meals)| adherence(meals)).filter(planned);
+    let past = passed(weeks, today);
+    let scores = past.map(|meals| adherence(meals)).filter(planned);
     let scores: Vec<_> = scores.map(|a| a.score).collect();
     streak(&scores, GOOD_SCORE)
 }
 
-/// How close each meal of the day (by name) stays to its plan, the closest first: the mean score,
-/// and of how many meals.
-pub fn by_meal<'a>(meals: impl IntoIterator<Item = &'a Meal>) -> Vec<(&'a str, f64, usize)> {
+/// How close each meal of the day (by name) stays to its plan, up to `today`, the closest first: the
+/// mean score, and of how many meals.
+pub fn by_meal<'a>(
+    weeks: impl IntoIterator<Item = (Date, &'a [Vec<Meal>; 7])>,
+    today: Date,
+) -> Vec<(&'a str, f64, usize)> {
     let mut out: Vec<(&str, f64, usize)> = Vec::new();
-    for meal in meals {
+    for meal in passed(weeks, today).flatten() {
         let day = adherence(std::slice::from_ref(meal));
         if !planned(&day) {
             continue;
@@ -202,7 +222,7 @@ mod tests {
         days[3] = vec![meal("Lunch", 100.0, None)];
         days[5] = vec![meal("Lunch", 100.0, Some(300.0))];
         let monday = Date::constant(2026, 3, 2);
-        let week = Week::of_plan(monday, &days);
+        let week = Week::of_plan(monday, &days, Date::constant(2026, 3, 8));
         assert_eq!((week.days_logged, week.cheats), (3, 2));
         assert_eq!(week.adherence, Some((75.0 + 100.0 + 0.0) / 3.0));
         assert_eq!(week.per_day().kcal, 650.0 / 3.0);
@@ -211,7 +231,41 @@ mod tests {
         let until = |day| streak_days([(monday, &days)], Date::constant(2026, 3, day));
         assert_eq!((until(8), until(6), until(2)), (0, 1, 0));
 
-        let meals = by_meal(days.iter().flatten());
+        let meals = by_meal([(monday, &days)], Date::constant(2026, 3, 8));
         assert_eq!(meals, [("Dinner", 100.0, 1), ("Lunch", 50.0, 3)]);
+    }
+
+    #[test]
+    fn days_to_come_do_not_count() {
+        let mut days: [Vec<Meal>; 7] = Default::default();
+        days[0] = vec![meal("Lunch", 100.0, Some(150.0))];
+        days[3] = vec![meal("Lunch", 100.0, None)];
+        let monday = Date::constant(2026, 3, 2);
+        let tuesday = Date::constant(2026, 3, 3);
+        let mut week = Week::of_plan(monday, &days, tuesday);
+        assert_eq!((week.days_passed, week.adherence), (2, Some(50.0)));
+        assert_eq!(by_meal([(monday, &days)], tuesday), [("Lunch", 50.0, 1)]);
+        week.water_ml = 3000;
+        assert_eq!(week.water_l_per_day(), 1.5);
+        // A past week has all its days.
+        let later = Date::constant(2026, 3, 20);
+        assert_eq!(Week::of_plan(monday, &days, later).days_passed, 7);
+    }
+
+    #[test]
+    fn the_means_are_over_the_weeks_shown() {
+        let monday = Date::constant(2026, 3, 2);
+        let empty = Week::of_plan(monday, &Default::default(), monday);
+        assert_eq!(Summary::new(&[empty, empty]).workouts, None);
+        let worked = Week {
+            workouts: 3,
+            workout_kcal: 900.0,
+            ..empty
+        };
+        let mut days: [Vec<Meal>; 7] = Default::default();
+        days[0] = vec![meal("Lunch", 100.0, Some(150.0))];
+        let summary = Summary::new(&[worked, Week::of_plan(monday, &days, monday)]);
+        let means = (summary.workouts, summary.workout_kcal, summary.cheats);
+        assert_eq!(means, (Some(1.5), Some(450.0), Some(0.5)));
     }
 }

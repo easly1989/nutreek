@@ -1286,6 +1286,14 @@ fn the_catalog_is_searched_by_prefix_without_accents() {
             off::search(tx, odd, 10)?;
         }
         assert!(!off::by_barcode(tx, "4")?.unwrap().is_complete);
+        // DV-67: a number below 0, stored as complete by Go.
+        tx.execute(
+            "INSERT INTO off_products (barcode, product_name, brands, quantity, kcal_per_100, protein_per_100,
+                 carbs_per_100, fat_per_100, has_full_nutrients, updated_at) VALUES ('6', 'Aceto', '', '1 l', 20, 1, -1, 1, 1, 0)",
+            [],
+        )?;
+        assert_eq!(find("aceto"), Vec::<String>::new());
+        assert!(!off::by_barcode(tx, "6")?.unwrap().is_complete);
         assert_eq!(off::by_barcode(tx, "9")?, None);
         Ok(())
     });
