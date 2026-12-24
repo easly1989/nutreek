@@ -67,6 +67,26 @@ const MIGRATIONS: &[Migration] = &[
         sql: "ALTER TABLE shopping_list_items ADD COLUMN base_quantity REAL;
           ALTER TABLE shopping_list_items ADD COLUMN typed_quantity REAL;",
     },
+    Migration {
+        // See `sessions.rs` and `login_failures.rs`. Times are Unix seconds. An account that is
+        // deleted by Go leaves its rows here: no foreign key may bind its table.
+        name: "sessions",
+        sql: "CREATE TABLE user_sessions (
+              token_hash     TEXT PRIMARY KEY,
+              user_id        INTEGER,
+              password_stamp TEXT NOT NULL DEFAULT '',
+              deadline       INTEGER NOT NULL,
+              expires_at     INTEGER NOT NULL,
+              data           TEXT NOT NULL DEFAULT '{}'
+          );
+          CREATE INDEX idx_user_sessions_user ON user_sessions(user_id);
+          CREATE INDEX idx_user_sessions_expires ON user_sessions(expires_at);
+          CREATE TABLE login_failures (
+              email_hash TEXT PRIMARY KEY,
+              failures   INTEGER NOT NULL,
+              last_at    INTEGER NOT NULL
+          );",
+    },
 ];
 
 /// What is in the file before anything is written to it.

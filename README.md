@@ -234,6 +234,7 @@ Every environment variable:
 | `NUTREEK_DB_PATH` | `./data/nutreek.db` | Path of the SQLite file |
 | `NUTREEK_ENV` | `dev` | `dev` or `prod` (`prod` turns on secure cookies) |
 | `NUTREEK_SESSION_KEY` | *(auto in dev)* | HMAC key for cookies; **required in `prod`** |
+| `NUTREEK_REGISTRATION_OPEN` | `true` | `false` closes registration. Only for the Rust version in progress: this one ignores it |
 | `NUTREEK_OWNER_EMAIL` | *(empty)* | Email of the owner: sole access to the admin panel |
 | `NUTREEK_PREMIUM_ENABLED` | `false` | If `true`, gates the features marked as premium |
 | `NUTREEK_OFF_BASE_URL` | `https://world.openfoodfacts.org` | OpenFoodFacts API host (live barcode lookup) |

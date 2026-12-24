@@ -27,6 +27,19 @@ pub fn is_server(host: &str, port: i64) -> bool {
     !host.is_empty() && (1..=65535).contains(&port)
 }
 
+/// Whether `s` is an address and nothing else, as `ada@example.com`: no name before it, no quotes, no
+/// address in digits (DV-69). Letters of any alphabet are allowed, as in Go.
+pub fn is_address(s: &str) -> bool {
+    let word = |part: &str| {
+        let odd = |c: char| {
+            c.is_whitespace() || c.is_control() || c.is_ascii() && "()<>[]:;@\\,\"".contains(c)
+        };
+        !part.is_empty() && !part.contains(odd)
+    };
+    s.split_once('@')
+        .is_some_and(|(local, domain)| local.split('.').chain(domain.split('.')).all(word))
+}
+
 /// A line break could add headers of its own.
 pub fn is_subject(s: &str) -> bool {
     !s.contains(['\r', '\n'])
@@ -35,6 +48,38 @@ pub fn is_subject(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn addresses() {
+        for good in [
+            "ada@example.com",
+            "a.b+c@x",
+            "perché@esempio.example",
+            "o'neil@x.example",
+        ] {
+            assert!(is_address(good), "{good}");
+        }
+        for bad in [
+            "",
+            "ada",
+            "@x",
+            "ada@",
+            "a@b@c",
+            "a..b@x",
+            ".a@x",
+            "a.@x",
+            "a@x.",
+            "a b@x",
+            "a@x\n",
+            "Ada <ada@example.com>",
+            "<ada@example.com>",
+            "ada@example.com (Ada)",
+            "\"a\"@x",
+            "a@[1.2.3.4]",
+        ] {
+            assert!(!is_address(bad), "{bad:?}");
+        }
+    }
 
     #[test]
     fn settings_and_subjects() {

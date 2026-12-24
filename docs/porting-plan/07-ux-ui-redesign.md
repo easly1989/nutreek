@@ -343,7 +343,7 @@ General: forms single column, labels always visible, `autocomplete` tokens (`ema
 
 ### 5.17 Public and demo (F-004, F-048)
 
-- **F-004 Landing**: single scrolling page: hero (one sentence, "Prova la demo" + "Accedi" + "Registrati"), three feature blocks with real screenshots (light/dark by `prefers-color-scheme`, `<picture>`), self-hosting note. No carousel. Registration is always open, as today (`14` OQ-20), so "Registrati" is always shown.
+- **F-004 Landing**: single scrolling page: hero (one sentence, "Prova la demo" + "Accedi" + "Registrati"), three feature blocks with real screenshots (light/dark by `prefers-color-scheme`, `<picture>`), self-hosting note. No carousel. Registration is open unless the operator closes it (`14` OQ-20); then "Registrati" is not shown.
 - **F-048 Demo**: start page with "Inizia la demo" (and role choice user/coach/client); persistent thin band "Demo - i dati vengono cancellati" with role switch; blocked/capped actions show inline "Non disponibile nella demo".
 
 ### 5.18 Admin and owner (F-043, F-044, F-032 sync, F-045 admin)

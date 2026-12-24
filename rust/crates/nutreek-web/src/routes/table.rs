@@ -8,7 +8,7 @@ use super::Limit::*;
 use super::Needs::{self, *};
 use super::{Build, healthz, pending};
 use crate::cookies::language;
-use crate::{api, assets, pwa};
+use crate::{api, assets, auth, pwa};
 
 const OPEN: &[Guard] = &[];
 const USER: &[Guard] = &[Auth];
@@ -22,7 +22,7 @@ pub(super) const API: &[Guard] = &[ApiToken, Feature("api_access")];
 /// not a read, before the route is looked up.
 #[rustfmt::skip]
 pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
-    ("GET", "/", OPEN, Always, pending),
+    ("GET", "/", OPEN, Always, |m| on(m, auth::home)),
     ("GET", "/admin/off-status", ADMIN, Always, pending),
     ("GET", "/admin/panel", OWNER, Always, pending),
     ("GET", "/admin/panel/features", OWNER, Always, pending),
@@ -78,14 +78,14 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("GET", "/ingredients/{id}/edit", USER, Always, pending),
     ("POST", "/ingredients/{id}/move", USER, Always, pending),
     ("POST", "/language", OPEN, Always, |m| on(m, language)),
-    ("GET", "/login", OPEN, Always, pending),
-    ("POST", "/login", OPEN, Always, pending),
+    ("GET", "/login", OPEN, Always, |m| on(m, auth::login_form)),
+    ("POST", "/login", OPEN, Always, |m| on(m, auth::login)),
     ("GET", "/login/2fa", OPEN, Always, pending),
     ("POST", "/login/2fa", OPEN, Always, pending),
     ("POST", "/login/2fa/email", OPEN, Always, pending),
     ("POST", "/login/passkey/begin", OPEN, BaseUrl, pending),
     ("POST", "/login/passkey/finish", OPEN, BaseUrl, pending),
-    ("POST", "/logout", OPEN, Always, pending),
+    ("POST", "/logout", OPEN, Always, |m| on(m, auth::logout)),
     ("GET", "/manifest.webmanifest", OPEN, Always, |m| on(m, pwa::manifest)),
     ("POST", "/meal-cheat-items/{cheatID}/delete", USER, Always, pending),
     ("POST", "/meal-items/{itemID}", USER, Always, pending),
@@ -161,8 +161,8 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/recipes/{id}/photo/delete", USER, Always, pending),
     ("GET", "/recipes/{id}/photo/thumb", USER, Always, pending),
     ("GET", "/recipes/{id}/picker", USER, Always, pending),
-    ("GET", "/register", OPEN, Always, pending),
-    ("POST", "/register", &[Limit(Register)], Always, pending),
+    ("GET", "/register", OPEN, Registration, |m| on(m, auth::register_form)),
+    ("POST", "/register", &[Limit(Register)], Registration, |m| on(m, auth::register)),
     ("POST", "/reminders", USER, Always, pending),
     ("GET", "/reset/{token}", OPEN, Mail, pending),
     ("POST", "/reset/{token}", OPEN, Mail, pending),

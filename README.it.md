@@ -255,6 +255,7 @@ Tutte le variabili d'ambiente:
 | `NUTREEK_DB_PATH` | `./data/nutreek.db` | Path del file SQLite |
 | `NUTREEK_ENV` | `dev` | `dev` o `prod` (in `prod` abilita secure cookies) |
 | `NUTREEK_SESSION_KEY` | *(auto in dev)* | Chiave HMAC per i cookie; **obbligatoria in `prod`** |
+| `NUTREEK_REGISTRATION_OPEN` | `true` | `false` chiude la registrazione. Solo per la versione in Rust in corso: questa la ignora |
 | `NUTREEK_OWNER_EMAIL` | *(vuoto)* | Email dell'utente owner: accesso esclusivo all'admin panel |
 | `NUTREEK_PREMIUM_ENABLED` | `false` | Se `true`, abilita il gating premium sulle funzionalità a pagamento |
 | `NUTREEK_OFF_BASE_URL` | `https://world.openfoodfacts.org` | Override host API OpenFoodFacts (barcode live) |

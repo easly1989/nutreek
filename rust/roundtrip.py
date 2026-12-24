@@ -8,13 +8,15 @@ perf/gen makes the file with the Go migrations. Rust (crates/nutreek-store/examp
 opens a copy as the new app will: it adds the first migration and reads every account. On the file as
 Go left it, Rust then checks it, searches it and writes rows. The Go app opens that one: it must show
 those rows, find the same products in the same order, and write a row, which Rust reads back. The Go
-app also works out a shopping list on the copy with the migrations (DV-51). Exit
+app also works out a shopping list on the copy with the migrations (DV-51). There, Rust signs in an
+account of Go and registers one, which signs in to Go; no app takes the session of the other. Exit
 status 1 on any difference.
 """
 
 import argparse
 import html
 import json
+import os
 import re
 import secrets
 import shutil
@@ -25,7 +27,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from compare import EXE, REPO, Server, fail, generate, get, sign_in, the_day
+from compare import EXE, REPO, Server, Visitor, fail, generate, get, sign_in, the_day
 
 
 def rust(mode, file):
@@ -70,6 +72,41 @@ def regenerate(go, adopted, email, password):
     expect("rows of the list", bool(got), True)
     expect("the list Go works out", [(i, round(q, 6), *own) for i, q, *own in got],
            [(i, round(q, 6), *own) for i, q, *own in want])
+
+
+def accounts(go, adopted, email, password):
+    """The accounts and the passwords are the same for both apps, the sessions are not (DV-10)."""
+    subprocess.run(["cargo", "build", "--locked", "-p", "nutreek"], cwd=REPO / "rust", check=True)
+    binary = Path(os.environ.get("CARGO_TARGET_DIR", REPO / "rust/target")) / f"debug/nutreek{EXE}"
+    new = {"email": "rust@example.com", "display_name": "Rust", "password": "perché \"sì\" 🍝"}
+
+    def visit(server, form, path, want):
+        visitor = Visitor(server.base, "198.51.100.1")
+        status, location, _ = visitor.post(path, form)
+        expect(f"{path} of {form['email']}", (status, location), (303, want))
+        expect("a sign-in page for who is signed in", visitor.ask("/login")[0], 303)
+        return visitor
+
+    server = go(adopted)
+    try:
+        of_go = visit(server, {"email": email, "password": password}, "/login", "/")
+    finally:
+        server.stop()
+    server = Server("rust", binary, False, adopted, {"NUTREEK_ENV": "dev", "NUTREEK_SESSION_KEY": secrets.token_hex(32)})
+    try:
+        of_go.base = server.base
+        expect("a session of Go in Rust", of_go.ask("/login")[0], 200)
+        visit(server, {"email": email, "password": password}, "/login", "/")
+        of_rust = visit(server, new, "/register", "/onboarding")
+    finally:
+        server.stop()
+    server = go(adopted)
+    try:
+        of_rust.base = server.base
+        expect("a session of Rust in Go", of_rust.ask("/login")[0], 200)
+        visit(server, new, "/login", "/")
+    finally:
+        server.stop()
 
 
 def main():
@@ -117,6 +154,7 @@ def main():
             })
 
         regenerate(start, adopted, email, password)
+        accounts(start, adopted, email, password)
         go = start(data)
         try:
             browser = sign_in(go.base, email, password)
@@ -145,7 +183,7 @@ def main():
             go.stop()
         rust("verify", file)
         print(f"roundtrip: Go reads what Rust wrote and the reverse; {len(found)} searches, {products} products"
-              " in the same order")
+              " in the same order; accounts sign in to both")
 
 
 if __name__ == "__main__":

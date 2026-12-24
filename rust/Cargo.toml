@@ -15,6 +15,10 @@ nutreek-web = { path = "crates/nutreek-web" }
 # The zone data is in the binary; the one of the system, when there is one, comes first.
 jiff = { version = "1.1.1", features = ["tzdb-bundle-always"] }
 
+# Without it each sign-in of a test takes seconds.
+[profile.dev.package.blowfish]
+opt-level = 3
+
 # No panic = "abort": a panic must answer 500 and leave the server running (04, section 0).
 [profile.release]
 strip = true

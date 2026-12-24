@@ -10,7 +10,7 @@ use axum::extract::{ConnectInfo, DefaultBodyLimit, Request, State};
 use axum::http::header::{
     ACCEPT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, HeaderName, HeaderValue, LOCATION, RANGE, VARY,
 };
-use axum::http::{HeaderMap, Method, StatusCode};
+use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::{Next, from_fn, from_fn_with_state, map_response};
 use axum::response::{IntoResponse, Response};
 use http_body_util::Limited;
@@ -23,7 +23,7 @@ use crate::log::{Level, log};
 use crate::{Client, Proxies, assets};
 
 /// The biggest body of any request: a photo of 10 MiB and the rest of its form (DV-44).
-const MAX_BODY: u64 = (10 << 20) + (64 << 10);
+pub(crate) const MAX_BODY: u64 = (10 << 20) + (64 << 10);
 
 const HEADERS: [(&str, &str); 5] = [
     ("x-frame-options", "DENY"),
@@ -184,35 +184,13 @@ async fn log_request(req: Request, next: Next) -> Response {
 }
 
 /// The token of a reset link is not written in the log.
-fn log_path(path: &str) -> String {
+pub(crate) fn log_path(path: &str) -> String {
     let path = if path.starts_with("/reset/") {
         "/reset/…"
     } else {
         path
     };
     path.to_owned()
-}
-
-/// Refuses every request that is not a read. The tokens come with the sessions (P10); until then
-/// nobody has one, and the answer is the one of a token that is missing. The two exemptions use no
-/// cookie: the token routes of `/admin`, and `/api/v1` with a Bearer token (DV-01).
-pub(crate) async fn csrf(req: Request, next: Next) -> Response {
-    let path = req.uri().path();
-    let read = [Method::GET, Method::HEAD, Method::OPTIONS, Method::TRACE];
-    let admin = path
-        .strip_prefix("/admin/")
-        .is_some_and(|rest| !rest.contains('/'));
-    let api = path.starts_with("/api/v1/") && bearer(req.headers()).is_some();
-    if read.contains(req.method()) || admin || api {
-        return next.run(req).await;
-    }
-    let fields = [
-        ("path", log_path(path).into()),
-        ("method", req.method().as_str().into()),
-        ("reason", "no token".into()),
-    ];
-    log(Level::Warn, "csrf failure", &fields);
-    text(StatusCode::FORBIDDEN, "CSRF verification failed")
 }
 
 pub(crate) fn bearer(headers: &HeaderMap) -> Option<&str> {

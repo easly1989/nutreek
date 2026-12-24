@@ -1,0 +1,571 @@
+//! A browser that keeps its cookies, against the router with its layers. The passwords are made up.
+
+use std::collections::BTreeMap;
+use std::sync::atomic::Ordering::Relaxed;
+
+use axum::body::{Body, to_bytes};
+use axum::extract::Request;
+use nutreek_domain::id::UserId;
+use nutreek_store::{Db, Options, Write};
+use tempfile::TempDir;
+use tower::ServiceExt as _;
+
+use super::*;
+use crate::Settings;
+use crate::escape::url_query;
+
+const PASSWORD: &str = "a made-up password";
+const KEY: [u8; 32] = [3; 32];
+
+fn open(dir: &TempDir, settings: Settings) -> Arc<App> {
+    let db = Db::open(&dir.path().join("a.db"), &Options::new(dir.path())).unwrap();
+    let session_key = Some(KEY.to_vec());
+    Arc::new(App::new(
+        db,
+        Settings {
+            session_key,
+            ..settings
+        },
+    ))
+}
+
+/// With the account of Ada.
+fn site(settings: Settings) -> (TempDir, Arc<App>, UserId) {
+    let dir = tempfile::tempdir().unwrap();
+    let app = open(&dir, settings);
+    let hash = password::hash(PASSWORD, [1; 16]);
+    let ada = write(&app, |tx| {
+        users::create(tx, "ada@example.com", &hash, "Ada")
+    });
+    (dir, app, ada)
+}
+
+fn write<T>(app: &App, f: impl FnOnce(&Write<'_>) -> nutreek_store::Result<T>) -> T {
+    app.db.write_blocking(f).unwrap()
+}
+
+struct Page {
+    status: u16,
+    location: String,
+    set: Vec<String>,
+    body: String,
+}
+
+impl Page {
+    /// The text of the red box, empty when there is none.
+    fn error(&self) -> &str {
+        let at = self.body.split_once("text-danger px-4 py-2.5\">");
+        at.map_or("", |(_, rest)| rest.split('<').next().unwrap())
+    }
+
+    fn token(&self) -> &str {
+        let (_, rest) = self
+            .body
+            .split_once("name=\"csrf_token\" value=\"")
+            .unwrap();
+        rest.split('"').next().unwrap()
+    }
+
+    fn sets(&self, cookie: &str) -> Option<&String> {
+        self.set.iter().find(|c| c.starts_with(cookie))
+    }
+}
+
+struct Browser<'a> {
+    app: &'a Arc<App>,
+    cookies: BTreeMap<String, String>,
+    /// Every request comes from another address: the limit of each is not what is tested.
+    ip: [u8; 4],
+}
+
+impl<'a> Browser<'a> {
+    fn new(app: &'a Arc<App>) -> Self {
+        let cookies = BTreeMap::from([("lang".to_owned(), "en".to_owned())]);
+        let ip = [198, 51, 100, 0];
+        Self { app, cookies, ip }
+    }
+
+    async fn send(&mut self, method: &str, path: &str, form: &str) -> Page {
+        self.ip[3] += 1;
+        let cookies: Vec<_> = self
+            .cookies
+            .iter()
+            .map(|(n, v)| format!("{n}={v}"))
+            .collect();
+        let mut req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("host", "a.example")
+            .header("origin", "http://a.example")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .header("cookie", cookies.join("; "))
+            .body(Body::from(form.to_owned()))
+            .unwrap();
+        let (ip, https) = (self.ip.into(), false);
+        req.extensions_mut().insert(Client { ip, https });
+        let res = crate::routes::router(self.app).oneshot(req).await.unwrap();
+        let text = |v: &HeaderValue| v.to_str().unwrap().to_owned();
+        let page = Page {
+            status: res.status().as_u16(),
+            location: res.headers().get("location").map_or_else(String::new, text),
+            set: res
+                .headers()
+                .get_all("set-cookie")
+                .iter()
+                .map(text)
+                .collect(),
+            body: {
+                let body = to_bytes(res.into_body(), usize::MAX).await.unwrap();
+                String::from_utf8(body.to_vec()).unwrap()
+            },
+        };
+        for cookie in &page.set {
+            let (name, value) = cookie.split(';').next().unwrap().split_once('=').unwrap();
+            if value.is_empty() {
+                self.cookies.remove(name);
+            } else {
+                self.cookies.insert(name.to_owned(), value.to_owned());
+            }
+        }
+        page
+    }
+
+    async fn get(&mut self, path: &str) -> Page {
+        self.send("GET", path, "").await
+    }
+
+    /// Posts with the token of the sign-in page, as its form does.
+    async fn post(&mut self, path: &str, fields: &[(&str, &str)]) -> Page {
+        // This one has a form for whoever asks.
+        let mut stranger = Browser::new(self.app);
+        if let Some(known) = self.cookies.get("csrf_token") {
+            stranger.cookies.insert("csrf_token".into(), known.clone());
+        }
+        let form = stranger.get("/login").await;
+        self.cookies.insert(
+            "csrf_token".into(),
+            stranger.cookies["csrf_token"].to_owned(),
+        );
+        let token = [("csrf_token", form.token())];
+        let fields = token.iter().chain(fields);
+        let fields: Vec<_> = fields
+            .map(|(n, v)| format!("{n}={}", url_query(v)))
+            .collect();
+        self.send("POST", path, &fields.join("&")).await
+    }
+
+    async fn login(&mut self, email: &str, password: &str) -> Page {
+        let fields = [("email", email), ("password", password)];
+        self.post("/login", &fields).await
+    }
+
+    /// The week is not built yet: 501 is what somebody signed in gets.
+    async fn is_in(&mut self) -> bool {
+        match self.get("/").await.status {
+            501 => true,
+            200 => false,
+            status => panic!("{status}"),
+        }
+    }
+}
+
+fn error(name: &str) -> String {
+    i18n::t(Lang::En, &format!("auth.error.{name}")).replace('\'', "&#39;")
+}
+
+#[tokio::test]
+async fn signing_in_and_out() {
+    let (_dir, app, _) = site(Settings {
+        prod: true,
+        ..Settings::default()
+    });
+    let mut phone = Browser::new(&app);
+    let home = phone.get("/").await;
+    assert_eq!(home.status, 200);
+    assert!(
+        home.sets("nutreek_session").is_none(),
+        "nothing to remember yet"
+    );
+    let csrf = home.sets("csrf_token").unwrap();
+    assert!(csrf.ends_with("; Path=/; Max-Age=43200; HttpOnly; Secure; SameSite=Lax"));
+
+    let done = phone.login(" ADA@example.com ", PASSWORD).await;
+    assert_eq!((done.status, &*done.location), (303, "/"));
+    let cookie = done.sets("nutreek_session").unwrap();
+    assert!(cookie.ends_with("; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax"));
+    assert!(
+        done.sets("csrf_token").is_none(),
+        "the token of the forms stays"
+    );
+    assert!(phone.is_in().await);
+    for path in ["/login", "/register"] {
+        let away = phone.get(path).await;
+        assert_eq!((away.status, &*away.location), (303, "/"), "{path}");
+    }
+
+    // Another device has a session of its own, and signing out ends one of them.
+    let mut desk = Browser::new(&app);
+    desk.login("ada@example.com", PASSWORD).await;
+    assert_ne!(
+        desk.cookies["nutreek_session"],
+        phone.cookies["nutreek_session"]
+    );
+    let stolen = phone.cookies["nutreek_session"].clone();
+    let out = phone.post("/logout", &[]).await;
+    assert_eq!((out.status, &*out.location), (303, "/login"));
+    assert!(out.sets("nutreek_session=;").unwrap().contains("Max-Age=0"));
+    phone.cookies.insert("nutreek_session".into(), stolen);
+    assert!(!phone.is_in().await && desk.is_in().await);
+}
+
+/// A cookie put in the browser of somebody else before the sign-in must not be worth theirs.
+#[tokio::test]
+async fn a_sign_in_changes_the_session() {
+    let (_dir, app, ada) = site(Settings::default());
+    let mut browser = Browser::new(&app);
+    browser.login("ada@example.com", PASSWORD).await;
+    let before = browser.cookies["nutreek_session"].clone();
+    let form = [
+        ("email", "eve@example.com"),
+        ("display_name", "Eve"),
+        ("password", PASSWORD),
+    ];
+    assert_eq!(
+        browser.post("/register", &form).await.location,
+        "/onboarding"
+    );
+    assert_ne!(browser.cookies["nutreek_session"], before);
+    let mut other = Browser::new(&app);
+    other.cookies.insert("nutreek_session".into(), before);
+    assert!(browser.is_in().await && !other.is_in().await);
+
+    // Made-up cookies, and one of the Go app with its row there.
+    let go = "Zm9yIHRoZSB0ZXN0cywgb25lIG9mIHRoZSBHbyBhcHA";
+    write(&app, |tx| {
+        let sql = "INSERT INTO sessions (token, data, expiry) VALUES (?, x'00', 9e9)";
+        Ok(tx.execute(sql, [go])?)
+    });
+    for cookie in [go, "x", "a.b"] {
+        other
+            .cookies
+            .insert("nutreek_session".into(), cookie.into());
+        assert_eq!(other.get("/login").await.status, 200, "{cookie}");
+        assert!(!other.is_in().await, "{cookie}");
+    }
+
+    // An account that is deleted, or has another password, is out on every device.
+    let mut device = Browser::new(&app);
+    device.login("ada@example.com", PASSWORD).await;
+    write(&app, |tx| users::set_password(tx, ada, "$2a$12$another"));
+    assert!(!device.is_in().await);
+    // As Go deletes one: it knows nothing of the sessions here.
+    assert!(browser.is_in().await);
+    write(&app, |tx| {
+        Ok(tx.execute("DELETE FROM users WHERE email = 'eve@example.com'", [])?)
+    });
+    assert!(!browser.is_in().await);
+    let rows = "SELECT count(*) FROM user_sessions";
+    let left = write(&app, |tx| {
+        Ok(tx.query_row(rows, [], |r| r.get::<_, i64>(0))?)
+    });
+    assert_eq!(left, 0);
+}
+
+#[tokio::test]
+async fn the_use_of_a_session_is_written_down_now_and_then() {
+    let (_dir, app, _) = site(Settings::default());
+    let mut browser = Browser::new(&app);
+    browser.login("ada@example.com", PASSWORD).await;
+    let cookie = browser.cookies["nutreek_session"].clone();
+    assert!(browser.get("/none").await.sets("nutreek_session").is_none());
+    write(&app, |tx| {
+        Ok(tx.execute("UPDATE user_sessions SET expires_at = expires_at - 300", [])?)
+    });
+    let asset = browser.get("/static/js/theme.js").await;
+    assert!(asset.sets("nutreek_session").is_none(), "files are no use");
+    let page = browser.get("/none").await;
+    let again = page.sets("nutreek_session").unwrap();
+    assert!(again.starts_with(&format!("nutreek_session={cookie}; ")));
+    assert!(again.contains("Max-Age=604800"), "{again}");
+    assert!(browser.get("/none").await.sets("nutreek_session").is_none());
+}
+
+/// Nothing in the answer says whether somebody has the email, and it costs the same work.
+#[tokio::test]
+async fn a_wrong_sign_in() {
+    let (_dir, app, _) = site(Settings::default());
+    let mut browser = Browser::new(&app);
+    for (email, password) in [
+        ("ada@example.com", "wrong"),
+        ("nobody@example.com", PASSWORD),
+        ("nobody@example.com", ""),
+    ] {
+        let before = app.passwords.runs.load(Relaxed);
+        let page = browser.login(email, password).await;
+        assert_eq!(app.passwords.runs.load(Relaxed), before + 1, "{email}");
+        assert_eq!(
+            (page.status, page.error()),
+            (401, &*error("invalid_credentials"))
+        );
+        assert!(page.body.contains(&format!("value=\"{email}\"")));
+        assert!(page.sets("nutreek_session").is_none());
+    }
+    let page = browser.login("\"><script>", "x").await;
+    assert!(!page.body.contains("\"><script>"));
+}
+
+/// The time itself, with room for a busy machine: without the work it is a hundredth.
+#[tokio::test]
+async fn an_unknown_email_takes_as_long() {
+    let (_dir, app, _) = site(Settings::default());
+    let mut browser = Browser::new(&app);
+    let mut times = [0.0; 2];
+    for (email, time) in ["ada@example.com", "nobody@example.com"]
+        .iter()
+        .zip(&mut times)
+    {
+        let start = Instant::now();
+        for _ in 0..3 {
+            browser.login(email, "wrong").await;
+        }
+        *time = start.elapsed().as_secs_f64();
+    }
+    let ratio = times[1] / times[0];
+    assert!((0.33..3.0).contains(&ratio), "{times:?}");
+}
+
+#[tokio::test]
+async fn many_wrong_passwords() {
+    let (dir, app, _) = site(Settings::default());
+    let mut browser = Browser::new(&app);
+    for email in ["ada@example.com", "nobody@example.com"] {
+        for _ in 0..10 {
+            assert_eq!(browser.login(email, "wrong").await.status, 401);
+        }
+        let runs = app.passwords.runs.load(Relaxed);
+        let page = browser.login(email, PASSWORD).await;
+        assert_eq!(
+            (page.status, page.error()),
+            (429, &*error("too_many_attempts"))
+        );
+        assert_eq!(app.passwords.runs.load(Relaxed), runs);
+    }
+
+    // After a restart too; and when the wait is over the right password is enough.
+    drop(app);
+    let app = open(&dir, Settings::default());
+    let mut browser = Browser::new(&app);
+    assert_eq!(browser.login("ada@example.com", PASSWORD).await.status, 429);
+    write(&app, |tx| {
+        Ok(tx.execute("UPDATE login_failures SET last_at = last_at - 60", [])?)
+    });
+    assert_eq!(browser.login("ada@example.com", PASSWORD).await.status, 303);
+    let count = app
+        .db
+        .read_blocking(|c| login_failures::count(c, "ada@example.com"));
+    assert_eq!(count.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn five_sign_ins_a_minute_from_an_address() {
+    let (_dir, app, _) = site(Settings::default());
+    let mut browser = Browser::new(&app);
+    for i in 0..6 {
+        browser.ip = [192, 0, 2, 0];
+        let page = browser.login("ada@example.com", PASSWORD).await;
+        assert_eq!(page.status, if i < 5 { 303 } else { 429 });
+    }
+}
+
+#[tokio::test]
+async fn a_second_factor_is_not_skipped() {
+    let (_dir, app, ada) = site(Settings::default());
+    write(&app, |tx| {
+        let sql = "INSERT INTO user_2fa (user_id, email_on) VALUES (?, 1)";
+        Ok(tx.execute(sql, [ada.get()])?)
+    });
+    let mut browser = Browser::new(&app);
+    assert_eq!(browser.login("ada@example.com", "wrong").await.status, 401);
+    let page = browser.login("ada@example.com", PASSWORD).await;
+    assert_eq!(page.status, 501);
+    assert!(page.sets("nutreek_session").is_none() && !browser.is_in().await);
+}
+
+#[tokio::test]
+async fn registration() {
+    let (_dir, app, _) = site(Settings::default());
+    let mut browser = Browser::new(&app);
+    let (long, name) = ("a".repeat(73), "è".repeat(65));
+    for (email, name, password, want) in [
+        ("", "Bea", PASSWORD, "fields_required"),
+        ("bea@example.com", " ", PASSWORD, "fields_required"),
+        ("bea@example.com", "Bea", "", "fields_required"),
+        ("Bea <bea@example.com>", "Bea", PASSWORD, "email_invalid"),
+        ("bea", &name, "short", "email_invalid"),
+        ("bea@example.com", &name, "short", "name_too_long"),
+        ("bea@example.com", "Bea", "1234567", "password_short"),
+        ("bea@example.com", "Bea", &long, "password_long"),
+        ("ADA@example.com", "Bea", PASSWORD, "email_taken"),
+    ] {
+        let form = [
+            ("email", email),
+            ("display_name", name),
+            ("password", password),
+        ];
+        let page = browser.post("/register", &form).await;
+        assert_eq!((page.status, page.error()), (422, &*error(want)), "{email}");
+        assert!(page.sets("nutreek_session").is_none());
+        assert!(!page.body.contains(PASSWORD));
+    }
+    let name = "è".repeat(64);
+    let form = [
+        ("email", " Bea@Example.com "),
+        ("display_name", &*name),
+        ("password", PASSWORD),
+    ];
+    let page = browser.post("/register", &form).await;
+    assert_eq!((page.status, &*page.location), (303, "/onboarding"));
+    assert!(browser.is_in().await);
+    let bea = app
+        .db
+        .read_blocking(|c| users::by_email(c, "bea@example.com"))
+        .unwrap();
+    assert_eq!((&*bea.email, bea.display_name), ("bea@example.com", name));
+    assert!(bea.password_hash.starts_with("$2a$12$"));
+
+    // An address Go took with a name before it still signs in.
+    write(&app, |tx| {
+        users::create(tx, "Old <old@example.com>", &bea.password_hash, "Old")
+    });
+    let page = Browser::new(&app)
+        .login("Old <old@example.com>", PASSWORD)
+        .await;
+    assert_eq!(page.status, 303);
+}
+
+#[tokio::test]
+async fn closed_registration() {
+    let (_dir, app, _) = site(Settings {
+        registration_closed: true,
+        ..Settings::default()
+    });
+    let mut browser = Browser::new(&app);
+    assert_eq!(browser.get("/register").await.status, 404);
+    assert_eq!(browser.post("/register", &[]).await.status, 404);
+    for path in ["/", "/login"] {
+        let page = browser.get(path).await;
+        assert_eq!(page.status, 200);
+        assert!(!page.body.contains("/register"), "{path}");
+    }
+    assert_eq!(browser.login("ada@example.com", PASSWORD).await.status, 303);
+}
+
+#[tokio::test]
+async fn the_language_of_the_account() {
+    let (_dir, app, _) = site(Settings::default());
+    let mut browser = Browser::new(&app);
+    let picked = browser
+        .post("/language", &[("lang", "it"), ("next", "/login")])
+        .await;
+    assert_eq!((picked.status, &*picked.location), (303, "/login"));
+    assert!(
+        browser
+            .get("/login")
+            .await
+            .body
+            .contains("<html lang=\"it\"")
+    );
+    browser.login("ada@example.com", PASSWORD).await;
+    let locale = || {
+        app.db
+            .read_blocking(|c| users::by_email(c, "ada@example.com"))
+    };
+    assert_eq!(locale().unwrap().locale, "", "a visitor changes no account");
+    browser.post("/language", &[("lang", "en")]).await;
+    assert_eq!(locale().unwrap().locale, "en");
+    assert_eq!(
+        browser.post("/language", &[("lang", "xx")]).await.status,
+        400
+    );
+    browser.post("/language", &[("lang", "")]).await;
+    assert_eq!(locale().unwrap().locale, "");
+}
+
+#[tokio::test]
+async fn a_failure_has_its_page() {
+    let (_dir, app, ada) = site(Settings::default());
+    write(&app, |tx| users::set_password(tx, ada, "not a hash"));
+    let mut browser = Browser::new(&app);
+    let page = browser.login("ada@example.com", PASSWORD).await;
+    assert_eq!(page.status, 500);
+    assert!(
+        page.body
+            .contains(&i18n::t(Lang::En, "layout.error.server_title"))
+    );
+    assert!(!page.body.contains("not a hash"));
+}
+
+/// Through all the layers: nothing around the check makes the limit smaller.
+#[tokio::test]
+async fn a_photo_at_the_limit_passes() {
+    let (_dir, app, _) = site(Settings::default());
+    let mut browser = Browser::new(&app);
+    let form = browser.get("/login").await;
+    let head = "--b\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"a\"\r\n\r\n";
+    let field = "\r\n--b\r\nContent-Disposition: form-data; name=\"csrf_token\"\r\n\r\n";
+    let body = |photo: usize, token: &str| {
+        let end = format!("{field}{token}\r\n--b--\r\n");
+        [head.as_bytes(), &vec![0xff; photo], end.as_bytes()].concat()
+    };
+    let routes = crate::wrap(crate::routes::router(&app), &crate::Proxies::default());
+    for (photo, token, want) in [
+        (10 << 20, form.token(), 303),
+        (10 << 20, "x", 403),
+        (11 << 20, form.token(), 413),
+    ] {
+        let req = Request::post("/language")
+            .header("host", "a.example")
+            .header("origin", "http://a.example")
+            .header("content-type", "multipart/form-data; boundary=b")
+            .header(
+                "cookie",
+                format!("csrf_token={}", browser.cookies["csrf_token"]),
+            )
+            .body(Body::from(body(photo, token)));
+        let res = routes.clone().oneshot(req.unwrap()).await.unwrap();
+        assert_eq!(res.status().as_u16(), want, "{photo}");
+    }
+}
+
+/// Signed in or not, without the token of the forms nothing changes; with it every route goes on.
+#[tokio::test]
+async fn every_post_needs_the_token() {
+    let (_dir, app, _) = site(Settings {
+        base_url: true,
+        mail: true,
+        oidc: true,
+        admin_token: "a made-up admin token".into(),
+        ..Settings::default()
+    });
+    let mut browser = Browser::new(&app);
+    browser.login("ada@example.com", PASSWORD).await;
+    let routes = include_str!("../../../../../contract/routes.tsv").lines();
+    let routes = routes.map(|l| l.split('\t').collect::<Vec<_>>());
+    let routes = routes.filter(|r| r[0] == "POST" && r[3] != "only" && r[2].contains("csrf"));
+    let mut asked = 0;
+    for route in routes.filter(|r| r[1] != "/logout") {
+        let path = route[1].split("{section").next().unwrap();
+        let path = path.replace(['{', '}'], "");
+        browser.ip = [203, 0, 113, asked as u8];
+        let page = browser.send("POST", &path, "a=1").await;
+        assert_eq!(
+            (page.status, page.body.trim()),
+            (403, "CSRF verification failed"),
+            "{path}"
+        );
+        let page = browser.post(&path, &[]).await;
+        assert_ne!(page.body.trim(), "CSRF verification failed", "{path}");
+        asked += 1;
+    }
+    assert!(asked > 100, "only {asked}");
+}

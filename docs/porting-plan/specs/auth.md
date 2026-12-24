@@ -54,7 +54,7 @@ Rules:
 5. `RenewToken` deletes the old row, makes a new token, **keeps the data**, resets the deadline to now + lifetime (`data.go:282-305`).
 6. `Destroy` deletes the row and all data (`data.go:129-150`).
 
-DV-10: the rewrite stores a hashed token in a new table; existing sessions end at cutover. `NUTREEK_SESSION_KEY` is validated (hex, >= 32 bytes, required in prod, `internal/config/config.go:221-242`) and then never used.
+DV-10: the rewrite stores a hashed token in a new table; existing sessions end at cutover. `NUTREEK_SESSION_KEY` is validated (hex, >= 32 bytes, required in prod, `internal/config/config.go:221-242`) and then never used; the rewrite signs the cookie with it.
 
 ### 2.1 Keys
 
@@ -127,7 +127,7 @@ Fixed window, in memory, per process. For key `k`:
 | search | 60 | 1 min | IP | `app/router.go:138` |
 | admin token routes | 30 | 1 min | IP | `app/router.go:423` |
 
-Middleware limiters answer 429 plain text; login, forgot and the second step render their page with 429. DV-13: failure counters per account persist in the rewrite.
+Middleware limiters answer 429 plain text; login, forgot and the second step render their page with 429. DV-13: in the rewrite wrong passwords are also counted per typed email, survive a restart, and after 10 make the next try wait.
 
 **Client IP** (`:126-164`): peer not trusted -> peer. Else walk `X-Forwarded-For` from the right: an entry that does not parse -> peer; the first untrusted one -> that address (4-in-6 unmapped); all trusted -> the leftmost. Trusted = configured list, or loopback only when none is configured (`:187-198`); an empty variable counts as unset. `none` trusts nobody; a `/0` range is refused at startup (`internal/config/config.go:257-294`).
 **Bucket** (`:114-124`): IPv6 is grouped by /64; IPv4 is whole.
@@ -156,7 +156,7 @@ Quirks: success does not reset the limiter (`:157-159`); a POST from someone alr
 
 Checks in order, each 422 with the form: required fields; `mail.ParseAddress`; display name <= 64 **bytes** (`:222`); password length; duplicate email -> `auth.error.email_taken`. Then `RenewToken`, sign in, 303 `/onboarding`.
 
-Defect: `ParseAddress` also accepts `Name <user@example.test>` and the **raw** string, lowercased, is what gets stored (`:218`, `db/users.go:34`). DV-06 keeps the normalisation; DV-07 keeps registration open.
+Defect: `ParseAddress` also accepts `Name <user@example.test>` and the **raw** string, lowercased, is what gets stored (`:218`, `db/users.go:34`). DV-06 keeps the normalisation; DV-07 keeps registration open by default; DV-69 takes only the address.
 
 ### 6.3 POST `/logout` (`:268-274`)
 
@@ -339,5 +339,5 @@ Middleware order: token, then feature `api_access` (refusal as in premium-coach.
 
 1. Decided: DV-18 (reset crash, section 7).
 2. Owner: `X-Forwarded-Proto` trusted from any peer. Replicate, or tie it to the trusted proxies? The plan proposes the second; open: OQ-58.
-3. Owner: passwords over 72 bytes on change (500 today). Proposal: 422, as in reset; open: OQ-59.
+3. Owner: passwords over 72 bytes on change (500 today). Decided 2026-12-24: 422, as in reset (OQ-59, DV-72).
 4. Runtime: passkey sign-in with a real authenticator and OIDC with a real provider were read, not run.

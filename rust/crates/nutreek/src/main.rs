@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use nutreek::config::Config;
-use nutreek_store::{Db, Options, Store, backup};
+use nutreek_store::{Db, Options, Store, backup, login_failures, sessions, users};
 use nutreek_web::log::{self, Level, log};
 use nutreek_web::{Limits, Settings};
 use tokio::net::TcpListener;
@@ -156,22 +156,36 @@ async fn run(allow_unreadable_sealed: bool) -> Result<(), Box<dyn Error>> {
     log(level, "sealed secrets checked", &fields);
     summary(&config);
 
-    let job = config.backup_enabled.then(|| {
+    if !config.registration_open && db.read_blocking(users::count)? == 0 {
+        let why = "registration is closed and there is no account: nobody can sign in. Set \
+                   NUTREEK_REGISTRATION_OPEN=true until the first one is made";
+        log(Level::Warn, why, &[]);
+    }
+
+    let mut jobs = vec![tokio::spawn(clean_up(db.clone()))];
+    if config.backup_enabled {
         let (dir, keep) = (config.backup_dir.clone(), config.backup_keep);
-        tokio::spawn(back_up(db.clone(), dir, config.backup_interval, keep))
-    });
+        let job = back_up(db.clone(), dir, config.backup_interval, keep);
+        jobs.push(tokio::spawn(job));
+    }
     let settings = Settings {
         prod: config.prod,
         base_url: config.base_url.is_some(),
         mail: config.smtp.is_some(),
         oidc: config.oidc.is_some(),
+        oidc_name: config
+            .oidc
+            .as_ref()
+            .map_or_else(String::new, |o| o.name.clone()),
+        registration_closed: !config.registration_open,
+        session_key: config.session_key.clone(),
         premium: config.premium,
         owner_email: config.owner_email.clone(),
         admin_token: config.admin_token.clone(),
         proxies: config.proxies.clone(),
     };
     let served = serve(&config, nutreek_web::router(db, settings), shutdown).await;
-    if let Some(job) = job {
+    for job in jobs {
         job.abort();
     }
     served
@@ -200,11 +214,12 @@ fn read_config() -> Result<Config, String> {
 /// What an operator should check, without secrets (11, section 4.4).
 fn summary(config: &Config) {
     if config.session_key.is_none() {
-        log(Level::Warn, "NUTREEK_SESSION_KEY is not set", &[]);
+        let why = "NUTREEK_SESSION_KEY is not set: the cookies of the sessions are not signed";
+        log(Level::Warn, why, &[]);
     }
     let fields = [
         ("env", if config.prod { "prod" } else { "dev" }.into()),
-        ("registration_open", true.into()),
+        ("registration_open", config.registration_open.into()),
         ("backups", config.backup_enabled.into()),
         ("session_key", config.session_key.is_some().into()),
         ("secret_key", config.secret.is_some().into()),
@@ -268,6 +283,25 @@ fn signal() -> std::io::Result<impl Future<Output = ()>> {
         int.recv().await;
         log(Level::Info, "shutdown requested", &[]);
     })
+}
+
+/// Deletes the sessions that ended and the wrong passwords of a day ago, every 5 minutes as Go.
+async fn clean_up(db: Db) {
+    let every = Duration::from_secs(5 * 60);
+    let mut ticks = interval_at(Instant::now() + every, every);
+    ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    loop {
+        ticks.tick().await;
+        let done = db.write(|tx| {
+            let now = Timestamp::now();
+            sessions::delete_expired(tx, now)?;
+            login_failures::delete_old(tx, now)
+        });
+        if let Err(e) = done.await {
+            let fields = [("err", e.to_string().into())];
+            log(Level::Error, "expired sessions stay", &fields);
+        }
+    }
 }
 
 /// A backup every `every`, the first one after that time, and then the oldest ones go. One that

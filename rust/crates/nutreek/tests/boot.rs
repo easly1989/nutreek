@@ -220,6 +220,28 @@ fn backups() {
     assert_eq!(ada.unwrap().display_name, "Ada");
 }
 
+#[test]
+fn closed_registration_without_an_account() {
+    let line = "registration is closed and there is no account";
+    let closed = [("NUTREEK_REGISTRATION_OPEN", "false")];
+    let dir = tempfile::tempdir().unwrap();
+    let log = Server::start(dir.path(), &closed, &[]).stop();
+    assert!(
+        log.contains(line) && log.contains("registration_open=false"),
+        "{log}"
+    );
+    let log = Server::start(dir.path(), &[], &[]).stop();
+    assert!(
+        !log.contains(line) && log.contains("registration_open=true"),
+        "{log}"
+    );
+
+    let key = "a made-up first key";
+    let vars = [closed[0], ("NUTREEK_SECRET_KEY", key)];
+    let log = Server::start(database(key).path(), &vars, &[]).stop();
+    assert!(!log.contains(line), "{log}");
+}
+
 /// Windows has no signal that a test can send to one process.
 #[cfg(unix)]
 #[test]

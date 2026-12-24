@@ -128,6 +128,14 @@ fn table() -> Vec<Row> {
             "off",
             |c| c.reconcile_enabled.to_string(),
         ),
+        (
+            "NUTREEK_REGISTRATION_OPEN",
+            s("true"),
+            "false",
+            s("false"),
+            "closed",
+            |c| c.registration_open.to_string(),
+        ),
         ("NUTREEK_ADMIN_TOKEN", s(""), " t ", s(" t "), "", |c| {
             c.admin_token.clone()
         }),

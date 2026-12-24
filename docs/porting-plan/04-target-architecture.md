@@ -55,7 +55,7 @@ Guarded destinations (the last three rows) never go through a proxy set in the e
 ### D-05 Cryptography: maintained crates, no primitives of our own
 | Need | Requirement |
 |---|---|
-| Passwords | `bcrypt`, cost 12, existing `$2a$` and `$2b$` hashes; new hashes must be readable by Go. Verifying more than 72 bytes uses the first 72, as Go does; setting one is refused at registration and reset, as Go; on a password change see OQ-59 (P04) |
+| Passwords | `bcrypt`, cost 12, existing `$2a$` and `$2b$` hashes; new hashes must be readable by Go. Verifying more than 72 bytes uses the first 72, as Go does; setting one is refused at registration and reset, as Go; on a password change it gets a 422 with a message (OQ-59, decided) |
 | Authenticator app | `totp-rs` or equivalent: SHA-1, 6 digits, 30 s, steps -1/0/+1, and the matched step must be available for the single-use check (P04) |
 | Passkeys | `passkey-auth`, reading the credentials stored by `go-webauthn` (P04) |
 | Single sign-on | `openidconnect`; the token algorithm must be one the provider advertises (RS256 when it advertises none), never just the token's own `alg`; `none` and HMAC are refused. Nine of the ten algorithms below: not ES512, which the crate cannot verify (accepted by the owner, `spikes/outbound.md`) |
@@ -90,7 +90,7 @@ Behaviour is in `specs/auth.md`; tests in `10` section 6.
 - **Everything else is read in Go's format**: bcrypt hashes, sealed TOTP secrets and store tokens, API token and recovery code hashes, passkey JSON, linked identities, push subscriptions, VAPID keys. Emails are trimmed and lowercased on create and lookup (DV-06).
 - **CSRF**: cookie `csrf_token` (HttpOnly, Lax, 12 h), masked token in header or form. The origin check looks at `Sec-Fetch-Site`, then `Origin`, then `Referer`.
 - **Guards**: a route is registered together with its guard (session and CSRF, Bearer, admin token, public and CSRF, public safe method). A mutating route without one must not compile or must fail at start. A test compares the routes and guards with `contract/routes.tsv`.
-- **DEF-01**: requests that carry a Bearer token on `/api/v1` skip CSRF (DV-01, open; recommended). A request with only a cookie still gets 403 without a token.
+- **DEF-01**: requests that carry a Bearer token on `/api/v1` skip CSRF (DV-01, decided). A request with only a cookie still gets 403 without a token.
 - **Rate limits**: same windows and keys as Go, IPv6 grouped by /64, `X-Forwarded-For` read from the right and only from trusted proxies.
 
 ### D-10 Concurrency and failure
@@ -123,7 +123,7 @@ Go, at the commit pinned in `oracle/README.md`, is the oracle until it is retire
 ### D-17 Decisions of the owner
 1. **arm64**: decided on 2026-12-22, it comes back (OQ-01, which reverses the answer of 2026-12-20). Release images for amd64 and arm64, as Go today.
 2. **Reverse proxy**: decided on 2026-12-22, not mandatory (D-03; DV-14 withdrawn).
-3. **DEF-01**, Bearer and CSRF (D-09, DV-01): open, recommended: exempt.
+3. **DEF-01**, Bearer and CSRF (D-09, DV-01): ANSWERED 2026-12-24: exempt.
 4. **Sessions end at cutover**: decided (DV-10).
 5. **Premium gate opens on database errors** (R-20): kept for parity; the owner may prefer to close it later.
 6. **Go defects** are replicated unless `contract/deviations.md` says otherwise. Crashes are not replicated.
