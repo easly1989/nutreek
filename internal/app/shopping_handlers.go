@@ -74,11 +74,17 @@ func nextMonday(t time.Time) time.Time {
 func (a *App) handleShoppingList(w http.ResponseWriter, r *http.Request) {
 	user := userFromContext(r.Context())
 	weekStart, weeks := parseShoppingWeek(r)
+	// Links to a list name no count, and the page's own refresh may carry an old one:
+	// both keep the list's count, only the selector changes it.
+	if r.URL.Query().Get("weeks") == "" || r.Header.Get("X-Shop-Refresh") != "" {
+		weeks = 0
+	}
 	list, err := a.ShoppingLists.GetOrCreateList(r.Context(), user.ID, weekStart, weeks)
 	if err != nil {
 		a.serverError(w, r, err)
 		return
 	}
+	weeks = list.WeekCount
 	// When the list has no auto items yet, generate it on demand on the first
 	// load. Also when the user changes the weeks dropdown.
 	full, err := a.ShoppingLists.LoadFull(r.Context(), list.ID, user.ID)
@@ -86,7 +92,7 @@ func (a *App) handleShoppingList(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
-	if len(full.Items) == 0 || full.WeekCount != weeks {
+	if len(full.Items) == 0 || list.Resized {
 		if err := a.ShoppingLists.Generate(r.Context(), list.ID, user.ID); err != nil {
 			a.serverError(w, r, err)
 			return

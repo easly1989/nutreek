@@ -2,6 +2,8 @@
 
 What the Go application does today, at oracle commit `3ed29a0`, as a contract that can be checked. The code was read; the audit was only a guide. Each claim cites `file:line`.
 
+**Changed since.** The oracle is now `054095b` (`oracle/README.md`); the pages still describe `3ed29a0`, whose lines they cite. Where they show one of these defects, Go now does what the row of `contract/deviations.md` says: account deletion (DV-04), deletion of a recipe in use (DV-05), `NaN` and infinity typed or imported (DV-15), address guard (DV-17), password reset without OIDC (DV-18), weeks of the shopping list (DV-19), date of a workout (DV-20). The demo purge deletes the nutrition plans before the users (easly1989/nutreek#399).
+
 **Words**: *rule* = must hold. *Quirk* = odd, replicate. *Defect* = wrong; see its open point. *DV-nn* = intended difference, defined in `../10-testing-and-parity.md` s2.5. *Run* = seen in a scratch test; everything else was read.
 **Short paths**: `app/` = `internal/app/`, `db/` = `internal/db/`; others are defined at the top of each file.
 
@@ -120,13 +122,13 @@ They carry no ids there; most are the same questions.
 
 | # | Question | Proposal | Spec |
 |---|---|---|---|
-| 1 | Password reset ends in 500 with mail on and OIDC off; second step and passkeys stay | fixed: DV-18 (was: fix, new DV) | auth |
+| 1 | Password reset ends in 500 with mail on and OIDC off; second step and passkeys stay | fixed in Go too: DV-18 (was: fix, new DV) | auth |
 | 2 | `X-Forwarded-Proto` believed from anyone | only from trusted proxies, new DV; open: OQ-58 | auth |
 | 3 | Password over 72 bytes on change | 422, as in reset, new DV; open: OQ-59 | auth |
-| 4 | Changing the number of weeks shows old quantities | fixed: DV-19 (was: fix, new DV) | shopping |
-| 5 | Deleting a workout goes to year 1; the data export dates every workout year 1 | fixed: DV-20 (was: fix, new DV) | macros |
-| 6 | `NaN` and `Inf` typed in forms | refused at input: DV-15 (was: refuse at input, extend DV-15) | formats |
-| 7 | Recipe used in a cheat meal cannot be deleted | refused: DV-05 (was: add to DV-05) | integrations |
-| 8 | One address guard for all outgoing calls | done: DV-17 (was: yes, stricter recipe import, new DV) | integrations |
+| 4 | Changing the number of weeks shows old quantities | fixed in Go too: DV-19 (was: fix, new DV) | shopping |
+| 5 | Deleting a workout goes to year 1; the data export dates every workout year 1 | fixed in Go too: DV-20 (was: fix, new DV) | macros |
+| 6 | `NaN` and `Inf` typed in forms | refused at input, in Go too: DV-15 (was: refuse at input, extend DV-15) | formats |
+| 7 | Recipe used in a cheat meal cannot be deleted | refused, in Go too: DV-05 (was: add to DV-05) | integrations |
+| 8 | One address guard for all outgoing calls | done in Go too: DV-17 (was: yes, stricter recipe import, new DV) | integrations |
 | 9 | An assigned plan survives the coach's role and premium | keep | premium-coach |
 | 10 | Copy Go's random generator bit for bit (OQ-34) | decided 2026-12-23: copy it (OQ-34) | planner-adherence |

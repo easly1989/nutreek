@@ -83,18 +83,18 @@ func (a *App) handleWorkoutLogDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Read logged_at before deleting to know which card to update.
-	var dateStr string
-	err = a.Store.DB.QueryRowContext(r.Context(),
-		`SELECT logged_at FROM workout_logs WHERE id = ? AND user_id = ?`, id, user.ID,
-	).Scan(&dateStr)
-	if err != nil {
+	// Read the date before deleting to know which card to update.
+	log, err := a.WorkoutLogs.GetWorkoutLog(r.Context(), id, user.ID)
+	if errors.Is(err, db.ErrWorkoutLogNotFound) {
 		http.NotFound(w, r)
 		return
 	}
-	date, _ := time.Parse("2006-01-02", dateStr)
-	weekStart := db.MondayOf(date)
-	dayIndex := int(date.Sub(weekStart).Hours() / 24)
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	weekStart := db.MondayOf(log.LoggedAt)
+	dayIndex := int(log.LoggedAt.Sub(weekStart).Hours() / 24)
 
 	if err := a.WorkoutLogs.DeleteWorkoutLog(r.Context(), id, user.ID); err != nil {
 		if errors.Is(err, db.ErrWorkoutLogNotFound) {
@@ -238,7 +238,7 @@ func (a *App) handleWorkoutActivityCreate(w http.ResponseWriter, r *http.Request
 	user := userFromContext(r.Context())
 	weekStart := parseWeekStart(r)
 	name := strings.TrimSpace(r.PostFormValue("new_name"))
-	kcal, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(r.PostFormValue("new_kcal")), ",", "."), 64)
+	kcal, err := parseFinite(strings.ReplaceAll(strings.TrimSpace(r.PostFormValue("new_kcal")), ",", "."))
 	if name == "" || !withinLen(name, 60) || err != nil || kcal < 1 || kcal > 2000 {
 		a.Sessions.Put(r.Context(), "flash", "week.flash.invalid_activity")
 		a.redirectToWeek(w, r, weekStart)

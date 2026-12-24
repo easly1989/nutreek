@@ -100,6 +100,8 @@ func fill(t *testing.T, d *sql.DB, userID int64) int64 {
 	mt := exec(`INSERT INTO nutritionist_meal_types (plan_id, name) VALUES (?, 'Breakfast')`, plan)
 	v := exec(`INSERT INTO nutritionist_meal_variations (meal_type_id) VALUES (?)`, mt)
 	exec(`INSERT INTO nutritionist_meal_items (variation_id, ingredient_id, quantity) VALUES (?, ?, 50)`, v, ing)
+	// Another user's plan with this user's recipe: the purge deletes both.
+	exec(`INSERT INTO nutritionist_meal_items (variation_id, recipe_id, quantity) VALUES (?, ?, 1)`, v, recipe)
 	exec(`INSERT INTO coach_clients (coach_id, client_id, assigned_plan_id) VALUES (?, ?, ?)`, coach, userID, plan)
 	week := exec(`INSERT INTO weekly_plans (user_id, week_start, template_id, source_plan_id) VALUES (?, '2020-01-06', ?, ?)`, userID, tpl, plan)
 	meal := exec(`INSERT INTO meals (weekly_plan_id, day_of_week, name) VALUES (?, 1, 'Breakfast')`, week)

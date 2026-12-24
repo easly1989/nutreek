@@ -24,9 +24,6 @@ use serde_json::Value;
 #[path = "oracle/rules.rs"]
 mod rules;
 
-/// The new app has the one guard of `publicOnly`.
-const NOT_CHECKED: [&str; 1] = ["recipeimport.isBlockedIP"];
-
 fn dir() -> PathBuf {
     std::env::var_os("NUTREEK_VECTORS").map_or_else(
         || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../oracle/samples"),
@@ -36,11 +33,7 @@ fn dir() -> PathBuf {
 
 /// Calls `check` with the input and the output of every vector of `function`.
 fn vectors(function: &str, check: impl Fn(&Value, &Value)) {
-    vectors_in(dir(), function, check);
-}
-
-fn vectors_in(dir: PathBuf, function: &str, check: impl Fn(&Value, &Value)) {
-    let path = dir.join(format!("{function}.jsonl"));
+    let path = dir().join(format!("{function}.jsonl"));
     let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     assert!(!text.is_empty(), "{function}: no vectors");
     for line in text.lines() {
@@ -684,16 +677,14 @@ fn translations_match_the_oracle() {
     });
 }
 
-/// The answers of Go after easly1989/nutreek#394 (DV-17), not those of the pinned commit.
 #[test]
-fn refused_addresses_match_go_after_the_pin() {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../oracle/after-pin");
-    vectors_in(dir, "notify.publicOnly", |i, out| {
+fn refused_addresses_match_the_oracle() {
+    vectors("notify.publicOnly", |i, out| {
         assert_eq!(blocked_ip(text(&i["ip"]).parse().unwrap()), out["blocked"]);
     });
 }
 
-/// A new vector file must be checked above or listed as not checked.
+/// A new vector file must be checked above.
 #[test]
 fn no_vector_is_forgotten() {
     let source = concat!(
@@ -707,9 +698,5 @@ fn no_vector_is_forgotten() {
             source.contains(&format!("{function:?}")),
             "{function} is not checked"
         );
-    }
-    for function in NOT_CHECKED {
-        let checked = source.contains(&format!("vectors({function:?}"));
-        assert!(!checked, "{function} is checked: take it off the list");
     }
 }

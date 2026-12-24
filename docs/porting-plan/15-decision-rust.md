@@ -10,7 +10,7 @@ Rattle is published as a research preview: not maintained, not accepting contrib
 
 - Feature parity with the Go app before it is replaced; one change at a time; redesign after cutover (OQ-09, OQ-10).
 - The same SQLite file, taken over in place (OQ-40, OQ-41).
-- The oracle frozen at `3ed29a0`, the route contract, the specs, the deviation register, the synthetic dataset and the census from P01. None of them depends on the language of the new app.
+- The oracle at a pinned commit (`oracle/README.md`), the route contract, the specs, the deviation register, the synthetic dataset and the census from P01. None of them depends on the language of the new app.
 
 ## What goes
 

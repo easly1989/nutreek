@@ -2,7 +2,7 @@
 
 Status: rewritten on 2026-12-22 for the decision in `15-decision-rust.md`, which wins over this page. Nothing here is built yet. A statement about a third-party crate marked **(P04)** is to confirm in P04.
 
-Inputs: `01` (audit), `02` (features F-001..F-050, rules R-01..R-39), `specs/` (behaviour of the Go app at `3ed29a0`), `contract/` (routes, deviations). Related: `05` domain core, `09` data, `10` parity tests, `11` security.
+Inputs: `01` (audit), `02` (features F-001..F-050, rules R-01..R-39), `specs/` (behaviour of the Go app at `3ed29a0`; what changed since is in `specs/README.md`), `contract/` (routes, deviations). Related: `05` domain core, `09` data, `10` parity tests, `11` security.
 
 Ids are stable because other documents cite them. An id marked *withdrawn* is not reused.
 
@@ -39,7 +39,7 @@ These are therefore the app's own job:
 ### D-04 Outbound connections: one egress module
 Every outbound connection goes through one module: OpenFoodFacts, update check, Web Push, store plugins, recipe import, OIDC discovery, JWKS and token calls, SMTP. TLS is `rustls`, 1.2 or later, with certificate and host name checks. Trust roots: the CA bundle of the image, as Go uses today (P04).
 
-For destinations that need the guard: resolve once, check **every** address with `blocked_ip` (`05` s3.9), connect to a checked address, keep the original name for SNI and `Host`. A redirect starts again from the first step. This is DV-17 (decided).
+For destinations that need the guard: resolve once, check **every** address with `blocked_ip` (`05` s3.9), connect to a checked address, keep the original name for SNI and `Host`. A redirect starts again from the first step. Go does the same since easly1989/nutreek#394 (DV-17).
 
 | Destination | Private addresses | Redirects |
 |---|---|---|
@@ -118,7 +118,7 @@ Domain code gets `now` and dates as arguments. Days use the server's zone and re
 A Cargo feature `demo` replaces Go's build tag. The normal binary contains no demo code, and CI checks it.
 
 ### D-16 Parity mechanism
-Go at `3ed29a0` is the oracle until it is retired. No feature is done without its parity tests (section 5).
+Go, at the commit pinned in `oracle/README.md`, is the oracle until it is retired. No feature is done without its parity tests (section 5).
 
 ### D-17 Decisions of the owner
 1. **arm64**: decided on 2026-12-22, it comes back (OQ-01, which reverses the answer of 2026-12-20). Release images for amd64 and arm64, as Go today.

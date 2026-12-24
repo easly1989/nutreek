@@ -112,7 +112,7 @@ func (a *App) handleWeightLog(w http.ResponseWriter, r *http.Request) {
 	}
 
 	weightStr = strings.ReplaceAll(weightStr, ",", ".")
-	weightKg, err := strconv.ParseFloat(weightStr, 64)
+	weightKg, err := parseFinite(weightStr)
 	if err != nil || weightKg <= 0 || weightKg >= 500 {
 		renderErr(a.t(r, "weight.error.weight"))
 		return

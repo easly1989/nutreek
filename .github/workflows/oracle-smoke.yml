@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  IMAGE: ghcr.io/easly1989/nutreek@sha256:f35648bdb6da0e4a0bc7a7727fce8d40a892ce2ac829dc05af80dd63d0347d44
+  IMAGE: ghcr.io/easly1989/nutreek@sha256:0ba7001382ac951899f71ee662c83bca385b2dfdaf96ada850994dda19254a5a
 
 jobs:
   smoke:

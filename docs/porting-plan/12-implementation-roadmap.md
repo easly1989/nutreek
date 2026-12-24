@@ -2,7 +2,7 @@
 
 Status: draft, needs owner review. Adapted on 2026-12-22 to the Rust decision (`15-decision-rust.md`, which wins over this page). No calendar dates: there is one maintainer and no measured pace yet. Sizes are S (days of focused work), M (a few weeks), L (a couple of months), XL (several months), as ordering aids only. "Parallel" below means "independent, can be interleaved", not "staffed in parallel".
 
-Premise (owner decision, not re-argued): the rewrite is in Rust, feature parity is mandatory before cutover, the Go app stays the oracle, frozen at `3ed29a0`. Risk ids `RK-nn` are in `13-risk-register.md`, open questions `OQ-nn` in `14-open-questions.md`. "Check n" means item n of the list "To verify early" in `15`.
+Premise (owner decision, not re-argued): the rewrite is in Rust, feature parity is mandatory before cutover, the Go app stays the oracle, at the commit pinned in `oracle/README.md`. Risk ids `RK-nn` are in `13-risk-register.md`, open questions `OQ-nn` in `14-open-questions.md`. "Check n" means item n of the list "To verify early" in `15`.
 
 ## 1. Principles
 

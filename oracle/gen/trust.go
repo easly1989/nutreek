@@ -21,7 +21,6 @@ import (
 	"github.com/amon2126/nutreek/internal/domain"
 	"github.com/amon2126/nutreek/internal/notify"
 	"github.com/amon2126/nutreek/internal/off"
-	"github.com/amon2126/nutreek/internal/recipeimport"
 	"github.com/amon2126/nutreek/internal/updates"
 )
 
@@ -207,7 +206,7 @@ func (g *gen) off() {
 	}
 }
 
-// ssrfAddresses are the edges of every range either guard names, plus random ones.
+// ssrfAddresses are the edges of every range the guard names, plus random ones.
 func (g *gen) ssrfAddresses() []netip.Addr {
 	var out []netip.Addr
 	add := func(a netip.Addr) {
@@ -222,7 +221,7 @@ func (g *gen) ssrfAddresses() []netip.Addr {
 		"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24",
 		"192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/4", "240.0.0.0/4",
 		"::/96", "::1/128", "64:ff9b::/96", "100::/64", "fc00::/7", "fe80::/10", "ff00::/8",
-		"64:ff9b:1::/48", "2001::/32", "2002::/16", "fec0::/10", // refused since #394 (DV-17)
+		"64:ff9b:1::/48", "2001::/32", "2002::/16", "fec0::/10",
 	} {
 		p := netip.MustParsePrefix(s)
 		b := p.Addr().AsSlice()
@@ -253,14 +252,12 @@ func (g *gen) ssrfAddresses() []netip.Addr {
 }
 
 func (g *gen) ssrf() {
-	ctx := context.Background()
-
 	// The dial guard is private, so it is asked through the client's dialer. A UDP
 	// "connect" runs the guard and sends no packet.
 	emit := g.fn("notify.publicOnly")
 	dial := notify.SafeClient(time.Second).Transport.(*http.Transport).DialContext
 	for _, a := range g.ssrfAddresses() {
-		conn, err := dial(ctx, "udp", netip.AddrPortFrom(a, 9).String())
+		conn, err := dial(context.Background(), "udp", netip.AddrPortFrom(a, 9).String())
 		if conn != nil {
 			_ = conn.Close()
 		}
@@ -271,18 +268,6 @@ func (g *gen) ssrf() {
 			panic(fmt.Sprintf("dial %s: cannot tell whether the guard ran: %v", a, err))
 		}
 		emit(obj{"ip": a.String()}, obj{"blocked": blocked}, nil)
-	}
-
-	// A literal address needs no DNS, and the canned transport replaces the fetch.
-	emit = g.fn("recipeimport.isBlockedIP")
-	f := recipeimport.NewFetcher()
-	f.HTTP.Transport = canned{status: 200}
-	for _, a := range g.ssrfAddresses() {
-		_, err := f.FetchAndParse(ctx, "http://"+netip.AddrPortFrom(a, 80).String()+"/")
-		if !errors.Is(err, recipeimport.ErrInvalidURL) && !errors.Is(err, recipeimport.ErrNoRecipe) {
-			panic(fmt.Sprintf("fetch %s: %v", a, err))
-		}
-		emit(obj{"ip": a.String()}, obj{"blocked": errors.Is(err, recipeimport.ErrInvalidURL)}, nil)
 	}
 }
 

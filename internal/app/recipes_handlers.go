@@ -5,13 +5,16 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/justinas/nosurf"
 
 	"github.com/amon2126/nutreek/internal/db"
 	"github.com/amon2126/nutreek/internal/domain"
+	"github.com/amon2126/nutreek/internal/i18n"
 	"github.com/amon2126/nutreek/internal/macros"
 	"github.com/amon2126/nutreek/internal/recipeimport"
+	"github.com/amon2126/nutreek/internal/web"
 )
 
 // ---- view models -----------------------------------------------------------
@@ -772,6 +775,9 @@ func (a *App) handleRecipeDelete(w http.ResponseWriter, r *http.Request) {
 		a.notFound(w, r)
 		return
 	}
+	if a.refuseHeldRecipes(w, r, []int64{id}) {
+		return
+	}
 	usages, _ := a.Recipes.CountMealUsages(r.Context(), id)
 	if err := a.Recipes.Delete(r.Context(), id, user.ID); err != nil {
 		a.handleRecipeError(w, r, err)
@@ -783,6 +789,54 @@ func (a *App) handleRecipeDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	a.Sessions.Put(r.Context(), "flash", msg)
 	http.Redirect(w, r, "/recipes", http.StatusSeeOther)
+}
+
+// heldPlacesMax is how many places the refusal names before it just says there are more.
+const heldPlacesMax = 5
+
+// defaultPlanName is what the database calls a plan nobody named, in any language.
+const defaultPlanName = "Piano Nutrizionista"
+
+// refuseHeldRecipes answers a deletion of recipes that cheat meals or nutrition plans
+// still use: nothing is deleted and the message says where to remove them from.
+func (a *App) refuseHeldRecipes(w http.ResponseWriter, r *http.Request, ids []int64) bool {
+	holds, err := a.Recipes.Holds(r.Context(), ids, userFromContext(r.Context()).ID)
+	if err != nil {
+		a.serverError(w, r, err)
+		return true
+	}
+	if len(holds) == 0 {
+		return false
+	}
+	lang := i18n.FromContext(r.Context())
+	var list strings.Builder
+	for i, h := range holds[:min(len(holds), heldPlacesMax)] {
+		switch {
+		case i == 0:
+			list.WriteString("“" + h.Recipe + "” (")
+		case h.Recipe != holds[i-1].Recipe:
+			list.WriteString("); “" + h.Recipe + "” (")
+		default:
+			list.WriteString(", ")
+		}
+		switch day, err := time.Parse("2006-01-02", h.Day); {
+		case h.Other:
+			list.WriteString(a.t(r, "recipes.flash.held_other"))
+		case err == nil:
+			list.WriteString(a.t(r, "recipes.flash.held_cheat", "Date", web.ShortDate(lang, day)+" "+strconv.Itoa(day.Year())))
+		case h.Plan != "" && h.Plan != defaultPlanName:
+			list.WriteString(a.t(r, "recipes.flash.held_plan", "Meal", h.Meal, "Name", h.Plan))
+		default:
+			list.WriteString(a.t(r, "recipes.flash.held_plan_unnamed", "Meal", h.Meal))
+		}
+	}
+	list.WriteString(")")
+	if len(holds) > heldPlacesMax {
+		list.WriteString(" …")
+	}
+	a.Sessions.Put(r.Context(), "flash", a.t(r, "recipes.flash.delete_held", "List", list.String()))
+	http.Redirect(w, r, "/recipes", http.StatusSeeOther)
+	return true
 }
 
 // handleRecipesBulkDelete POST /recipes/bulk-delete. Deletes several recipes
@@ -804,6 +858,9 @@ func (a *App) handleRecipesBulkDelete(w http.ResponseWriter, r *http.Request) {
 	if len(ids) == 0 {
 		a.Sessions.Put(r.Context(), "flash", "recipes.flash.none_selected")
 		http.Redirect(w, r, "/recipes", http.StatusSeeOther)
+		return
+	}
+	if a.refuseHeldRecipes(w, r, ids) {
 		return
 	}
 	usages, _ := a.Recipes.CountMealUsagesMulti(r.Context(), ids)

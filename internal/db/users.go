@@ -291,10 +291,127 @@ const (
 // ErrShoppingGroupInvalid is returned for a grouping the list does not know.
 var ErrShoppingGroupInvalid = errors.New("invalid shopping grouping")
 
-// Delete deletes the user and, through FK cascades, all their data.
+// Delete deletes the user and, through FK cascades, all their data. What other
+// accounts have is kept: each gets a copy of the recipes its meals and plans use,
+// and the ingredients of the user's that they use stay in the catalog without an
+// author. The ones nobody else uses are deleted.
 func (u *Users) Delete(ctx context.Context, id int64) error {
-	_, err := u.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
-	return err
+	tx, err := u.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := handOverRecipes(ctx, tx, id); err != nil {
+		return err
+	}
+	made, err := forgetIngredientAuthor(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	// The user's own plans go first: were their recipes deleted before them, the
+	// SET NULL on their items would break the items' CHECK.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM nutritionist_plans WHERE user_id = ?`, id); err != nil {
+		return fmt.Errorf("delete nutrition plans: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id); err != nil {
+		return fmt.Errorf("delete user: %w", err)
+	}
+	// Only now: what still refers to them belongs to other accounts.
+	if err := DeleteUnusedIngredients(ctx, tx, made); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// forgetIngredientAuthor clears the author of the user's ingredients and returns
+// the ids of the hand-made ones. Products imported from OpenFoodFacts are the
+// shared catalog's, whoever imported them.
+func forgetIngredientAuthor(ctx context.Context, tx *sql.Tx, userID int64) ([]any, error) {
+	rows, err := tx.QueryContext(ctx, `UPDATE ingredients SET created_by = NULL WHERE created_by = ?
+		RETURNING id, source`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("forget ingredient author: %w", err)
+	}
+	defer rows.Close()
+	var local []any
+	for rows.Next() {
+		var id int64
+		var source string
+		if err := rows.Scan(&id, &source); err != nil {
+			return nil, fmt.Errorf("scan ingredient: %w", err)
+		}
+		if source == "local" {
+			local = append(local, id)
+		}
+	}
+	return local, rows.Err()
+}
+
+// handOverRecipes copies each recipe of owner to every other account that uses it,
+// and points that account's meals and plans at its copy.
+func handOverRecipes(ctx context.Context, tx *sql.Tx, owner int64) error {
+	const (
+		theirMeals = `SELECT m.id FROM meals m JOIN weekly_plans wp ON wp.id = m.weekly_plan_id WHERE wp.user_id = ?3`
+		theirPlans = `SELECT v.id FROM nutritionist_meal_variations v
+			JOIN nutritionist_meal_types t ON t.id = v.meal_type_id
+			JOIN nutritionist_plans np ON np.id = t.plan_id WHERE np.user_id = ?3`
+	)
+	rows, err := tx.QueryContext(ctx, `
+		SELECT wp.user_id, r.id, r.name FROM meal_items i
+		JOIN recipes r ON r.id = i.recipe_id
+		JOIN meals m ON m.id = i.meal_id
+		JOIN weekly_plans wp ON wp.id = m.weekly_plan_id
+		WHERE r.user_id = ?1 AND wp.user_id != ?1
+		UNION
+		SELECT wp.user_id, r.id, r.name FROM meal_cheat_items i
+		JOIN recipes r ON r.id = i.recipe_id
+		JOIN meals m ON m.id = i.meal_id
+		JOIN weekly_plans wp ON wp.id = m.weekly_plan_id
+		WHERE r.user_id = ?1 AND wp.user_id != ?1
+		UNION
+		SELECT np.user_id, r.id, r.name FROM nutritionist_meal_items i
+		JOIN recipes r ON r.id = i.recipe_id
+		JOIN nutritionist_meal_variations v ON v.id = i.variation_id
+		JOIN nutritionist_meal_types t ON t.id = v.meal_type_id
+		JOIN nutritionist_plans np ON np.id = t.plan_id
+		WHERE r.user_id = ?1 AND np.user_id != ?1
+		ORDER BY 1, 2`, owner)
+	if err != nil {
+		return fmt.Errorf("recipes used by others: %w", err)
+	}
+	defer rows.Close()
+	type use struct {
+		user, recipe int64
+		name         string
+	}
+	var uses []use
+	for rows.Next() {
+		var h use
+		if err := rows.Scan(&h.user, &h.recipe, &h.name); err != nil {
+			return fmt.Errorf("scan recipe use: %w", err)
+		}
+		uses = append(uses, h)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	for _, h := range uses {
+		newID, err := copyRecipeTo(ctx, tx, h.recipe, h.user, h.name)
+		if err != nil {
+			return err
+		}
+		for _, q := range []string{
+			`UPDATE meal_items SET recipe_id = ?1 WHERE recipe_id = ?2 AND meal_id IN (` + theirMeals + `)`,
+			`UPDATE meal_cheat_items SET recipe_id = ?1 WHERE recipe_id = ?2 AND meal_id IN (` + theirMeals + `)`,
+			`UPDATE nutritionist_meal_items SET recipe_id = ?1 WHERE recipe_id = ?2 AND variation_id IN (` + theirPlans + `)`,
+		} {
+			if _, err := tx.ExecContext(ctx, q, newID, h.recipe, h.user); err != nil {
+				return fmt.Errorf("point at recipe copy: %w", err)
+			}
+		}
+	}
+	return nil
 }
 
 // UpdatePassword replaces the user's password hash.

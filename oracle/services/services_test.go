@@ -77,6 +77,8 @@ var scenarios = map[string][]request{
 
 	"shopping generate":            {post("/shopping-list/generate?week=2026-12-21&weeks=1", "")},
 	"shopping two weeks":           {post("/shopping-list/generate?week=2026-12-14&weeks=2", "")},
+	"shopping more weeks":          {get("/shopping-list?week=2026-12-21&weeks=2")},
+	"shopping weeks stay":          {get("/shopping-list?week=2026-12-21&weeks=2"), get("/shopping-list?week=2026-12-21")},
 	"shopping merge plan":          {post("/shopping-list/1/merge?week=2026-12-21", "keep=i5&drop=i6")},
 	"shopping merge pieces":        {post("/shopping-list/1/merge?week=2026-12-21", "keep=i2&drop=i4")},
 	"shopping merge pieces weight": {post("/shopping-list/1/merge?week=2026-12-21", "keep=i5&drop=i2")},
@@ -120,9 +122,14 @@ var scenarios = map[string][]request{
 	"recipe remove":    {post("/recipes/1/items/2/delete", "")},
 	"recipe draft":     {post("/recipes/5/items/8", "quantity=3&qty_unit=pz")},
 	"recipe duplicate": {post("/recipes/3/duplicate", "new_name=My toast")},
+	"recipe delete":    {post("/recipes/5/delete", "")},
+	"recipe held":      {post("/recipes/2/delete", "")},
+	"recipes held":     {post("/recipes/bulk-delete", "recipe_id=2&recipe_id=5")},
 
 	"profile":         {post("/profile", "weight_kg=71,5&height_cm=&birth_year=&sex=F&activity_level=moderate&water_target_ml=2500&target_kcal=2100&target_protein=&target_carbs=200&target_fat=0")},
 	"profile refused": {post("/profile", "weight_kg=5&target_kcal=2100")},
+	"profile NaN":     {post("/profile", "weight_kg=NaN&target_kcal=2100")},
+	"profile Inf":     {post("/profile", "weight_kg=70&target_carbs=Inf")},
 	"expenditure":     {post("/tdee/accept", "estimated_tdee=2345.6")},
 	"onboarding body": {
 		post("/profile", "weight_kg=70&height_cm=180&target_kcal=2000"),
@@ -137,6 +144,7 @@ var scenarios = map[string][]request{
 		post("/settings/workouts-in-goal", "workouts_in_goal=1"), post("/settings/recipe-photos", "show_recipe_photos=0"),
 		post("/language", "lang=it"), post("/shopping-list/grouping", "group=category"),
 	},
+	"account delete":        {post("/settings/delete-account", "password="+url.QueryEscape(password))},
 	"meal time":             {post("/settings/meal-times", "name=Dinner&start_time=19:30&end_time=20:15")},
 	"household add":         {post("/settings/household", "name=+Aunt+&target_kcal=1700")},
 	"household edit":        {post("/settings/household/1", "name=Uncle&target_kcal=1650")},
@@ -175,6 +183,8 @@ var scenarios = map[string][]request{
 		"Lunedi,Lunch,ingrediente,Rice,-5,g\n" +
 		"Someday,Lunch,ingrediente,Rice,5,g\n" +
 		"Lunedi,Lunch,ingrediente,Rice,1e400,g\n" +
+		"Lunedi,Lunch,ingrediente,Rice,NaN,g\n" +
+		"Lunedi,Lunch,ingrediente,Rice,Inf,g\n" +
 		"Lunedi,Lunch,ingrediente,Rice,99999999,kg\n"}},
 	"import nonsense": {{"FILE", "/week/2026-12-21/import", "day,meal\nLunedi,\"Lunch\n"}},
 }
@@ -279,7 +289,7 @@ func signIn(server *httptest.Server) *browser {
 // now, the hash above, and the ids and the order of the rows of a list, which Go takes from a map.
 var tables = []string{
 	"users", "ingredients", "ingredient_allergens", "ingredient_categories", "ingredient_user_categories",
-	"recipes", "recipe_ingredients", "nutritionist_plans", "nutritionist_meal_types",
+	"recipes", "recipe_ingredients", "recipe_photos", "nutritionist_plans", "nutritionist_meal_types",
 	"nutritionist_meal_variations", "nutritionist_meal_items", "meal_templates", "meal_template_slots",
 	"meal_time_defaults", "weekly_plans", "meals", "meal_items", "meal_item_customizations",
 	"meal_cheat_items", "household_people", "household_item_quantities", "household_meal_skips",

@@ -150,7 +150,7 @@ Rules: `specs/integrations.md`, `specs/notifications.md`.
 
 | Rule | Guarantee | Check |
 |---|---|---|
-| R-24 | `blocked_ip` covers every range of the guard in easly1989/nutreek#394 and unwraps IPv4 inside IPv6 first; the connection goes to the address that was checked (DV-17) | V from `main` after #394, P, D |
+| R-24 | `blocked_ip` covers every range of Go's guard and unwraps IPv4 inside IPv6 first; the connection goes to the address that was checked (DV-17) | V, P, D |
 | R-25 | Plugin address and product fields: the limits of the spec; prices become whole cents | V, fuzz |
 | R-27 | Sealed values: Go's open here and ours open in Go; any changed byte fails | V |
 | R-28 | OFF products: complete only with all four nutrients, kcal <= 900, sum <= 105; odd JSON never stops the import | V, fuzz |
@@ -199,7 +199,7 @@ Go built for **amd64 at the default `GOAMD64`**. `oracle/gen` writes inputs and 
 3. Go computes constant expressions with exact arithmetic and rounds once. Copy the resulting constant, checked against its bit pattern from the oracle, not the expression.
 4. Evaluate in the order written in the spec.
 5. `as` conversions in Rust saturate and turn NaN into 0; Go's result out of range differs. Check the range first, so that the difference cannot be reached.
-6. Input refuses NaN and infinity everywhere (DV-15). Functions stay defined for them all the same.
+6. Input refuses NaN and infinity everywhere, as in Go. Functions stay defined for them all the same.
 
 ### 6.2 Rounding
 - Go's `math.Round` rounds halves away from zero, and so does Rust's `f64::round`. Never write `floor(x + 0.5)` in its place.

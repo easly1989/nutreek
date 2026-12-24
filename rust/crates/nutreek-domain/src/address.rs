@@ -1,5 +1,5 @@
-//! The outbound address guard (R-24): `publicOnly` of internal/notify/client.go on `main`, after
-//! easly1989/nutreek#394 (DV-17). Whoever connects checks the address it dials, not the name.
+//! The outbound address guard (R-24): `publicOnly` of internal/notify/client.go, for every
+//! address a user gives. Whoever connects checks the address it dials, not the name.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 

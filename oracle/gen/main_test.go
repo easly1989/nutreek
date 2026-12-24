@@ -14,14 +14,6 @@ import (
 	"testing"
 )
 
-// Product code changed these after the pinned commit (#394, contract/deviations.md
-// DV-17): the samples keep the oracle's answers, so a newer build may differ.
-// oracle/after-pin holds what publicOnly answers since then.
-var changedAfterPin = map[string]bool{
-	"notify.publicOnly.jsonl":        true,
-	"recipeimport.isBlockedIP.jsonl": true,
-}
-
 // -0.0 == 0, so a zero-value test on a struct would drop it.
 func TestEncodeKeepsNegativeZero(t *testing.T) {
 	type inner struct{ F float64 }
@@ -85,17 +77,10 @@ func TestDeterministicAndSampleCurrent(t *testing.T) {
 		"a second run":   run("b"),
 		"oracle/samples": read(filepath.Join("..", "samples")),
 	}
-	const guard = "notify.publicOnly.jsonl"
-	if first[guard] != others["oracle/samples"][guard] && first[guard] != read(filepath.Join("..", "after-pin"))[guard] {
-		t.Errorf("%s has neither the answers of the pinned commit nor those of oracle/after-pin", guard)
-	}
 	for what, other := range others {
 		names := maps.Clone(first)
 		maps.Copy(names, other)
 		for _, name := range slices.Sorted(maps.Keys(names)) {
-			if what == "oracle/samples" && changedAfterPin[name] {
-				continue
-			}
 			if first[name] != other[name] {
 				t.Errorf("%s differs from %s; to refresh the sample: go run ./oracle/gen --seed 1 --n 10 --out oracle/samples (into an empty folder)", name, what)
 			}
