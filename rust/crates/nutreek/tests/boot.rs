@@ -4,6 +4,7 @@ use std::fs;
 use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::{PoisonError, RwLock};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -12,6 +13,15 @@ use nutreek_store::{Db, Options, users};
 use tempfile::TempDir;
 
 const KEY: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+
+/// Between its start and its program, a new process holds every file this one has open, the lock of
+/// a database too: no process is started while a test has a database open that a server will open.
+static SPAWNS: RwLock<()> = RwLock::new(());
+
+fn spawn(command: &mut Command) -> Child {
+    let _shared = SPAWNS.read().unwrap_or_else(PoisonError::into_inner);
+    command.spawn().unwrap()
+}
 
 /// Only the variables of the test: not those of who runs it.
 fn nutreek(dir: &Path, vars: &[(&str, &str)], args: &[&str]) -> Command {
@@ -23,6 +33,7 @@ fn nutreek(dir: &Path, vars: &[(&str, &str)], args: &[&str]) -> Command {
     }
     command.current_dir(dir).args(args);
     command.envs(vars.iter().copied());
+    command.stdin(Stdio::null());
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     command
 }
@@ -33,7 +44,9 @@ fn text(out: &[u8]) -> String {
 
 /// Runs until it ends by itself.
 fn ends(dir: &Path, vars: &[(&str, &str)], args: &[&str]) -> Output {
-    nutreek(dir, vars, args).output().unwrap()
+    spawn(&mut nutreek(dir, vars, args))
+        .wait_with_output()
+        .unwrap()
 }
 
 /// A server that is stopped with the test.
@@ -46,7 +59,7 @@ impl Server {
         let addr = free.local_addr().unwrap().to_string();
         drop(free);
         let vars = [vars, &[("NUTREEK_ADDR", &*addr)]].concat();
-        let mut server = Self(nutreek(dir, &vars, args).spawn().unwrap(), addr.clone());
+        let mut server = Self(spawn(&mut nutreek(dir, &vars, args)), addr.clone());
         let start = Instant::now();
         while !server.healthy(dir) {
             assert!(server.0.try_wait().unwrap().is_none(), "it did not start");
@@ -84,6 +97,8 @@ fn database(key: &str) -> TempDir {
     fs::create_dir(dir.path().join("data")).unwrap();
     let sealed = SecretBox::new(key).unwrap().seal("token", [1; 12]).unwrap();
     let path = dir.path().join("data/nutreek.db");
+    // Declared before `db`, so that it is released after the database is closed.
+    let _alone = SPAWNS.write().unwrap_or_else(PoisonError::into_inner);
     let db = Db::open(&path, &Options::new(dir.path())).unwrap();
     let done = db.write_blocking(|tx| {
         let ada = users::create(tx, "ada@example.com", "", "Ada")?;
