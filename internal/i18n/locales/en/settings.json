@@ -67,7 +67,7 @@
   "settings.tokens.premium_note": "Creating tokens is part of Premium.",
   "settings.tokens.see_includes": "See what it includes",
   "settings.delete.title": "Delete account",
-  "settings.delete.desc": "Permanently deletes plans, recipes, weigh-ins and everything else (GDPR art. 17).",
+  "settings.delete.desc": "Permanently deletes your plans, recipes, weigh-ins and everything else (GDPR art. 17). Others keep a private copy of your recipes that their meals or plans use. Ingredients you created that others use stay in the shared catalog without your name; the rest are deleted.",
   "settings.delete.confirm": "Delete the account and all its data? This cannot be undone.",
   "settings.delete.password": "Confirm with your password",
   "settings.delete.submit": "Delete account",

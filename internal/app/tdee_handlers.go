@@ -13,7 +13,7 @@ func (a *App) handleAcceptTDEESuggestion(w http.ResponseWriter, r *http.Request)
 	ctx := r.Context()
 
 	val := r.PostFormValue("estimated_tdee")
-	v, err := strconv.ParseFloat(val, 64)
+	v, err := parseFinite(val)
 	if err != nil || v < 500 || v > 8000 {
 		http.Error(w, a.t(r, "stats.tdee.invalid"), http.StatusBadRequest)
 		return

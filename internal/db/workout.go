@@ -24,6 +24,11 @@ func NewWorkoutLogs(db *sql.DB) *WorkoutLogs {
 	return &WorkoutLogs{db: db}
 }
 
+// parseDay reads a DATE column, which can come back as "2026-10-12T00:00:00Z".
+func parseDay(s string) (time.Time, error) {
+	return time.Parse("2006-01-02", s[:min(len(s), 10)])
+}
+
 // ListActivities returns the built-in activities, shared by everyone.
 func (w *WorkoutLogs) ListActivities(ctx context.Context) ([]domain.WorkoutActivity, error) {
 	return w.ListActivitiesFor(ctx, 0)
@@ -139,7 +144,9 @@ func (w *WorkoutLogs) ListWorkoutLogs(ctx context.Context, userID int64, from, t
 			&dateStr, &l.DurationMinutes, &l.KcalBurned, &note, &l.CreatedAt, &l.AtTime); err != nil {
 			return nil, fmt.Errorf("scan workout log: %w", err)
 		}
-		l.LoggedAt, _ = time.Parse("2006-01-02", dateStr)
+		if l.LoggedAt, err = parseDay(dateStr); err != nil {
+			return nil, fmt.Errorf("scan workout log: %w", err)
+		}
 		if note.Valid {
 			l.Note = &note.String
 		}
@@ -212,9 +219,8 @@ func (w *WorkoutLogs) GetWorkoutLog(ctx context.Context, id, userID int64) (doma
 		return l, fmt.Errorf("get workout log: %w", err)
 	}
 	l.UserID = userID
-	// A DATE column can come back as "2026-10-12T00:00:00Z".
-	if len(dateStr) >= 10 {
-		l.LoggedAt, _ = time.Parse("2006-01-02", dateStr[:10])
+	if l.LoggedAt, err = parseDay(dateStr); err != nil {
+		return l, fmt.Errorf("get workout log: %w", err)
 	}
 	return l, nil
 }

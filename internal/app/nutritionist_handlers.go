@@ -457,7 +457,7 @@ func (a *App) handleNutritionistAddItem(w http.ResponseWriter, r *http.Request) 
 	}
 
 	quantityStr = strings.ReplaceAll(quantityStr, ",", ".")
-	quantity, err := strconv.ParseFloat(quantityStr, 64)
+	quantity, err := parseFinite(quantityStr)
 	if err != nil || quantity <= 0 {
 		a.Sessions.Put(r.Context(), "flash", "plan.error.quantity")
 		http.Redirect(w, r, "/piano-nutrizionale", http.StatusSeeOther)
