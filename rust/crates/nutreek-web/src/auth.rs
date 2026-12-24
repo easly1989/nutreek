@@ -271,6 +271,7 @@ pub(crate) async fn login(
         visit.login(&app, status, "too_many_attempts", "").await
     };
     if !app.limits.login.allow(client.ip, Instant::now()) {
+        drop(form);
         return too_many("too many from this address").await;
     }
     let fields = Fields::from(form);

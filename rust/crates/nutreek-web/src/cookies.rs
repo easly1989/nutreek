@@ -119,21 +119,24 @@ pub(crate) async fn language(
     form: Result<Form<Vec<(String, String)>>, FormRejection>,
 ) -> Response {
     let form = Fields::from(form);
-    let lang = form.get("lang");
-    if !lang.is_empty() && Lang::parse(lang).is_none() {
+    let lang = form.get("lang").to_owned();
+    let next = local_path(form.get("next")).to_owned();
+    // As in the sign-in: the list of a form is not kept while waiting.
+    drop(form);
+    if !lang.is_empty() && Lang::parse(&lang).is_none() {
         return text(StatusCode::BAD_REQUEST, "unsupported language");
     }
     if let Some(id) = user.and_then(|Extension(CurrentUser(u))| UserId::new(u.id)) {
-        let lang = lang.to_owned();
-        let done = app.db.write(move |tx| users::set_locale(tx, id, &lang));
+        let chosen = lang.clone();
+        let done = app.db.write(move |tx| users::set_locale(tx, id, &chosen));
         if let Err(e) = done.await {
             log(Level::Error, "language", &[("err", e.to_string().into())]);
             return text(StatusCode::INTERNAL_SERVER_ERROR, "internal error");
         }
     }
     let age = if lang.is_empty() { 0 } else { 365 * 24 * 3600 };
-    let cookie = set(LANG, lang, age, app.settings.prod);
-    let mut res = see_other(local_path(form.get("next")));
+    let cookie = set(LANG, &lang, age, app.settings.prod);
+    let mut res = see_other(&next);
     res.headers_mut().append(SET_COOKIE, cookie);
     res
 }
