@@ -1,5 +1,6 @@
 #![allow(dead_code)] // each suite uses its part
 
+use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
@@ -73,4 +74,28 @@ pub fn food(tx: &Write<'_>, author: UserId, name: &str, piece: Option<f64>) -> R
 pub fn why<T>(r: Result<T>) -> String {
     r.err()
         .map_or_else(|| "no error".into(), |e: Error| format!("{e:?}"))
+}
+
+/// Every row of every table.
+pub fn dump(c: &Connection) -> String {
+    let mut out = String::new();
+    let sql = "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'off_products_fts%' ORDER BY name";
+    let mut stmt = c.prepare(sql).unwrap();
+    let tables: Vec<String> = stmt
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(|t| t.unwrap())
+        .collect();
+    for table in tables {
+        let mut stmt = c.prepare(&format!("SELECT * FROM {table}")).unwrap();
+        let columns = stmt.column_count();
+        let mut rows = stmt.query([]).unwrap();
+        while let Some(row) = rows.next().unwrap() {
+            for i in 0..columns {
+                write!(out, "{:?} ", row.get_ref(i).unwrap()).unwrap();
+            }
+            writeln!(out, "{table}").unwrap();
+        }
+    }
+    out
 }

@@ -7,7 +7,7 @@ on the SQLite file of the Go app. There is **no sign-in**: it shows the page of 
 | Crate | What it holds |
 |---|---|
 | `nutreek-domain` | the rules, number and date formats, readers of typed text, translations (embedded from `internal/`), sealed secrets and the address guard, checked on the vectors of `oracle/samples` |
-| `nutreek-store` | the SQLite file: connections, migrations, backup and the queries of every table. The page still uses the read-only connection of `src/skeleton.rs` |
+| `nutreek-store` | the SQLite file: connections, migrations, backup, the queries of every table and the services on top of them (`planning`, `shopping_plan`, `onboarding`, `report`, `export`, `features`), each one transaction. The page still uses the read-only connection of `src/skeleton.rs` |
 | `nutreek-web` | routes, templates and `/static` (embedded from `internal/`) |
 | `nutreek` | the binary; its variables are listed in `src/main.rs` |
 

@@ -4,15 +4,13 @@
 
 mod common;
 
-use std::fmt::Write as _;
-
-use common::{accounts, food, fresh};
+use common::{accounts, dump, food, fresh};
 use jiff::Timestamp;
 use jiff::civil::date;
 use nutreek_domain::id::UserId;
+use nutreek_domain::nutrition::{Macros, Unit};
 use nutreek_store::shopping::{Flag, Have, NewItem, Quantity, RowId, RowKey, Share};
 use nutreek_store::*;
-use rusqlite::Connection;
 
 /// One of everything of an account.
 struct Ids {
@@ -177,30 +175,6 @@ fn product() -> stores::Product {
     }
 }
 
-/// Every row of every table.
-fn dump(c: &Connection) -> String {
-    let mut out = String::new();
-    let sql = "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'off_products_fts%' ORDER BY name";
-    let mut stmt = c.prepare(sql).unwrap();
-    let tables: Vec<String> = stmt
-        .query_map([], |r| r.get(0))
-        .unwrap()
-        .map(|t| t.unwrap())
-        .collect();
-    for table in tables {
-        let mut stmt = c.prepare(&format!("SELECT * FROM {table}")).unwrap();
-        let columns = stmt.column_count();
-        let mut rows = stmt.query([]).unwrap();
-        while let Some(row) = rows.next().unwrap() {
-            for i in 0..columns {
-                write!(out, "{:?} ", row.get_ref(i).unwrap()).unwrap();
-            }
-            writeln!(out, "{table}").unwrap();
-        }
-    }
-    out
-}
-
 /// The user, what the call aims at, and what is the user's own.
 type Call<T> = fn(&Write<'_>, UserId, &Ids, &Ids) -> Result<T>;
 
@@ -216,6 +190,36 @@ fn writes() -> Vec<(&'static str, Call<()>)> {
         FoodId::Ingredient(i.ingredient)
     }
     const DAY: jiff::civil::Date = date(2026, 12, 23);
+    const FREE: jiff::civil::Date = date(2027, 1, 13);
+    fn values() -> ingredients::Values<'static> {
+        ingredients::Values {
+            name: "X",
+            brand: None,
+            unit: Unit::Gram,
+            per_100: Macros::default(),
+            unit_weight_g: Some(50.0),
+            default_quantity: None,
+            micros: Default::default(),
+        }
+    }
+    /// The undo of a merge that put the ingredient of `t` in its row of the week.
+    fn undo(list: i64, t: &Ids) -> shopping_plan::MergeUndo {
+        let row = shopping_plan::PlanRow {
+            id: t.ingredient_row,
+            quantity: 1.0,
+            unit: "g".into(),
+        };
+        shopping_plan::MergeUndo {
+            list,
+            merged: shopping_plan::Merged::Plan {
+                from: t.ingredient + 1,
+                to: t.ingredient,
+                before: None,
+                retargeted: Vec::new(),
+                rows: vec![row],
+            },
+        }
+    }
     calls! {
         api_tokens::revoke => |tx, u, t, _| api_tokens::revoke(tx, u, t.token);
         categories::delete => |tx, u, t, _| categories::delete(tx, u, t.category);
@@ -229,6 +233,18 @@ fn writes() -> Vec<(&'static str, Call<()>)> {
         household::set_quantity => |tx, u, t, me| household::set_quantity(tx, u, t.person, me.ingredient_row, 1.0);
         household::set_quantity => |tx, u, t, me| household::set_quantity(tx, u, me.person, t.ingredient_row, 1.0);
         household::clear_quantity => |tx, u, t, _| household::clear_quantity(tx, u, t.person, t.ingredient_row);
+        household::save_item => |tx, u, t, _| {
+            let form = household::ItemForm { owner: Some(7.0), ..Default::default() };
+            household::save_item(tx, u, DAY, t.ingredient_row, &form).map(drop)
+        };
+        household::save_item => |tx, u, t, me| {
+            let people = vec![(t.person, household::Eats::Nothing)];
+            let form = household::ItemForm { people, ..Default::default() };
+            household::save_item(tx, u, DAY, me.ingredient_row, &form).map(drop)
+        };
+        ingredients::create => |tx, u, t, _| ingredients::create(tx, u, &values(), Some(t.category), &[]).map(drop);
+        ingredients::save => |tx, u, t, me| ingredients::save(tx, u, ingredients::Owner::Another, me.ingredient, &values(), Some(t.category), &[]).map(drop);
+        ingredients::move_uses => |tx, u, t, _| ingredients::move_uses(tx, u, t.ingredient, t.ingredient + 1).map(drop);
         household::set_skip => |tx, u, t, me| household::set_skip(tx, u, t.person, me.meal, true);
         household::set_skip => |tx, u, t, me| household::set_skip(tx, u, me.person, t.meal, true);
         notifications::save => |tx, u, t, _| {
@@ -257,6 +273,8 @@ fn writes() -> Vec<(&'static str, Call<()>)> {
         nutrition_plans::add_item => |tx, u, t, me| nutrition_plans::add_item(tx, u, me.plan, me.variation, FoodId::Recipe(t.recipe), 1.0, "g").map(drop);
         nutrition_plans::delete_item => |tx, u, t, _| nutrition_plans::delete_item(tx, u, t.plan, t.plan_item);
         nutrition_plans::delete_item => |tx, u, t, me| nutrition_plans::delete_item(tx, u, me.plan, t.plan_item);
+        onboarding::first_week => |tx, u, t, _| onboarding::first_week(tx, u, t.template, FREE);
+        planning::apply_template => |tx, u, t, _| planning::apply_template(tx, u, FREE, t.template).map(drop);
         passkeys::touch => |tx, u, t, _| passkeys::touch(tx, u, t.passkey, "{}", 1, Timestamp::UNIX_EPOCH).map(drop);
         passkeys::delete => |tx, u, t, _| passkeys::delete(tx, u, t.passkey);
         recipes::update => |tx, u, t, _| {
@@ -266,6 +284,11 @@ fn writes() -> Vec<(&'static str, Call<()>)> {
         recipes::delete => |tx, u, t, _| recipes::delete(tx, u, t.recipe);
         recipes::delete_all => |tx, u, t, _| recipes::delete_all(tx, u, &[t.recipe]).map(drop);
         recipes::add_item => |tx, u, t, me| recipes::add_item(tx, u, t.recipe, me.ingredient, 1.0, "g").map(drop);
+        recipes::edit => |tx, u, t, me| {
+            let (ingredient, quantity, unit) = (me.ingredient, 3.0, "g");
+            recipes::edit(tx, u, t.recipe, recipes::Edit::Add { ingredient, quantity, unit })
+        };
+        recipes::edit => |tx, u, t, me| recipes::edit(tx, u, me.recipe, recipes::Edit::Remove { item: t.recipe_item });
         recipes::update_item => |tx, u, t, _| recipes::update_item(tx, u, t.recipe, t.recipe_item, 1.0, "g");
         recipes::update_item => |tx, u, t, me| recipes::update_item(tx, u, me.recipe, t.recipe_item, 1.0, "g");
         recipes::replace_item => |tx, u, t, me| recipes::replace_item(tx, u, t.recipe, t.recipe_item, me.ingredient, 1.0, "g");
@@ -297,6 +320,16 @@ fn writes() -> Vec<(&'static str, Call<()>)> {
         shopping::reorder_items => |tx, u, t, _| shopping::reorder_items(tx, u, t.list, &[t.user_item]);
         shopping::copy_items => |tx, u, t, me| shopping::copy_items(tx, u, t.other_list, &[me.user_item]).map(drop);
         shopping::copy_items => |tx, u, t, me| shopping::copy_items(tx, u, me.other_list, &[t.user_item]).map(drop);
+        shopping_plan::generate => |tx, u, t, _| shopping_plan::generate(tx, u, t.other_list);
+        shopping_plan::merge => |tx, u, t, _| {
+            let (keep, drop) = (RowKey::Ingredient(t.ingredient), RowKey::UserItem(t.user_item));
+            shopping_plan::merge(tx, u, t.list, keep, drop).map(std::mem::drop)
+        };
+        shopping_plan::merge => |tx, u, t, me| {
+            let (keep, drop) = (RowKey::Ingredient(me.ingredient), RowKey::UserItem(t.user_item));
+            shopping_plan::merge(tx, u, me.list, keep, drop).map(std::mem::drop)
+        };
+        shopping_plan::undo_merge => |tx, u, t, _| shopping_plan::undo_merge(tx, u, t.list, &undo(t.list, t));
         stores::update => |tx, u, t, _| stores::update(tx, u, t.shop, "X", "https://x.example", None);
         stores::set_enabled => |tx, u, t, _| stores::set_enabled(tx, u, t.shop, false);
         stores::delete => |tx, u, t, _| stores::delete(tx, u, t.shop);
@@ -351,6 +384,7 @@ fn reads() -> Vec<(&'static str, Call<bool>)> {
         categories::of_ingredients => |c, u, t, _| Ok(!categories::of_ingredients(c, u, &[t.ingredient])?.is_empty());
         categories::same_category => |c, u, t, _| Ok(!categories::same_category(c, u, t.ingredient)?.is_empty());
         household::changes => |c, u, t, _| Ok(!household::changes(c, u, t.week)?.quantities.is_empty());
+        household::item => |c, u, t, _| household::item(c, u, date(2026, 12, 23), t.ingredient_row).map(|_| true);
         ingredients::uses_in_weeks => |c, u, t, _| Ok(!ingredients::uses_in_weeks(c, u, &[t.ingredient])?.is_empty());
         nutrition_plans::get => |c, u, t, _| nutrition_plans::get(c, u, t.plan).map(|_| true);
         nutrition_plans::load => |c, u, t, _| nutrition_plans::load(c, u, t.plan).map(|_| true);

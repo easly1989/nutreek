@@ -130,12 +130,12 @@ pub fn with_allergen(c: &Connection, allergen: i64) -> Result<HashSet<i64>> {
     Ok(all(c, sql, [allergen], |r| r.get(0))?.into_iter().collect())
 }
 
-/// Replaces the allergens of an ingredient.
+/// Replaces the allergens of an ingredient. Those that do not exist are left out.
 pub fn set_allergens(tx: &Write<'_>, ingredient: i64, allergens: &[i64]) -> Result<()> {
     let sql = "DELETE FROM ingredient_allergens WHERE ingredient_id = ?";
     exec(tx, sql, [ingredient])?;
-    let sql =
-        "INSERT OR IGNORE INTO ingredient_allergens (ingredient_id, allergen_id) VALUES (?, ?)";
+    let sql = "INSERT OR IGNORE INTO ingredient_allergens (ingredient_id, allergen_id)
+               SELECT ?, id FROM allergen_tags WHERE id = ?";
     for allergen in allergens {
         exec(tx, sql, [ingredient, *allergen])?;
     }

@@ -8,6 +8,8 @@ use std::collections::HashMap;
 use jiff::Timestamp;
 use nutreek_domain::id::UserId;
 use nutreek_domain::nutrition::Macros;
+use nutreek_domain::replacement;
+use nutreek_domain::text::{required, same_fold};
 use rusqlite::{Connection, Row, params};
 use sha2::{Digest, Sha256};
 
@@ -44,6 +46,24 @@ pub struct RecipeFull {
     pub recipe: Recipe,
     pub author: String,
     pub items: Vec<Item>,
+}
+
+impl RecipeFull {
+    pub fn per_serving(&self) -> Macros {
+        let rows = self.items.iter().map(|i| {
+            let food = &i.ingredient.food;
+            food.macros(food.grams(i.quantity, i.unit == "pz"))
+        });
+        Macros::total(rows).per_serving(self.recipe.servings)
+    }
+
+    /// For [`same_content`].
+    fn content(&self) -> Vec<(i64, f64, bool)> {
+        let items = self.items.iter();
+        items
+            .map(|i| (i.ingredient.food.id, i.quantity, i.unit == "pz"))
+            .collect()
+    }
 }
 
 /// What a form can set.
@@ -118,8 +138,14 @@ pub fn create(tx: &Write<'_>, user: UserId, v: &Values<'_>) -> Result<i64> {
     insert(tx, sql, params).map_err(|e| e.taken(What::Recipe))
 }
 
+/// A draft is refused: a change of its ingredients keeps it first.
 pub fn update(tx: &Write<'_>, user: UserId, id: i64, v: &Values<'_>) -> Result<()> {
     own(tx, user, id)?;
+    let full = get(tx, user, id)?;
+    if full.recipe.is_draft {
+        let same = same_content(tx, user, &full.content(), Some(id))?;
+        return Err(Error::Draft(same));
+    }
     let sql = "UPDATE recipes SET name = ?, description = ?, servings = ?, is_public = ?,
                    updated_at = CURRENT_TIMESTAMP WHERE id = ?";
     let params = params![
@@ -133,15 +159,19 @@ pub fn update(tx: &Write<'_>, user: UserId, id: i64, v: &Values<'_>) -> Result<(
     Ok(())
 }
 
-/// A foreign key refuses the recipes in [`holds`]. The planned meals lose the recipe.
+/// `Held` for a recipe in [`holds`]. The planned meals lose the recipe.
 pub fn delete(tx: &Write<'_>, user: UserId, id: i64) -> Result<()> {
     own(tx, user, id)?;
-    exec(tx, "DELETE FROM recipes WHERE id = ?", [id])?;
+    delete_all(tx, user, &[id])?;
     Ok(())
 }
 
-/// Deletes those of `ids` that are the user's; returns how many.
+/// Deletes those of `ids` that are the user's; returns how many. One that is `Held` keeps them all.
 pub fn delete_all(tx: &Write<'_>, user: UserId, ids: &[i64]) -> Result<usize> {
+    let holds = holds(tx, user, ids)?;
+    if !holds.is_empty() {
+        return Err(Error::Held(holds));
+    }
     let sql = "DELETE FROM recipes WHERE id IN (SELECT value FROM json_each(?)) AND user_id = ?";
     exec(tx, sql, params![json(ids), user.get()])
 }
@@ -315,6 +345,79 @@ pub fn remove_item(tx: &Write<'_>, user: UserId, item: i64) -> Result<()> {
     found(exec(tx, sql, [item, user.get()])?, What::Item)
 }
 
+/// A change of the ingredients of a recipe.
+#[derive(Clone, Copy, Debug)]
+pub enum Edit<'a> {
+    Add {
+        ingredient: i64,
+        quantity: f64,
+        unit: &'a str,
+    },
+    Update {
+        item: i64,
+        quantity: f64,
+        unit: &'a str,
+    },
+    /// The new ingredient weighs what the old one did.
+    Replace {
+        item: i64,
+        ingredient: i64,
+    },
+    Remove {
+        item: i64,
+    },
+}
+
+/// Changes the ingredients of a recipe as its page does: `Same` when that makes it equal to another
+/// recipe of the user. A draft that changes is a recipe as the others from then on.
+pub fn edit(tx: &Write<'_>, user: UserId, id: i64, change: Edit<'_>) -> Result<()> {
+    own(tx, user, id)?;
+    let full = get(tx, user, id)?;
+    let row = |item| {
+        let row = full.items.iter().find(|i| i.id == item);
+        row.ok_or(Error::NotFound(What::Item))
+    };
+    match change {
+        Edit::Add {
+            ingredient,
+            quantity,
+            unit,
+        } => {
+            add_item(tx, user, id, ingredient, quantity, unit)?;
+        }
+        Edit::Update {
+            item,
+            quantity,
+            unit,
+        } => {
+            let row = row(item)?;
+            let stored = ingredients::stored_unit(tx, unit, row.ingredient.food.id)?;
+            if quantity == row.quantity && stored == row.unit {
+                return Ok(());
+            }
+            update_item(tx, user, id, item, quantity, unit)?;
+        }
+        Edit::Replace { item, ingredient } => {
+            let row = row(item)?;
+            let old = &row.ingredient.food;
+            if old.id == ingredient {
+                return Ok(());
+            }
+            let (quantity, unit) = replacement::quantity(row.quantity, &row.unit, Some(old));
+            replace_item(tx, user, id, item, ingredient, quantity, &unit.to_string())?;
+        }
+        Edit::Remove { item } => {
+            row(item)?;
+            remove_item(tx, user, item)?;
+        }
+    }
+    let content = get(tx, user, id)?.content();
+    if let Some(other) = same_content(tx, user, &content, Some(id))? {
+        return Err(Error::Same(other));
+    }
+    confirm_draft(tx, user, id)
+}
+
 /// With the drafts.
 pub fn count(c: &Connection, user: UserId) -> Result<i64> {
     let sql = "SELECT count(*) FROM recipes WHERE user_id = ?";
@@ -372,13 +475,14 @@ pub fn same_content(
     Ok(same.and_then(|rows| rows.first()).map(|r| r.1.clone()))
 }
 
-/// Copies a recipe the user can read, with its ingredients and photo, as a draft of theirs.
+/// Copies a recipe the user can read, with its ingredients and photo, as a draft of theirs. `Same`
+/// when the name is that of the recipe.
 pub fn duplicate(tx: &Write<'_>, user: UserId, id: i64, name: &str) -> Result<i64> {
-    let name = name.trim();
-    if name.is_empty() {
-        return Err(Error::Invalid("name"));
+    let name = required(name, NAME_MAX).ok_or(Error::Invalid("name"))?;
+    let source = get(tx, user, id)?.recipe.name;
+    if same_fold(name, &source) {
+        return Err(Error::Same(source));
     }
-    get(tx, user, id)?;
     let sql = "INSERT INTO recipes (user_id, name, description, servings, is_public, is_draft)
                SELECT ?, ?, description, servings, is_public, 1 FROM recipes WHERE id = ?";
     let copy = insert(tx, sql, params![user.get(), name, id]).map_err(|e| e.taken(What::Recipe))?;

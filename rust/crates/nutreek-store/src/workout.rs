@@ -2,6 +2,7 @@
 
 use jiff::civil::Date;
 use nutreek_domain::id::UserId;
+use nutreek_domain::text::required;
 use nutreek_domain::workout::workout_kcal;
 use rusqlite::{Connection, Row, params};
 
@@ -64,12 +65,19 @@ pub fn create_activity(
     name: &str,
     kcal_per_hour: f64,
 ) -> Result<i64> {
+    let name = required(name, 60).ok_or(Error::Invalid("activity"))?;
+    if !(1.0..=2000.0).contains(&kcal_per_hour) {
+        return Err(Error::Invalid("activity"));
+    }
     let sql = "INSERT INTO workout_activities (name, kcal_per_hour, sort_order, user_id) VALUES (?, ?, 0, ?)";
     insert(tx, sql, params![name, kcal_per_hour, user.get()]).map_err(|e| e.taken(What::Activity))
 }
 
 /// The kcal of `minutes` of an activity the user can log, for the weight in the profile.
 fn kcal(c: &Connection, user: UserId, activity: i64, minutes: i64) -> Result<f64> {
+    if !(1..=720).contains(&minutes) {
+        return Err(Error::Invalid("duration"));
+    }
     let sql = "SELECT wa.kcal_per_hour, u.weight_kg FROM workout_activities wa, users u
                WHERE wa.id = ? AND u.id = ? AND (wa.user_id IS NULL OR wa.user_id = u.id)";
     let row = first(c, sql, [activity, user.get()], |r| {

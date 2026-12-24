@@ -198,6 +198,15 @@ macro_rules! effective {
     };
 }
 
+/// That plan; `None` when the user has none yet: reading makes none (DV-09).
+pub fn effective(c: &Connection, user: UserId) -> Result<Option<Plan>> {
+    let sql = concat!(
+        "SELECT np.id, np.user_id, np.name, np.notes, np.is_active FROM nutritionist_plans np WHERE ",
+        effective!()
+    );
+    first(c, sql, [user.get()], plan)
+}
+
 /// Whether that plan has at least one item: a week can be made from it.
 pub fn has_items(c: &Connection, user: UserId) -> Result<bool> {
     let sql = concat!(

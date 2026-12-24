@@ -2,6 +2,8 @@ use std::fmt;
 
 use rusqlite::{ErrorCode, ffi};
 
+use crate::recipes::Hold;
+
 /// What a call could not find, or found taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum What {
@@ -66,8 +68,18 @@ pub enum Error {
     NotEmpty,
     /// The week to copy has no meals.
     Empty,
+    /// The user has no kcal target to make a week for.
+    NoTarget,
+    /// The plan the user follows has no food to make a week with.
+    NothingToPick,
     /// The row has variations: they count, and not its quantity.
     Customized,
+    /// The recipe has the same ingredients as this other one.
+    Same(String),
+    /// The recipe is a copy with nothing changed yet; still the same as this other one, if any.
+    Draft(Option<String>),
+    /// Meals eaten instead of the plan, or nutrition plans, hold the recipes to delete.
+    Held(Vec<Hold>),
     /// A link was sent a moment ago, and it still works.
     TooSoon,
     /// A new order that does not hold exactly the rows there are.
@@ -116,7 +128,12 @@ impl fmt::Display for Error {
             Self::Forbidden(what) => write!(f, "{what:?} of another user"),
             Self::NotEmpty => f.write_str("the week has meals"),
             Self::Empty => f.write_str("the week has no meals"),
+            Self::NoTarget => f.write_str("the user has no kcal target"),
+            Self::NothingToPick => f.write_str("the plan has no food"),
             Self::Customized => f.write_str("the row has variations"),
+            Self::Same(_) => f.write_str("another recipe has the same ingredients"),
+            Self::Draft(_) => f.write_str("the recipe is a draft"),
+            Self::Held(holds) => write!(f, "recipes held in {} places", holds.len()),
             Self::TooSoon => f.write_str("a link was sent a moment ago"),
             Self::Taken(what) => write!(f, "{what:?} already used"),
             Self::Invalid(what) => write!(f, "invalid {what}"),

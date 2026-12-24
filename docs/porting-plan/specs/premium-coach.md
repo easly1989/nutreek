@@ -47,12 +47,12 @@ Demo: by id, only from the coach's own demo group (`app/demo_handlers.go:89-100`
 
 1. Premium gating off for the instance (`Cfg.PremiumEnabled` false) -> **yes**, even for a disabled feature.
 2. The user is the owner -> **yes**, even for a disabled feature.
-3. The feature list cannot be read -> **yes** (fail open, commented as intended).
+3. The feature list cannot be read -> **yes** (fail open, commented as intended); the new app says no (DV-31).
 4. The feature exists:
    1. `enabled = 0` -> no (kill switch);
    2. `is_premium = 0` -> yes;
    3. no user -> no;
-   4. the subscription cannot be read -> **yes** (fail open);
+   4. the subscription cannot be read -> **yes** (fail open; the new app says no, DV-31);
    5. else the subscription must be active (R-21).
 5. Unknown key -> **yes**.
 

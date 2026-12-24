@@ -75,7 +75,7 @@ What the Go application does today, at oracle commit `3ed29a0`, as a contract th
 |---|---|---|
 | U-16 | 6 days of weight against 7 of intake | keep (DV-12) |
 | U-18 | shopping ignores variations and cheats | keep (DV-12) |
-| U-19 | what generating a list may change | keep (DV-09) |
+| U-19 | what generating a list may change | the rows of the list, and no plan row (DV-09, decided 2026-12-24) |
 | U-26 | one time model | server zone for days, user zone for reminders, as today |
 | U-33 | the ingredient catalogue is shared | keep |
 

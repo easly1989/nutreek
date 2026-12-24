@@ -65,7 +65,7 @@ Rules: `specs/planner-adherence.md`.
 | Same input and seed, same output; days are independent | P |
 | Go's `math/rand` sequence and `Perm`, bit for bit (OQ-34, decided 2026-12-23). It only breaks ties. The 607-value table is copied from Go's source with its licence | V |
 | `ErrNoTarget` writes nothing. The other two errors can leave a plan row behind, as in Go | D |
-| Proposal, open (OQ-60): create the meals and record their source plan in one transaction, and check for errors before any write. Go does neither | D |
+| Decided (OQ-60, DV-30): create the meals and record their source plan in one transaction, and check for errors before any write. Go does neither | D |
 | How close a generated day comes to the target is measured, not guaranteed | statistics |
 
 ### 3.4 Shopping (R-14 to R-17, R-26)
@@ -95,7 +95,7 @@ Rules: `specs/household.md`.
 | A ratio of exactly 1 returns the owner's quantity unrounded | V |
 | Order of precedence: skipped meal, quantity set by hand (0 included), automatic | V |
 | Name 1..60 characters, goal 500..6000, override 0..100000 | T, V |
-| At most 6 people besides the owner, counted in the transaction that inserts. The visible rule is the same; Go can pass it when two requests race (open: OQ-60) | D |
+| At most 6 people besides the owner, counted in the transaction that inserts. The visible rule is the same; Go can pass it when two requests race (OQ-60, DV-30) | D |
 | Only the owner's own rows | D, two users |
 
 ### 3.6 Premium, subscriptions, coach (R-20 to R-22)
@@ -103,7 +103,7 @@ Rules: `specs/premium-coach.md`.
 
 | Guarantee | Check |
 |---|---|
-| `has_feature` is one pure function; every row of the decision table is a vector. It opens on database errors, as Go does (OQ-19) | V |
+| `has_feature` is one pure function; every row of the decision table is a vector. It closes on database errors, where Go opens (OQ-19, DV-31) | V |
 | With premium off for the instance nobody is blocked. With premium on, a disabled feature blocks everyone but the owner | P |
 | A subscription that has expired stays expired as time goes on; strict at the instant of expiry | V, P |
 | The feature list is at most 60 s old and is dropped when the owner changes it | D |
@@ -241,7 +241,7 @@ See 3.8. Before cutover the owner's database is copied and the migration is run 
 | Planner | V, P | one transaction (OQ-60) |
 | Shopping | V, P, D | DV-12, DV-16 |
 | Household | V, P, D | - |
-| Premium | V | open on errors (OQ-19) |
+| Premium | V | closed on errors (OQ-19, DV-31) |
 | Sign-in | D, V | DV-01, DV-02, DV-08; forwarded protocol (OQ-58); passkey and SSO crates |
 | Persistence | D | stored-format census on a real copy |
 | Edges | V, P, fuzz | - |
