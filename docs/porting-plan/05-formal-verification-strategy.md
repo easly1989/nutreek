@@ -239,7 +239,7 @@ See 3.8. Before cutover the owner's database is copied and the migration is run 
 | Macros, units | V, P | stored part of DV-15 |
 | Body, TDEE | V, P | zone model (OQ-43) |
 | Planner | V, P | one transaction (OQ-60) |
-| Shopping | V, P, D | DV-12, DV-16 |
+| Shopping | V, P, D | DV-12, DV-16, DV-49 to DV-52 |
 | Household | V, P, D | - |
 | Premium | V | closed on errors (OQ-19, DV-31) |
 | Sign-in | D, V | DV-01, DV-02, DV-08; forwarded protocol (OQ-58); passkey and SSO crates |

@@ -1,14 +1,16 @@
 //! What ties a shopping list to the weeks it covers: working out the needs, and merging two rows. Each
 //! is one transaction, the new rows of the list included.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use jiff::ToSpan;
 use jiff::civil::Date;
 use nutreek_domain::household::{Person, ratio};
 use nutreek_domain::id::UserId;
 use nutreek_domain::nutrition;
-use nutreek_domain::shopping::{self as rules, Merge, Needs, plan_row, stays_checked};
+use nutreek_domain::shopping::{
+    self as rules, ByHand, Merge, Needs, merge_target, plan_row, stays_checked,
+};
 use nutreek_domain::stores::Measure;
 use rusqlite::params;
 
@@ -31,9 +33,20 @@ pub fn show(tx: &Write<'_>, user: UserId, date: Date, weeks: Option<i64>) -> Res
 }
 
 /// Works out again what the meals of the weeks of a list need. A row stays in the cart while its
-/// quantity is the same, and set aside whatever it becomes. A week the user never opened needs
-/// nothing, and is not made (DV-09).
+/// quantity is the same, and set aside whatever it becomes; what was changed by hand stays (DV-51).
+/// A week the user never opened needs nothing, and is not made (DV-09).
 pub fn generate(tx: &Write<'_>, user: UserId, id: i64) -> Result<()> {
+    work_out(tx, user, id, None)
+}
+
+/// `split` takes off the row of an ingredient what was changed by hand of another, merged into it
+/// before: (merged, into, its changes).
+fn work_out(
+    tx: &Write<'_>,
+    user: UserId,
+    id: i64,
+    split: Option<(i64, i64, ByHand)>,
+) -> Result<()> {
     let old = shopping::load(tx, user, id)?;
     let owner = users::get(tx, user)?.profile.targets.kcal.unwrap_or(0.0);
     let mut people: Vec<(i64, Person)> = household::list(tx, user)?
@@ -66,18 +79,36 @@ pub fn generate(tx: &Write<'_>, user: UserId, id: i64) -> Result<()> {
     let merges: BTreeMap<i64, i64> = shopping::merges(tx, user, id)?.into_iter().collect();
     let needs = Needs::new(&covered, &people, &merges);
 
+    let mut by_hand: BTreeMap<i64, ByHand> = BTreeMap::new();
+    for item in &old.items {
+        let row = by_hand.entry(merge_target(&merges, item.ingredient.id));
+        let row = row.or_default();
+        *row = row.plus(item.by_hand);
+    }
+    if let Some((merged, into, changes)) = split {
+        // Without any the row holds nothing by hand any more: there is nothing to take off.
+        if let Some(row) = by_hand.get_mut(&into).filter(|r| **r != ByHand::default()) {
+            *row = row.minus(changes);
+        }
+        by_hand.insert(merged, changes);
+    }
+
     let old: HashMap<i64, _> = old.items.iter().map(|i| (i.ingredient.id, i)).collect();
-    let items: Vec<_> = needs
-        .totals
-        .iter()
-        .map(|(ingredient, quantity)| {
-            let old = old.get(ingredient);
-            NewItem {
-                ingredient: *ingredient,
-                quantity: *quantity,
-                checked: old.is_some_and(|i| i.checked && stays_checked(i.quantity, *quantity)),
-                ignored: old.is_some_and(|i| i.ignored),
-            }
+    let ingredients: BTreeSet<i64> = needs.totals.keys().chain(by_hand.keys()).copied().collect();
+    let items: Vec<_> = ingredients
+        .into_iter()
+        .filter_map(|ingredient| {
+            let old = old.get(&ingredient);
+            let by_hand = by_hand.get(&ingredient).copied().unwrap_or_default();
+            let needed = needs.totals.get(&ingredient).copied().unwrap_or(0.0);
+            let (quantity, by_hand, covered) = by_hand.row(needed)?;
+            Some(NewItem {
+                ingredient,
+                quantity,
+                by_hand,
+                checked: old.is_some_and(|i| i.checked && stays_checked(i.quantity, quantity)),
+                ignored: covered || old.is_some_and(|i| i.ignored),
+            })
         })
         .collect();
     let mut shares = Vec::new();
@@ -114,11 +145,13 @@ pub enum Merged {
         /// The ingredients that pointed at `from`, and now at `to`.
         retargeted: Vec<i64>,
         rows: Vec<PlanRow>,
+        /// What was changed by hand of the row of `from`.
+        by_hand: ByHand,
     },
-    /// An item added by hand went into the row of an ingredient, which had this quantity.
+    /// An item added by hand went into the row of an ingredient, which grew by `more`.
     IntoIngredient {
         ingredient: i64,
-        quantity: f64,
+        more: f64,
         dropped: Dropped,
     },
     /// An item added by hand went into another, which had this quantity and text.
@@ -136,6 +169,9 @@ pub struct PlanRow {
     pub id: i64,
     pub quantity: f64,
     pub unit: String,
+    /// The unit the merge gave it, and how many of these one of the old makes.
+    pub merged_unit: String,
+    pub factor: f64,
 }
 
 /// The item that went.
@@ -199,15 +235,11 @@ pub fn merge(
             merged
         }
         Merge::Add(more) => {
-            let (Some(ingredient), Some((quantity, _))) = (&kept.ingredient, kept.quantity) else {
-                return Err(MERGE);
-            };
-            let sql =
-                "UPDATE shopping_list_items SET total_quantity = total_quantity + ? WHERE id = ?";
-            exec(tx, sql, params![more, kept.id])?;
+            let ingredient = kept.ingredient.as_ref().ok_or(MERGE)?;
+            shopping::add_typed(tx, kept.id, more)?;
             Merged::IntoIngredient {
                 ingredient: ingredient.id,
-                quantity,
+                more,
                 dropped: take(tx, &list, dropped.id)?,
             }
         }
@@ -241,7 +273,8 @@ fn take(tx: &Write<'_>, list: &ListFull, id: i64) -> Result<Dropped> {
     })
 }
 
-/// Rewrites the rows of the weeks that use `drop`. A meal with cheats is already eaten: it stays.
+/// Rewrites the rows of the weeks that use `drop`, and what each person eats of them (DV-49). A meal
+/// with cheats is already eaten: it stays.
 fn merge_ingredients(
     tx: &Write<'_>,
     user: UserId,
@@ -273,24 +306,35 @@ fn merge_ingredients(
                ORDER BY mi.id";
     let (monday, last) = (list.list.monday.to_string(), last.to_string());
     let rows = all(tx, sql, params![user.get(), drop.id, monday, last], |r| {
+        let unit: String = r.get(2)?;
+        let (factor, merged_unit) = if unit == "pz" {
+            let (factor, unit) = plan_row(1.0, keep, drop);
+            (factor, unit.to_string())
+        } else {
+            (1.0, unit.clone())
+        };
         Ok(PlanRow {
             id: r.get(0)?,
             quantity: number(r, 1)?,
-            unit: r.get(2)?,
+            unit,
+            merged_unit,
+            factor,
         })
     })?;
     let sql =
         "UPDATE meal_items SET ingredient_id = ?, quantity = ?, quantity_unit = ? WHERE id = ?";
     for row in &rows {
-        let (quantity, unit) = if row.unit == "pz" {
-            let (quantity, unit) = plan_row(row.quantity, keep, drop);
-            (quantity, unit.to_string())
+        let quantity = if row.unit == "pz" {
+            plan_row(row.quantity, keep, drop).0
         } else {
-            (row.quantity, row.unit.clone())
+            row.quantity
         };
-        exec(tx, sql, params![keep.id, quantity, unit, row.id])?;
+        exec(tx, sql, params![keep.id, quantity, row.merged_unit, row.id])?;
+        household::convert_quantities(tx, row.id, row.factor)?;
     }
+    let dropped = list.items.iter().find(|i| i.ingredient.id == drop.id);
     Ok(Merged::Plan {
+        by_hand: dropped.map(|i| i.by_hand).unwrap_or_default(),
         from: drop.id,
         to: keep.id,
         before,
@@ -300,12 +344,14 @@ fn merge_ingredients(
 }
 
 /// Puts back what [`merge`] changed in this list. A row of the plan that holds another ingredient by
-/// now stays as it is.
+/// now stays as it is. An item typed by hand is taken off the quantity its row has now, so what was
+/// changed after the merge stays (DV-50); `Invalid` when the row holds less than that, or counts in
+/// another unit.
 pub fn undo_merge(tx: &Write<'_>, user: UserId, id: i64, undo: &MergeUndo) -> Result<()> {
     if undo.list != id {
         return Err(MERGE);
     }
-    shopping::get(tx, user, id)?;
+    let list = shopping::load(tx, user, id)?;
     match &undo.merged {
         Merged::Plan {
             from,
@@ -313,13 +359,25 @@ pub fn undo_merge(tx: &Write<'_>, user: UserId, id: i64, undo: &MergeUndo) -> Re
             before,
             retargeted,
             rows,
+            by_hand,
         } => {
-            let sql = "UPDATE meal_items SET ingredient_id = ?, quantity = ?, quantity_unit = ?
-                       WHERE id = ? AND ingredient_id = ? AND meal_id IN
-                       (SELECT m.id FROM meals m JOIN weekly_plans p ON p.id = m.weekly_plan_id WHERE p.user_id = ?)";
             for row in rows {
-                let params = params![from, row.quantity, row.unit, row.id, to, user.get()];
-                exec(tx, sql, params)?;
+                let sql =
+                    "SELECT mi.quantity_unit FROM meal_items mi JOIN meals m ON m.id = mi.meal_id
+                           JOIN weekly_plans p ON p.id = m.weekly_plan_id
+                           WHERE mi.id = ? AND mi.ingredient_id = ? AND p.user_id = ?";
+                let unit: Option<String> = first(tx, sql, [row.id, *to, user.get()], |r| r.get(0))?;
+                let Some(unit) = unit else {
+                    continue;
+                };
+                let sql = "UPDATE meal_items SET ingredient_id = ?, quantity = ?, quantity_unit = ? WHERE id = ?";
+                exec(tx, sql, params![from, row.quantity, row.unit, row.id])?;
+                if unit == row.merged_unit {
+                    household::convert_quantities(tx, row.id, 1.0 / row.factor)?;
+                } else {
+                    // Set by hand after the merge, in a unit the row does not have any more.
+                    weeks::forget_quantities(tx, row.id)?;
+                }
             }
             let sql = "DELETE FROM shopping_list_merges WHERE shopping_list_id = ? AND from_ingredient_id = ?";
             exec(tx, sql, [id, *from])?;
@@ -333,16 +391,29 @@ pub fn undo_merge(tx: &Write<'_>, user: UserId, id: i64, undo: &MergeUndo) -> Re
             for other in retargeted {
                 exec(tx, sql, [*from, id, *other])?;
             }
-            generate(tx, user, id)
+            work_out(tx, user, id, Some((*from, *to, *by_hand)))
         }
         Merged::IntoIngredient {
             ingredient,
-            quantity,
+            more,
             dropped,
         } => {
             // By ingredient: working the list out again changes the ids of its rows.
-            let sql = "UPDATE shopping_list_items SET total_quantity = ? WHERE ingredient_id = ? AND shopping_list_id = ?";
-            exec(tx, sql, params![quantity, ingredient, id])?;
+            let mut items = list.items.iter();
+            let row = items.find(|i| i.ingredient.id == *ingredient);
+            // Without changes by hand it does not hold the item any more.
+            if let Some(row) = row.filter(|r| r.by_hand != ByHand::default()) {
+                let left = row.quantity - more;
+                let needed = row.quantity - row.by_hand.change;
+                if left > 0.005 {
+                    shopping::add_typed(tx, row.id, -more)?;
+                } else if left > -0.005 && needed <= 0.0 {
+                    let sql = "DELETE FROM shopping_list_items WHERE id = ?";
+                    exec(tx, sql, [row.id])?;
+                } else {
+                    return Err(MERGE);
+                }
+            }
             put_back(tx, id, dropped)
         }
         Merged::IntoItem {
@@ -351,8 +422,27 @@ pub fn undo_merge(tx: &Write<'_>, user: UserId, id: i64, undo: &MergeUndo) -> Re
             text,
             dropped,
         } => {
-            let sql = "UPDATE shopping_user_items SET quantity = ?, quantity_text = ? WHERE id = ? AND shopping_list_id = ?";
-            exec(tx, sql, params![quantity, some(text), item, id])?;
+            if let Some(kept) = list.user_items.iter().find(|i| i.id == *item) {
+                let (Some((now, unit)), Some((merged, merged_unit))) =
+                    (&kept.quantity, &dropped.item.quantity)
+                else {
+                    return Err(MERGE);
+                };
+                // Rounded as the merge does.
+                let round = |q: f64| (q * 1000.0).round() / 1000.0;
+                let left = round(now - merged);
+                if unit != merged_unit || left <= 0.0 {
+                    return Err(MERGE);
+                }
+                let (left, text) = if left == round(*quantity) {
+                    (*quantity, text.clone())
+                } else {
+                    (left, quantity_text(left, unit))
+                };
+                let sql =
+                    "UPDATE shopping_user_items SET quantity = ?, quantity_text = ? WHERE id = ?";
+                exec(tx, sql, params![left, some(&text), item])?;
+            }
             put_back(tx, id, dropped)
         }
     }

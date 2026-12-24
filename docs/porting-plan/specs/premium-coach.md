@@ -15,7 +15,7 @@ The coach's role and premium are not looked at again: an assigned plan stays in 
 
 - `GET /piano-nutrizionale` shows the assigned plan **read-only** (`:86-93`), without the slots of the user's active template.
 - Every write (meal type, variation, duplicate, item: `:192-522`) acts on the **caller's own active plan**, never on the assigned one. An id outside it -> 404 page. The server does not refuse writes while a coach plan is assigned: they change the user's own plan, which the page is not showing.
-- kcal on the page: recipes the user can see plus those the **coach** can see (`:145-163`), so the coach's private recipes count. The generator resolves recipes as the client only (`internal/service/planner_service.go:149-170`), so the same recipes count **0** there. Quirk: the page and the generated week disagree. Drafts count 0 on the page for everybody (`db/recipes.go:659`).
+- kcal on the page: recipes the user can see plus those the **coach** can see (`:145-163`), so the coach's private recipes count. The generator resolves recipes as the client only (`internal/service/planner_service.go:149-170`), so the same recipes count **0** there. Defect: the page and the generated week disagree; the new app counts them (DV-48). Drafts count 0 on the page for everybody (`db/recipes.go:659`).
 
 **Schema** (migration 0025): `coach_clients` has `UNIQUE(client_id)` (one coach at most), `UNIQUE(coach_id, client_id)`, `CHECK(coach_id <> client_id)`; `assigned_plan_id` becomes NULL when the plan is deleted; rows go with either user.
 

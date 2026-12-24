@@ -80,7 +80,7 @@ A non-finite macro makes a score NaN, never the smallest; if all are NaN, the fi
 3. It has a meal that is not a reminder -> `ErrWeekNotEmpty`. Reminders do not block (`db/weekly_plans.go:99-108`).
 4. Effective nutrition plan (R-22), created if missing.
 5. One slot per meal type that has a variation with items, in `sort_order, id`; the same slots all 7 days. None -> `ErrNoNutritionistPool`.
-6. Macros of a variation: R-01 `ForNutritionistVariation`. A recipe the user cannot open counts **0** and is still planned (`:149-170`). With a plan assigned by a coach this includes the coach's private recipes, which the nutrition plan page **does** count (premium-coach.md, R-22), so the generator chooses on lower macros than the page shows.
+6. Macros of a variation: R-01 `ForNutritionistVariation`. A recipe the user cannot open counts **0** and is still planned (`:149-170`). With a plan assigned by a coach this includes the coach's private recipes, which the nutrition plan page **does** count (premium-coach.md, R-22), so the generator chooses on lower macros than the page shows. The new app counts them (DV-48).
 7. Seed = `weekStart.Unix()`.
 8. Insert the meals and items in one transaction, `sort_order` 0.. per day, with the user's default time for the meal name; recipe rows always unit `g`.
 9. Separate statement: record the source plan.

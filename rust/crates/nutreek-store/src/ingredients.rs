@@ -203,13 +203,18 @@ pub fn create_off(
 }
 
 /// Changes an ingredient. When its weight per piece goes away, the rows counted in pieces become
-/// grams of the old weight, so they keep their amount.
+/// grams of the old weight, so they keep their amount, also the one of each person.
 pub fn update(tx: &Write<'_>, id: i64, v: &Values<'_>) -> Result<()> {
     if v.unit_weight_g.is_none_or(|w| w <= 0.0) {
         for sql in [
             "UPDATE recipe_ingredients SET quantity_unit = ?1,
                  quantity = quantity * (SELECT unit_weight_g FROM ingredients WHERE id = ?2)
              WHERE ingredient_id = ?2 AND quantity_unit = 'pz'
+               AND (SELECT unit_weight_g FROM ingredients WHERE id = ?2) > 0",
+            // Before the rows they are of, which say the unit (DV-49).
+            "UPDATE household_item_quantities SET
+                 quantity = quantity * (SELECT unit_weight_g FROM ingredients WHERE id = ?2)
+             WHERE meal_item_id IN (SELECT id FROM meal_items WHERE ingredient_id = ?2 AND quantity_unit = 'pz')
                AND (SELECT unit_weight_g FROM ingredients WHERE id = ?2) > 0",
             "UPDATE meal_items SET quantity_unit = ?1,
                  quantity = quantity * (SELECT unit_weight_g FROM ingredients WHERE id = ?2)

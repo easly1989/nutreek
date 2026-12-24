@@ -100,6 +100,7 @@ fn fill(tx: &Write<'_>, u: UserId, tag: &str) -> Result<Ids> {
     let item = NewItem {
         ingredient,
         quantity: 100.0,
+        by_hand: Default::default(),
         checked: false,
         ignored: false,
     };
@@ -208,6 +209,8 @@ fn writes() -> Vec<(&'static str, Call<()>)> {
             id: t.ingredient_row,
             quantity: 1.0,
             unit: "g".into(),
+            merged_unit: "g".into(),
+            factor: 1.0,
         };
         shopping_plan::MergeUndo {
             list,
@@ -217,6 +220,7 @@ fn writes() -> Vec<(&'static str, Call<()>)> {
                 before: None,
                 retargeted: Vec::new(),
                 rows: vec![row],
+                by_hand: Default::default(),
             },
         }
     }

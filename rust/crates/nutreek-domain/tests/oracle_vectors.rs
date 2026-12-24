@@ -170,6 +170,16 @@ fn meals(v: &Value) -> Vec<Meal> {
     list(v).iter().map(meal).collect()
 }
 
+/// Go leaves the variations of a recipe out of what there is to buy (DV-52): so its answers are for
+/// the meals without them.
+fn without_variations(meals: &mut [Meal]) {
+    for item in meals.iter_mut().flat_map(|m| &mut m.items) {
+        if let Food::Recipe { customizations, .. } = &mut item.food {
+            *customizations = None;
+        }
+    }
+}
+
 #[test]
 fn macros_match_the_oracle() {
     vectors("macros.FromIngredient", |i, out| {
@@ -424,7 +434,9 @@ fn household_matches_the_oracle() {
     });
     vectors("household.Person.Needs", |i, out| {
         let mut got = BTreeMap::new();
-        person(&i["person"]).needs(&meals(&i["meals"]), &mut got);
+        let mut meals = meals(&i["meals"]);
+        without_variations(&mut meals);
+        person(&i["person"]).needs(&meals, &mut got);
         let want: BTreeMap<_, _> = by_id(out).collect();
         assert!(got.keys().eq(want.keys()));
         for (got, want) in got.values().zip(want.values()) {

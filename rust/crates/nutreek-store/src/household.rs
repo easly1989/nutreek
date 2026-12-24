@@ -159,6 +159,13 @@ pub fn clear_quantity(tx: &Write<'_>, user: UserId, person: i64, item: i64) -> R
     Ok(())
 }
 
+/// The row of a week changed unit: what was set by hand is `factor` times as much in the new one.
+pub(crate) fn convert_quantities(tx: &Write<'_>, item: i64, factor: f64) -> Result<()> {
+    let sql = "UPDATE household_item_quantities SET quantity = quantity * ? WHERE meal_item_id = ?";
+    exec(tx, sql, params![factor, item])?;
+    Ok(())
+}
+
 pub fn set_skip(tx: &Write<'_>, user: UserId, person: i64, meal: i64, skip: bool) -> Result<()> {
     owns_meal(tx, user, person, meal)?;
     let sql = if skip {

@@ -99,17 +99,11 @@ impl Person {
                 if q <= 0.0 {
                     continue;
                 }
-                match &item.food {
-                    Food::Ingredient(i) => {
-                        *into.entry(i.id).or_default() += i.grams(q, item.pieces);
-                    }
-                    Food::Recipe { recipe, .. } if recipe.servings > 0 => {
-                        let scale = q / recipe.servings as f64;
-                        for row in &recipe.rows {
-                            *into.entry(row.ingredient.id).or_default() += row.grams() * scale;
-                        }
-                    }
-                    _ => {}
+                if let Some(i) = item.ingredient() {
+                    *into.entry(i.id).or_default() += i.grams(q, item.pieces);
+                }
+                for (i, grams) in item.ingredients_for(q) {
+                    *into.entry(i.id).or_default() += grams;
                 }
             }
         }

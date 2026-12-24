@@ -640,6 +640,7 @@ fn shopping_lists() {
         let new = |ingredient, quantity| NewItem {
             ingredient,
             quantity,
+            by_hand: Default::default(),
             checked: false,
             ignored: false,
         };
@@ -1310,6 +1311,7 @@ fn reads_run_a_fixed_number_of_statements() {
                 items.push(NewItem {
                     ingredient,
                     quantity: 1.0,
+                    by_hand: Default::default(),
                     checked: false,
                     ignored: false,
                 });

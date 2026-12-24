@@ -6,7 +6,7 @@ use std::fmt;
 use crate::float::go_int;
 use crate::household::Person;
 use crate::number::parse_float;
-use crate::nutrition::{Food, Ingredient, Meal, Unit};
+use crate::nutrition::{Ingredient, Meal, Unit};
 use crate::stores::Measure;
 use crate::text::{lower, required, same_fold};
 
@@ -34,8 +34,8 @@ impl Needs {
     }
 
     /// What the weeks need for the owner and for `people`, by id. A meal with cheats is already
-    /// eaten; the variations of a recipe do not count (DV-12). `merges` are the ingredients the
-    /// user counts as another one.
+    /// eaten; the variations of a recipe count, as in the calories (DV-52). `merges` are the
+    /// ingredients the user counts as another one.
     pub fn new<'a>(
         weeks: impl IntoIterator<Item = &'a [Vec<Meal>; 7]>,
         people: &[(i64, Person)],
@@ -61,15 +61,11 @@ impl Needs {
     fn add_owner(&mut self, week: &[Vec<Meal>; 7]) {
         let meals = week.iter().flatten().filter(|m| m.cheats.is_empty());
         for item in meals.flat_map(|m| &m.items).filter(|i| !i.owner_skip) {
-            match &item.food {
-                Food::Ingredient(i) => self.add(i.id, 0, i.grams(item.quantity, item.pieces)),
-                Food::Recipe { recipe, .. } if recipe.servings > 0 => {
-                    let scale = item.quantity / recipe.servings as f64;
-                    for row in &recipe.rows {
-                        self.add(row.ingredient.id, 0, row.grams() * scale);
-                    }
-                }
-                _ => {}
+            if let Some(i) = item.ingredient() {
+                self.add(i.id, 0, i.grams(item.quantity, item.pieces));
+            }
+            for (i, grams) in item.scaled_ingredients() {
+                self.add(i.id, 0, grams);
             }
         }
     }
@@ -96,7 +92,7 @@ impl Needs {
 
 /// The end of the chain of merges that starts at `from`: 8 steps after the first, or up to where
 /// it would come back to `from`.
-fn merge_target(merges: &BTreeMap<i64, i64>, from: i64) -> i64 {
+pub fn merge_target(merges: &BTreeMap<i64, i64>, from: i64) -> i64 {
     let mut to = merges.get(&from).copied().unwrap_or(from);
     for _ in 0..8 {
         match merges.get(&to) {
@@ -105,6 +101,53 @@ fn merge_target(merges: &BTreeMap<i64, i64>, from: i64) -> i64 {
         }
     }
     to
+}
+
+/// What the user changed by hand of a row of the meals. It stays when the list is worked out again
+/// (DV-51).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ByHand {
+    /// The row less what the meals need: corrections, what is at home, and `typed`.
+    pub change: f64,
+    /// What the items typed by hand added. It stays also when the meals need nothing any more.
+    pub typed: f64,
+}
+
+impl ByHand {
+    #[must_use]
+    pub fn plus(self, o: Self) -> Self {
+        Self {
+            change: self.change + o.change,
+            typed: self.typed + o.typed,
+        }
+    }
+
+    #[must_use]
+    pub fn minus(self, o: Self) -> Self {
+        Self {
+            change: self.change - o.change,
+            typed: (self.typed - o.typed).max(0.0),
+        }
+    }
+
+    /// The row when the meals need `needed`: its quantity, what of it is by hand, and whether to set
+    /// it aside because what is at home covers it, as [`check_before_shopping`] does. `None` for no row.
+    pub fn row(self, needed: f64) -> Option<(f64, Self, bool)> {
+        if needed <= 0.0 {
+            let q = self.change.min(self.typed);
+            let only = Self {
+                change: q,
+                typed: q,
+            };
+            return (q > 0.005).then_some((q, only, false));
+        }
+        let q = needed + self.change;
+        Some(if self.change >= 0.0 || q > 0.05 {
+            (q, self, false)
+        } else {
+            (needed, Self::default(), true)
+        })
+    }
 }
 
 /// A row keeps its tick when a new generation leaves its quantity as it was.
