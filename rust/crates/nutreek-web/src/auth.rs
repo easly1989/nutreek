@@ -17,11 +17,13 @@ use jiff::Timestamp;
 use nutreek_domain::format::Lang;
 use nutreek_domain::password::{self, BadLength};
 use nutreek_domain::{i18n, mail};
+use nutreek_store::login_failures::{self, Counter};
 use nutreek_store::users::User;
-use nutreek_store::{Error, What, login_failures, sessions, two_factor, users};
+use nutreek_store::{Error, What, sessions, two_factor, users};
 
 use crate::api::CurrentUser;
 use crate::cookies::{Appearance, Fields};
+use crate::devices::Devices;
 use crate::escape::filters;
 use crate::layers::{log_path, see_other, text};
 use crate::log::{Level, log};
@@ -36,6 +38,7 @@ pub(crate) struct Visit {
     user: Option<Arc<User>>,
     session: Option<Arc<str>>,
     csrf: csrf::Token,
+    devices: Devices,
     lang: Lang,
     look: Appearance,
     path: String,
@@ -55,6 +58,7 @@ impl FromRequestParts<Arc<App>> for Visit {
             csrf: *known
                 .get()
                 .expect("the layer of the tokens is around every route"),
+            devices: Devices::of(&parts.headers),
             look: Appearance::of(&parts.headers),
             // As typed: the routes are looked up without a slash at the end, and Go shows it.
             path: known
@@ -285,33 +289,43 @@ pub(crate) async fn login(
         Ok(turn) => turn,
         Err(e) => return visit.failed(&app, &e).await,
     };
-    let typed = email.clone();
-    let find = app.db.write(move |tx| {
-        if !login_failures::begin(tx, &typed, Timestamp::now())? {
-            return Ok(None);
-        }
-        let user = match users::by_email(tx, &typed) {
-            Err(Error::NotFound(What::User)) => None,
-            user => Some(user?),
-        };
-        Ok(Some(user))
-    });
     let found = if email.len() > mail::MAX_ADDRESS {
         Ok(Some(None)) // nobody has it (DV-73): not worth a call to the database
     } else {
+        let typed = email.clone();
+        let device = visit.devices.find(&app.keys, &typed, Timestamp::now());
+        let find = app.db.write(move |tx| {
+            let find = || match users::by_email(tx, &typed) {
+                Err(Error::NotFound(What::User)) => Ok(None),
+                user => user.map(Some),
+            };
+            // A browser that signed in before has a count of its own. For every other one that of the
+            // email comes first, and nothing is looked up when it has to wait.
+            let known = match device {
+                Some(device) => find()?
+                    .filter(|u| password::stamp(&u.password_hash) == device.stamp)
+                    .map(|_| Counter::device(&device.id)),
+                None => None,
+            };
+            let counter = known.unwrap_or_else(|| Counter::email(&typed));
+            if !login_failures::begin(tx, &counter, Timestamp::now())? {
+                return Ok(None);
+            }
+            Ok(Some(find()?.map(|user| (user, counter))))
+        });
         find.await
     };
-    let user = match found {
-        Ok(Some(user)) => user,
+    let found = match found {
+        Ok(Some(found)) => found,
         Ok(None) => return too_many("too many wrong passwords for the account").await,
         Err(e) => return visit.failed(&app, &e).await,
     };
-    let hash = user.as_ref().map(|u| u.password_hash.clone());
+    let hash = found.as_ref().map(|(u, _)| u.password_hash.clone());
     let right = match app.passwords.verify(turn, given, hash).await {
         Ok(right) => right,
         Err(_) => return visit.failed(&app, &Error::Invalid("password hash")).await,
     };
-    let Some(user) = user.filter(|_| right) else {
+    let Some((user, counter)) = found.filter(|_| right) else {
         event(
             Level::Warn,
             "sign-in refused",
@@ -326,14 +340,15 @@ pub(crate) async fn login(
 
     let fresh = app.keys.fresh();
     let (old, new) = (visit.session.clone(), fresh.hash.clone());
+    let stamp = password::stamp(&user.password_hash);
+    let stamped = stamp.clone();
     let done = app.db.write(move |tx| {
-        login_failures::clear(tx, &email)?;
+        login_failures::clear(tx, &counter)?;
         let id = nutreek_domain::id::UserId::new(user.id).ok_or(Error::NotFound(What::User))?;
         if two_factor::get(tx, id)?.is_on() {
             return Ok(None);
         }
-        let stamp = password::stamp(&user.password_hash);
-        let seconds = sessions::sign_in(tx, old.as_deref(), &new, id, &stamp, Timestamp::now())?;
+        let seconds = sessions::sign_in(tx, old.as_deref(), &new, id, &stamped, Timestamp::now())?;
         sessions::put(tx, &new, "flash", "auth.flash.logged_in")?;
         Ok(Some((id, seconds)))
     });
@@ -342,6 +357,7 @@ pub(crate) async fn login(
             log(Level::Info, "signed in", &[("user_id", id.get().into())]);
             let mut res = see_other("/");
             fresh.set(&app, &mut res, seconds);
+            visit.devices.remember(&app, &mut res, &email, &stamp);
             res
         }
         // The second step is not built yet: nobody passes without it.
@@ -396,10 +412,11 @@ pub(crate) async fn register(State(app): Shared, visit: Visit, form: Posted) -> 
     let fresh = app.keys.fresh();
     let (old, new) = (visit.session.clone(), fresh.hash.clone());
     let (address, called) = (email.clone(), name.clone());
+    let stamp = password::stamp(&hash);
+    let stamped = stamp.clone();
     let done = app.db.write(move |tx| {
         let id = users::create(tx, &address, &hash, &called)?;
-        let stamp = password::stamp(&hash);
-        let seconds = sessions::sign_in(tx, old.as_deref(), &new, id, &stamp, Timestamp::now())?;
+        let seconds = sessions::sign_in(tx, old.as_deref(), &new, id, &stamped, Timestamp::now())?;
         Ok((id, seconds))
     });
     match done.await {
@@ -407,6 +424,7 @@ pub(crate) async fn register(State(app): Shared, visit: Visit, form: Posted) -> 
             log(Level::Info, "registered", &[("user_id", id.get().into())]);
             let mut res = see_other("/onboarding");
             fresh.set(&app, &mut res, seconds);
+            visit.devices.remember(&app, &mut res, &email, &stamp);
             res
         }
         Err(Error::Taken(What::Email)) => visit.register(&app, "email_taken", &email, &name).await,

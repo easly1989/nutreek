@@ -86,7 +86,7 @@ Decided (OQ-09): the first UI reproduces the current DOM, classes and flows; the
 ### D-09 Sessions, CSRF, rate limits, route guards
 Behaviour is in `specs/auth.md`; tests in `10` section 6.
 
-- **Sessions**: a new table with a plain `user_id`, no foreign key, and the hash of the token. Go's `sessions` rows stay unread, so everyone logs in once (DV-10, decided). Cookie name, flags and lifetimes do not change: `nutreek_session`, HttpOnly, SameSite=Lax, Secure in prod, 30 days absolute, 7 days idle; demo 24 h and 2 h.
+- **Sessions**: a new table with a plain `user_id`, no foreign key, and the hash of the token. Go's `sessions` rows stay unread, so everyone logs in once (DV-10, decided). Cookie name, flags and lifetimes do not change: `nutreek_session`, HttpOnly, SameSite=Lax, Secure in prod, 30 days absolute, 7 days idle; demo 24 h and 2 h. A second cookie, `nutreek_device`, is new (DV-13; `11` s4.3).
 - **Everything else is read in Go's format**: bcrypt hashes, sealed TOTP secrets and store tokens, API token and recovery code hashes, passkey JSON, linked identities, push subscriptions, VAPID keys. Emails are trimmed and lowercased on create and lookup (DV-06).
 - **CSRF**: cookie `csrf_token` (HttpOnly, Lax, 12 h), masked token in header or form. The origin check looks at `Sec-Fetch-Site`, then `Origin`, then `Referer`.
 - **Guards**: a route is registered together with its guard (session and CSRF, Bearer, admin token, public and CSRF, public safe method). A mutating route without one must not compile or must fail at start. A test compares the routes and guards with `contract/routes.tsv`.

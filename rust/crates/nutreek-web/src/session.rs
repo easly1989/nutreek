@@ -25,7 +25,7 @@ const COOKIE: &str = "nutreek_session";
 /// `NUTREEK_SESSION_KEY` signs the cookie, so that a made-up one is refused without a look in the
 /// database, and hashes the token for its row. Another key signs everyone out. Without one (only in
 /// dev) the cookie is the bare token and its row has a plain hash: sessions outlive a restart there
-/// too.
+/// too. The key also signs the cookie of `devices.rs`, which nobody gets without one.
 pub(crate) struct Keys(Option<Hmac<Sha256>>);
 
 /// A token drawn for a sign-in: the cookie for the browser and the hash for the database.
@@ -43,8 +43,8 @@ impl Keys {
         Self(key.map(|k| Hmac::new_from_slice(k).expect("a key of any length")))
     }
 
-    /// The two uses of the key never give the same bytes.
-    fn mac(&self, purpose: &str, token: &str) -> Option<Hmac<Sha256>> {
+    /// The uses of the key never give the same bytes: "row:", "cookie:" and "device:".
+    pub fn mac(&self, purpose: &str, token: impl AsRef<[u8]>) -> Option<Hmac<Sha256>> {
         let mac = self.0.clone()?;
         Some(mac.chain_update(purpose).chain_update(token))
     }

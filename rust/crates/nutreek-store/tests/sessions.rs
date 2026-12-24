@@ -4,7 +4,8 @@ mod common;
 
 use common::{accounts, fresh};
 use jiff::{SignedDuration, Timestamp};
-use nutreek_store::{Db, Options, login_failures, sessions, users};
+use nutreek_store::login_failures::{self, Counter};
+use nutreek_store::{Db, Options, sessions, users};
 
 const DAY: i64 = 24 * 3600;
 
@@ -103,12 +104,16 @@ fn a_deleted_account_has_no_session_left() {
         for (hash, user) in [("phone", alice), ("desk", alice), ("other", bob)] {
             sessions::sign_in(tx, None, hash, user, "s", at(0))?;
         }
-        assert!(login_failures::begin(tx, "alice@x.example", at(0))?);
+        assert!(login_failures::begin(
+            tx,
+            &Counter::email("alice@x.example"),
+            at(0)
+        )?);
         users::delete(tx, alice)?;
         for (hash, there) in [("phone", false), ("desk", false), ("other", true)] {
             assert_eq!(sessions::get(tx, hash, at(1))?.is_some(), there, "{hash}");
         }
-        login_failures::count(tx, "alice@x.example")
+        login_failures::count(tx, &Counter::email("alice@x.example"))
     });
     assert_eq!(done.unwrap(), 0);
 }
@@ -118,7 +123,8 @@ fn wrong_passwords_make_the_next_try_wait() {
     let (dir, db) = fresh();
     let (alice, _) = accounts(&db);
     let may = |db: &Db, email: &str, now| {
-        let may = db.write_blocking(|tx| login_failures::begin(tx, email, at(now)));
+        let may =
+            db.write_blocking(|tx| login_failures::begin(tx, &Counter::email(email), at(now)));
         may.unwrap()
     };
     for email in ["alice@x.example", "nobody@x.example"] {
@@ -144,7 +150,7 @@ fn wrong_passwords_make_the_next_try_wait() {
     done.unwrap();
     assert!(may(&db, "alice@x.example", 71));
     let count = |email: &str| {
-        db.read_blocking(|c| login_failures::count(c, email))
+        db.read_blocking(|c| login_failures::count(c, &Counter::email(email)))
             .unwrap()
     };
     assert_eq!(

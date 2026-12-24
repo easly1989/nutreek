@@ -129,6 +129,13 @@ Fixed window, in memory, per process. For key `k`:
 
 Middleware limiters answer 429 plain text; login, forgot and the second step render their page with 429. DV-13: in the rewrite wrong passwords are also counted per typed email, survive a restart, and after 10 make the next try wait.
 
+**Known browsers** (DV-13, new). Every answer that gives a session also sets the cookie `nutreek_device` (`Devices::remember` in `rust/crates/nutreek-web/src/devices.rs`); a password sign-in with a valid one for the typed email is counted by it and not by the email. Built for sign-in and registration. The slices to come must do the same:
+
+- second step (section 8): once the code is right, not after the password;
+- passkey (section 9) and SSO (section 10): with the session;
+- password reset (section 7): it gives no session, but who used the link has the mailbox: set it with the stamp of the new password. Otherwise the browser is unknown, since the old stamp is void;
+- password change (section 13): set it again with the new stamp, or the browser that made the change is unknown.
+
 **Client IP** (`:126-164`): peer not trusted -> peer. Else walk `X-Forwarded-For` from the right: an entry that does not parse -> peer; the first untrusted one -> that address (4-in-6 unmapped); all trusted -> the leftmost. Trusted = configured list, or loopback only when none is configured (`:187-198`); an empty variable counts as unset. `none` trusts nobody; a `/0` range is refused at startup (`internal/config/config.go:257-294`).
 **Bucket** (`:114-124`): IPv6 is grouped by /64; IPv4 is whole.
 

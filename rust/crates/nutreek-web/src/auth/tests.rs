@@ -201,6 +201,8 @@ async fn signing_in_and_out() {
     assert_eq!((done.status, &*done.location), (303, "/"));
     let cookie = done.sets("nutreek_session").unwrap();
     assert!(cookie.ends_with("; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax"));
+    let device = done.sets("nutreek_device").unwrap();
+    assert!(device.ends_with("; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax"));
     assert!(
         done.sets("csrf_token").is_none(),
         "the token of the forms stays"
@@ -222,6 +224,7 @@ async fn signing_in_and_out() {
     let out = phone.post("/logout", &[]).await;
     assert_eq!((out.status, &*out.location), (303, "/login"));
     assert!(out.sets("nutreek_session=;").unwrap().contains("Max-Age=0"));
+    assert!(out.sets("nutreek_device").is_none(), "it stays known");
     phone.cookies.insert("nutreek_session".into(), stolen);
     assert!(!phone.is_in().await && desk.is_in().await);
 }
@@ -416,8 +419,124 @@ async fn many_wrong_passwords() {
     assert_eq!(browser.login("ada@example.com", PASSWORD).await.status, 303);
     let count = app
         .db
-        .read_blocking(|c| login_failures::count(c, "ada@example.com"));
+        .read_blocking(|c| login_failures::count(c, &Counter::email("ada@example.com")));
     assert_eq!(count.unwrap(), 0);
+}
+
+/// Ten wrong passwords from a browser that never signed in.
+async fn lock(app: &Arc<App>, email: &str) {
+    let mut stranger = Browser::new(app);
+    for _ in 0..10 {
+        assert_eq!(stranger.login(email, "wrong").await.status, 401);
+    }
+    assert_eq!(stranger.login(email, PASSWORD).await.status, 429);
+}
+
+/// The count of the email, not of its browsers.
+fn wrong(app: &App, email: &str) -> i64 {
+    let count = app
+        .db
+        .read_blocking(|c| login_failures::count(c, &Counter::email(email)));
+    count.unwrap()
+}
+
+/// DV-13: who knows the email cannot keep its owner out of a browser that signed in before.
+#[tokio::test]
+async fn a_known_browser_has_its_own_count() {
+    let (_dir, app, _) = site(Settings::default());
+    let mut phone = Browser::new(&app);
+    phone.login("ada@example.com", PASSWORD).await;
+    phone.post("/logout", &[]).await;
+    lock(&app, "ada@example.com").await;
+    let page = phone.login(" ADA@example.com ", PASSWORD).await;
+    assert_eq!(page.status, 303);
+    assert_eq!(wrong(&app, "ada@example.com"), 10, "it clears its own");
+    phone.post("/logout", &[]).await;
+    let mut desk = Browser::new(&app);
+    assert_eq!(desk.login("ada@example.com", PASSWORD).await.status, 429);
+
+    // It has to wait after as many tries, and it alone.
+    write(&app, |tx| {
+        login_failures::clear(tx, &Counter::email("ada@example.com"))
+    });
+    for _ in 0..10 {
+        let page = phone.login("ada@example.com", "wrong").await;
+        assert_eq!(page.status, 401);
+    }
+    let runs = app.passwords.runs.load(Relaxed);
+    let page = phone.login("ada@example.com", PASSWORD).await;
+    assert_eq!(
+        (page.status, page.error()),
+        (429, &*error("too_many_attempts"))
+    );
+    assert_eq!(app.passwords.runs.load(Relaxed), runs);
+    assert_eq!(wrong(&app, "ada@example.com"), 0);
+    assert_eq!(desk.login("ada@example.com", PASSWORD).await.status, 303);
+}
+
+#[tokio::test]
+async fn another_password_makes_a_browser_unknown() {
+    let (_dir, app, ada) = site(Settings::default());
+    let mut phone = Browser::new(&app);
+    phone.login("ada@example.com", PASSWORD).await;
+    lock(&app, "ada@example.com").await;
+    assert_eq!(phone.login("ada@example.com", PASSWORD).await.status, 303);
+    // The same password with another salt has another stamp.
+    let hash = password::hash(PASSWORD, [2; 16]);
+    write(&app, |tx| users::set_password(tx, ada, &hash));
+    lock(&app, "ada@example.com").await;
+    assert_eq!(phone.login("ada@example.com", PASSWORD).await.status, 429);
+}
+
+#[tokio::test]
+async fn a_cookie_made_up_or_of_another_account_counts_as_none() {
+    let (_dir, app, ada) = site(Settings::default());
+    // With the same hash: only the email tells the two accounts apart.
+    let hash = write(&app, |tx| Ok(users::get(tx, ada)?.password_hash));
+    write(&app, |tx| {
+        users::create(tx, "bea@example.com", &hash, "Bea")
+    });
+    let mut tablet = Browser::new(&app);
+    tablet.login("bea@example.com", PASSWORD).await;
+    let of_bea = tablet.cookies["nutreek_device"].clone();
+    let mut forged = of_bea.clone().into_bytes();
+    forged[0] = if forged[0] == b'A' { b'E' } else { b'A' };
+    let forged = String::from_utf8(forged).unwrap();
+    lock(&app, "ada@example.com").await;
+    lock(&app, "bea@example.com").await;
+    for (i, email, cookie, want) in [
+        (1, "ada@example.com", &of_bea, 429),
+        (2, "bea@example.com", &forged, 429),
+        (3, "nobody@example.com", &of_bea, 401),
+        (4, "bea@example.com", &of_bea, 303),
+    ] {
+        let mut browser = Browser::new(&app);
+        browser.ip = [203, 0, 113, i];
+        let cookie = cookie.clone();
+        browser.cookies.insert("nutreek_device".into(), cookie);
+        let page = browser.login(email, PASSWORD).await;
+        assert_eq!(page.status, want, "{email}");
+    }
+    assert_eq!(wrong(&app, "nobody@example.com"), 1);
+}
+
+#[tokio::test]
+async fn two_accounts_on_one_browser() {
+    let (_dir, app, _) = site(Settings::default());
+    let mut tablet = Browser::new(&app);
+    let bea = [
+        ("email", "bea@example.com"),
+        ("display_name", "Bea"),
+        ("password", PASSWORD),
+    ];
+    assert_eq!(tablet.post("/register", &bea).await.status, 303);
+    let page = tablet.login("ada@example.com", PASSWORD).await;
+    assert_eq!(page.status, 303);
+    for email in ["ada@example.com", "bea@example.com"] {
+        lock(&app, email).await;
+        let page = tablet.login(email, PASSWORD).await;
+        assert_eq!(page.status, 303, "{email}");
+    }
 }
 
 #[tokio::test]
@@ -443,6 +562,7 @@ async fn a_second_factor_is_not_skipped() {
     let page = browser.login("ada@example.com", PASSWORD).await;
     assert_eq!(page.status, 501);
     assert!(page.sets("nutreek_session").is_none() && !browser.is_in().await);
+    assert!(page.sets("nutreek_device").is_none(), "nobody is in yet");
 }
 
 #[tokio::test]
@@ -734,7 +854,7 @@ async fn too_many_passwords_at_once() {
         assert!(page.body.contains(&title));
     }
     let left = write(&app, |tx| {
-        let failures = login_failures::count(tx, "ada@example.com")?;
+        let failures = login_failures::count(tx, &Counter::email("ada@example.com"))?;
         let bea = users::by_email(tx, "bea@example.com");
         Ok((failures, bea.is_ok()))
     });

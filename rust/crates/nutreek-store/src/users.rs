@@ -8,8 +8,9 @@ use nutreek_domain::progress::Targets;
 use rusqlite::{Connection, Row, params};
 
 use crate::error::found;
+use crate::login_failures::{self, Counter};
 use crate::row::{all, exec, first, insert, lower, opt_number, opt_time, time, value};
-use crate::{Error, Result, What, Write, ingredients, login_failures, recipes};
+use crate::{Error, Result, What, Write, ingredients, recipes};
 
 #[derive(Clone)]
 pub struct User {
@@ -113,7 +114,7 @@ fn user(r: &Row<'_>) -> rusqlite::Result<User> {
 const NOT_FOUND: Error = Error::NotFound(What::User);
 
 /// The form an address is saved and looked for in.
-pub(crate) fn address(email: &str) -> String {
+pub fn address(email: &str) -> String {
     lower(email.trim())
 }
 
@@ -197,7 +198,7 @@ pub fn set_coach(tx: &Write<'_>, id: UserId, coach: bool) -> Result<()> {
 pub fn set_password(tx: &Write<'_>, id: UserId, hash: &str) -> Result<()> {
     let sql = "UPDATE users SET password_hash = ? WHERE id = ?";
     set(tx, id, sql, hash)?;
-    login_failures::clear(tx, &get(tx, id)?.email)
+    login_failures::clear(tx, &Counter::email(&get(tx, id)?.email))
 }
 
 /// "" follows the browser.
@@ -246,7 +247,7 @@ pub fn delete(tx: &Write<'_>, id: UserId) -> Result<()> {
         [id.get()],
         |r| r.get::<_, String>(0),
     )? {
-        login_failures::clear(tx, &email)?;
+        login_failures::clear(tx, &Counter::email(&email))?;
     }
     let sql = "DELETE FROM user_sessions WHERE user_id = ?";
     exec(tx, sql, [id.get()])?;

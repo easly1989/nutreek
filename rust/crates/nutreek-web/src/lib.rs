@@ -10,6 +10,7 @@ mod auth;
 mod client;
 mod cookies;
 mod csrf;
+mod devices;
 pub mod escape;
 mod layers;
 pub mod log;

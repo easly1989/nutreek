@@ -82,9 +82,9 @@ const MIGRATIONS: &[Migration] = &[
           CREATE INDEX idx_user_sessions_user ON user_sessions(user_id);
           CREATE INDEX idx_user_sessions_expires ON user_sessions(expires_at);
           CREATE TABLE login_failures (
-              email_hash TEXT PRIMARY KEY,
-              failures   INTEGER NOT NULL,
-              last_at    INTEGER NOT NULL
+              counter  TEXT PRIMARY KEY,
+              failures INTEGER NOT NULL,
+              last_at  INTEGER NOT NULL
           );
           CREATE INDEX idx_login_failures_last ON login_failures(last_at);",
     },
