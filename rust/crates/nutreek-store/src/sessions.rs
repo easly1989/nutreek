@@ -54,8 +54,8 @@ pub fn get(c: &Connection, hash: &str, now: Timestamp) -> Result<Option<Session>
 }
 
 /// Starts the session `hash` of an account and gives the seconds it lasts. The one the browser had,
-/// `old`, ends and its data goes on in the new one: a token known before the sign-in is worth nothing
-/// after it.
+/// `old`, ends: a token known before the sign-in is worth nothing after it. Its data goes on in the
+/// new one, but not that of another account (DV-75).
 pub fn sign_in(
     tx: &Write<'_>,
     old: Option<&str>,
@@ -64,9 +64,10 @@ pub fn sign_in(
     stamp: &str,
     now: Timestamp,
 ) -> Result<i64> {
-    let sql =
-        "DELETE FROM user_sessions WHERE token_hash = ? RETURNING iif(expires_at > ?, data, '{}')";
-    let data: Option<String> = first(tx, sql, params![old, now.as_second()], |r| r.get(0))?;
+    let sql = "DELETE FROM user_sessions WHERE token_hash = ?
+               RETURNING iif(expires_at > ? AND ifnull(user_id, ?3) = ?3, data, '{}')";
+    let found = params![old, now.as_second(), user.get()];
+    let data: Option<String> = first(tx, sql, found, |r| r.get(0))?;
     let deadline = (now + LIFETIME).as_second();
     let expires = expiry(deadline, now);
     let sql = "INSERT INTO user_sessions (token_hash, user_id, password_stamp, deadline, expires_at, data)

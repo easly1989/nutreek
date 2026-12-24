@@ -1,13 +1,16 @@
 //! A browser that keeps its cookies, against the router with its layers. The passwords are made up.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::time::Duration;
 
-use axum::body::{Body, to_bytes};
+use axum::body::{Body, Bytes, HttpBody, to_bytes};
 use axum::extract::Request;
+use hyper::body::Frame;
 use nutreek_domain::id::UserId;
 use nutreek_store::{Db, Options, Write};
 use tempfile::TempDir;
+use tokio::time::timeout;
 use tower::ServiceExt as _;
 
 use super::*;
@@ -47,6 +50,7 @@ fn write<T>(app: &App, f: impl FnOnce(&Write<'_>) -> nutreek_store::Result<T>) -
 struct Page {
     status: u16,
     location: String,
+    retry_after: String,
     set: Vec<String>,
     body: String,
 }
@@ -108,6 +112,10 @@ impl<'a> Browser<'a> {
         let page = Page {
             status: res.status().as_u16(),
             location: res.headers().get("location").map_or_else(String::new, text),
+            retry_after: res
+                .headers()
+                .get("retry-after")
+                .map_or_else(String::new, text),
             set: res
                 .headers()
                 .get_all("set-cookie")
@@ -216,6 +224,52 @@ async fn signing_in_and_out() {
     assert!(out.sets("nutreek_session=;").unwrap().contains("Max-Age=0"));
     phone.cookies.insert("nutreek_session".into(), stolen);
     assert!(!phone.is_in().await && desk.is_in().await);
+}
+
+/// Go draws the layout of who is signed in around the errors of these forms; it is not built yet.
+#[tokio::test]
+async fn an_error_when_signed_in_has_no_signed_out_page() {
+    let (_dir, app, _) = site(Settings::default());
+    let mut browser = Browser::new(&app);
+    browser.login("ada@example.com", PASSWORD).await;
+    for path in ["/login", "/register"] {
+        let page = browser.post(path, &[]).await;
+        assert_eq!((page.status, &*page.body), (501, "not built yet\n"));
+    }
+    // The limit of the address too.
+    for i in 0..6 {
+        browser.ip = [192, 0, 2, 0];
+        let page = browser.login("ada@example.com", "wrong").await;
+        assert_eq!((page.status, &*page.body), (501, "not built yet\n"), "{i}");
+    }
+    assert!(browser.is_in().await);
+}
+
+/// The page knows the address as it was typed: with a slash it is neither of the two, as in Go.
+#[tokio::test]
+async fn a_slash_at_the_end_shows_in_the_page() {
+    let (_dir, app, _) = site(Settings::default());
+    let site = crate::wrap(crate::routes::router(&app), &crate::Proxies::default());
+    for (path, links) in [
+        ("/login", 1),
+        ("/login/", 2),
+        ("/register", 1),
+        ("/register/", 2),
+    ] {
+        let req = Request::get(path).body(Body::empty()).unwrap();
+        let res = site.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), 200, "{path}");
+        let body = to_bytes(res.into_body(), usize::MAX).await.unwrap();
+        let body = String::from_utf8(body.to_vec()).unwrap();
+        let next = format!("name=\"next\" value=\"{path}\"");
+        assert!(body.contains(&next), "{path}");
+        let header = [
+            "href=\"/login\" class=\"btn",
+            "href=\"/register\" class=\"btn",
+        ];
+        let shown = header.iter().filter(|link| body.contains(**link)).count();
+        assert_eq!(shown, links, "{path}");
+    }
 }
 
 /// A cookie put in the browser of somebody else before the sign-in must not be worth theirs.
@@ -369,8 +423,8 @@ async fn many_wrong_passwords() {
 #[tokio::test]
 async fn five_sign_ins_a_minute_from_an_address() {
     let (_dir, app, _) = site(Settings::default());
-    let mut browser = Browser::new(&app);
     for i in 0..6 {
+        let mut browser = Browser::new(&app);
         browser.ip = [192, 0, 2, 0];
         let page = browser.login("ada@example.com", PASSWORD).await;
         assert_eq!(page.status, if i < 5 { 303 } else { 429 });
@@ -505,36 +559,174 @@ async fn a_failure_has_its_page() {
     assert!(!page.body.contains("not a hash"));
 }
 
-/// Through all the layers: nothing around the check makes the limit smaller.
+/// A form of many pieces that counts those the server takes. Its length is declared or not.
+struct Counted {
+    pieces: Vec<Bytes>,
+    taken: Arc<AtomicUsize>,
+}
+
+impl HttpBody for Counted {
+    type Data = Bytes;
+    type Error = std::convert::Infallible;
+
+    fn poll_frame(
+        mut self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<Frame<Bytes>, Infallible>>> {
+        let piece = self.pieces.pop();
+        self.taken
+            .fetch_add(piece.as_ref().map_or(0, Bytes::len), Relaxed);
+        std::task::Poll::Ready(piece.map(|p| Ok(Frame::data(p))))
+    }
+}
+
+/// Through all the layers: only a file of somebody signed in may be big, nothing around the check
+/// makes that limit smaller, and what is refused is not read to its end (DV-44).
 #[tokio::test]
-async fn a_photo_at_the_limit_passes() {
+async fn how_much_is_read() {
+    const PIECE: usize = 64 << 10;
+    const SMALL: usize = 1 << 20;
+    const BIG: usize = 10 << 20;
     let (_dir, app, _) = site(Settings::default());
-    let mut browser = Browser::new(&app);
-    let form = browser.get("/login").await;
+    let mut stranger = Browser::new(&app);
+    let page = stranger.get("/login").await;
+    let token = page.token();
+    let mut ada = Browser::new(&app);
+    ada.cookies = stranger.cookies.clone();
+    ada.login("ada@example.com", PASSWORD).await;
+    let mut invented = Browser::new(&app);
+    invented.cookies = stranger.cookies.clone();
+    invented
+        .cookies
+        .insert("nutreek_session".into(), "invented.cookie".into());
+
     let head = "--b\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"a\"\r\n\r\n";
     let field = "\r\n--b\r\nContent-Disposition: form-data; name=\"csrf_token\"\r\n\r\n";
-    let body = |photo: usize, token: &str| {
-        let end = format!("{field}{token}\r\n--b--\r\n");
-        [head.as_bytes(), &vec![0xff; photo], end.as_bytes()].concat()
-    };
     let routes = crate::wrap(crate::routes::router(&app), &crate::Proxies::default());
-    for (photo, token, want) in [
-        (10 << 20, form.token(), 303),
-        (10 << 20, "x", 403),
-        (11 << 20, form.token(), 413),
+    // The most bytes that may be taken: a piece after the limit shows that there is more.
+    let (none, small, big) = (0, SMALL + PIECE, BIG + 2 * PIECE);
+    for (who, path, photo, token, declared, want, most) in [
+        (&ada, "/recipes/7/photo", BIG, token, true, 501, big),
+        (&ada, "/recipes/7/photo/", BIG, token, false, 501, big),
+        (&ada, "/week/2026-12-21/import", BIG, token, false, 501, big),
+        (&ada, "/recipes/7/photo", BIG, "x", false, 403, big),
+        (&ada, "/recipes/7/photo", 2 * BIG, token, true, 413, none),
+        (&ada, "/recipes/7/photo", 2 * BIG, token, false, 413, big),
+        (&ada, "/recipes/7", BIG, token, true, 413, none),
+        (&ada, "/recipes/7", BIG, token, false, 413, small),
+        (&stranger, "/recipes/7/photo", BIG, token, true, 413, none),
+        (&stranger, "/recipes/7/photo", BIG, token, false, 413, small),
+        (&invented, "/recipes/7/photo", BIG, token, false, 413, small),
+        (&stranger, "/language", 900 << 10, token, true, 303, small),
+        (&stranger, "/language", BIG, token, false, 413, small),
+        (&stranger, "/login", BIG, token, false, 413, small),
+        // Nobody looks whether the token is there.
+        (&stranger, "/none", 1000, token, true, 404, none),
+        (&stranger, "/none", BIG, token, false, 404, none),
+        (&ada, "/none", BIG, token, false, 404, none),
+        (&ada, "/api/v1/none", BIG, token, false, 404, none),
+        (&ada, "/recipes/7/photo/none", BIG, token, false, 404, none),
     ] {
-        let req = Request::post("/language")
+        let end = format!("{field}{token}\r\n--b--\r\n");
+        let form = Bytes::from([head.as_bytes(), &vec![0xff; photo], end.as_bytes()].concat());
+        let cookies = who.cookies.iter().map(|(n, v)| format!("{n}={v}"));
+        let mut req = Request::post(path)
             .header("host", "a.example")
             .header("origin", "http://a.example")
             .header("content-type", "multipart/form-data; boundary=b")
-            .header(
-                "cookie",
-                format!("csrf_token={}", browser.cookies["csrf_token"]),
-            )
-            .body(Body::from(body(photo, token)));
-        let res = routes.clone().oneshot(req.unwrap()).await.unwrap();
-        assert_eq!(res.status().as_u16(), want, "{photo}");
+            .header("cookie", cookies.collect::<Vec<_>>().join("; "));
+        if declared {
+            req = req.header("content-length", form.len());
+        }
+        let pieces = (0..form.len()).step_by(PIECE);
+        let pieces = pieces.map(|at| form.slice(at..form.len().min(at + PIECE)));
+        let taken = Arc::new(AtomicUsize::new(0));
+        let body = Counted {
+            pieces: pieces.rev().collect(),
+            taken: taken.clone(),
+        };
+        let req = req.body(Body::new(body)).unwrap();
+        let res = routes.clone().oneshot(req).await.unwrap();
+        let taken = taken.load(Relaxed);
+        let what = format!("{path}, {photo} bytes, declared {declared}");
+        assert_eq!(res.status().as_u16(), want, "{what}");
+        assert!(taken <= most, "{what}: {taken} taken");
     }
+}
+
+/// DV-73: an address that long is nobody's.
+#[tokio::test]
+async fn an_email_that_is_too_long() {
+    let (_dir, app, _) = site(Settings::default());
+    let mut browser = Browser::new(&app);
+    let longest = format!("{}@example.com", "a".repeat(254 - 12));
+    let long = format!("a{longest}");
+    let form = |email| {
+        [
+            ("email", email),
+            ("display_name", "Bea"),
+            ("password", PASSWORD),
+        ]
+    };
+    let page = browser.post("/register", &form(&long)).await;
+    assert_eq!((page.status, page.error()), (422, &*error("email_invalid")));
+    let page = browser.post("/register", &form(&longest)).await;
+    assert_eq!(page.status, 303);
+
+    let rows = || {
+        let sql = "SELECT count(*) FROM login_failures";
+        write(
+            &app,
+            |tx| Ok(tx.query_row(sql, [], |r| r.get::<_, i64>(0))?),
+        )
+    };
+    let runs = app.passwords.runs.load(Relaxed);
+    let mut visitor = Browser::new(&app);
+    for _ in 0..12 {
+        let page = visitor.login(&long, PASSWORD).await;
+        assert_eq!(
+            (page.status, page.error()),
+            (401, &*error("invalid_credentials"))
+        );
+    }
+    assert_eq!(app.passwords.runs.load(Relaxed), runs + 12, "as much work");
+    assert_eq!(rows(), 0, "nothing to count, and nothing to store");
+    assert_eq!(visitor.login(&longest, PASSWORD).await.status, 303);
+}
+
+/// DV-74: who does not get a turn is told to come back, and it was no wrong password.
+#[tokio::test]
+async fn too_many_passwords_at_once() {
+    let (_dir, app, _) = site(Settings::default());
+    let mut turns = Vec::new();
+    while let Ok(turn) = timeout(Duration::from_millis(50), app.passwords.turn()).await {
+        turns.push(turn.unwrap());
+    }
+    let form = [
+        ("email", "bea@example.com"),
+        ("display_name", "Bea"),
+        ("password", PASSWORD),
+    ];
+    let start = Instant::now();
+    let (mut one, mut other) = (Browser::new(&app), Browser::new(&app));
+    let (login, register) = tokio::join!(
+        one.login("ada@example.com", "wrong"),
+        other.post("/register", &form)
+    );
+    assert!((5.0..15.0).contains(&start.elapsed().as_secs_f64()));
+    for page in [login, register] {
+        assert_eq!((page.status, &*page.retry_after), (503, "5"));
+        let title = i18n::t(Lang::En, "layout.error.server_title");
+        assert!(page.body.contains(&title));
+    }
+    let left = write(&app, |tx| {
+        let failures = login_failures::count(tx, "ada@example.com")?;
+        let bea = users::by_email(tx, "bea@example.com");
+        Ok((failures, bea.is_ok()))
+    });
+    assert_eq!(left, (0, false), "nothing is written");
+    drop(turns);
+    assert_eq!(one.login("ada@example.com", PASSWORD).await.status, 303);
 }
 
 /// Signed in or not, without the token of the forms nothing changes; with it every route goes on.

@@ -27,8 +27,11 @@ pub fn is_server(host: &str, port: i64) -> bool {
     !host.is_empty() && (1..=65535).contains(&port)
 }
 
+/// The bytes of the longest address mail can be sent to (RFC 5321, DV-73).
+pub const MAX_ADDRESS: usize = 254;
+
 /// Whether `s` is an address and nothing else, as `ada@example.com`: no name before it, no quotes, no
-/// address in digits (DV-69). Letters of any alphabet are allowed, as in Go.
+/// address in digits (DV-69), not too long. Letters of any alphabet are allowed, as in Go.
 pub fn is_address(s: &str) -> bool {
     let word = |part: &str| {
         let odd = |c: char| {
@@ -36,8 +39,9 @@ pub fn is_address(s: &str) -> bool {
         };
         !part.is_empty() && !part.contains(odd)
     };
-    s.split_once('@')
-        .is_some_and(|(local, domain)| local.split('.').chain(domain.split('.')).all(word))
+    s.len() <= MAX_ADDRESS
+        && s.split_once('@')
+            .is_some_and(|(local, domain)| local.split('.').chain(domain.split('.')).all(word))
 }
 
 /// A line break could add headers of its own.
@@ -70,6 +74,8 @@ mod tests {
             "a.@x",
             "a@x.",
             "a b@x",
+            "a\u{a0}b@example.com",
+            "a\u{85}b@example.com",
             "a@x\n",
             "Ada <ada@example.com>",
             "<ada@example.com>",
@@ -78,6 +84,11 @@ mod tests {
             "a@[1.2.3.4]",
         ] {
             assert!(!is_address(bad), "{bad:?}");
+        }
+        // Bytes count, not letters.
+        for (letter, most) in [("a", 250), ("è", 125)] {
+            let long = |n| format!("{}@x.y", letter.repeat(n));
+            assert!(is_address(&long(most)) && !is_address(&long(most + 1)));
         }
     }
 

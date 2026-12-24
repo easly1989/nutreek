@@ -19,7 +19,7 @@ const ADMIN: &[Guard] = &[Limit(Admin), AdminToken];
 pub(super) const API: &[Guard] = &[ApiToken, Feature("api_access")];
 
 /// The guards run from the left. CSRF is not among them: it is checked for every request that is
-/// not a read, before the route is looked up.
+/// not a read, before them.
 #[rustfmt::skip]
 pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("GET", "/", OPEN, Always, |m| on(m, auth::home)),

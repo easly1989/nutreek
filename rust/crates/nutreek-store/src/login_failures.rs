@@ -15,7 +15,9 @@ const FREE: i64 = 10;
 const FORGET: SignedDuration = SignedDuration::from_hours(24);
 
 /// The seconds to wait after `failures`: a minute after the tenth, then twice as much each time, up
-/// to a quarter of an hour. Never for ever, or anybody could lock somebody else out.
+/// to a quarter of an hour. Each wait ends by itself, but who knows the email can start the next one
+/// with a wrong password every time, and so keep its password sign-in closed: a risk the owner
+/// accepted (DV-13).
 fn wait(failures: i64) -> i64 {
     match failures - FREE {
         ..0 => 0,
@@ -36,7 +38,7 @@ pub fn begin(tx: &Write<'_>, email: &str, now: Timestamp) -> Result<bool> {
     let row: Option<(i64, i64)> =
         first(tx, sql, params![key, since], |r| Ok((r.get(0)?, r.get(1)?)))?;
     let (failures, last) = row.unwrap_or_default();
-    // Not before `last` either: a clock that was put back must not lock anybody out.
+    // Not before `last` either: a clock that was put back must not make anybody wait.
     if (last..last + wait(failures)).contains(&now.as_second()) {
         return Ok(false);
     }

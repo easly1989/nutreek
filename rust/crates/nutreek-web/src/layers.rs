@@ -22,8 +22,11 @@ use tower_http::compression::{CompressionLayer, Predicate};
 use crate::log::{Level, log};
 use crate::{Client, Proxies, assets};
 
-/// The biggest body of any request: a photo of 10 MiB and the rest of its form (DV-44).
-pub(crate) const MAX_BODY: u64 = (10 << 20) + (64 << 10);
+/// The biggest body of all: a photo of 10 MiB and the rest of its form. Only the routes that take a
+/// file go up to it, for who is signed in (DV-44, `csrf.rs`).
+pub(crate) const MAX_BODY: usize = (10 << 20) + (64 << 10);
+/// The biggest one of the other requests.
+pub(crate) const SMALL_BODY: usize = 1 << 20;
 
 const HEADERS: [(&str, &str); 5] = [
     ("x-frame-options", "DENY"),
@@ -52,7 +55,7 @@ pub fn wrap(routes: Router, proxies: &Proxies) -> Router {
                 .quality(CompressionLevel::Precise(5))
                 .compress_when(Text),
         )
-        // axum's own limit, 2 MiB: the one of `shell` holds.
+        // axum's own limit, 2 MiB: those of `csrf.rs` and `shell` hold.
         .layer(DefaultBodyLimit::disable())
         .layer(from_fn_with_state(Arc::new(proxies.clone()), shell));
     // Around the router: a layer added to it runs after the route is chosen.
@@ -93,13 +96,9 @@ async fn shell(State(proxies): State<Arc<Proxies>>, mut req: Request, next: Next
     if req.headers().contains_key(RANGE) {
         req.headers_mut().remove(ACCEPT_ENCODING);
     }
-    let length = req.headers().get(CONTENT_LENGTH);
-    let length = length.and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
-    let mut res = if length.is_some_and(|n| n > MAX_BODY) {
-        text(StatusCode::PAYLOAD_TOO_LARGE, "Request Entity Too Large")
-    } else {
-        let limit = |body| Body::new(Limited::new(body, MAX_BODY as usize));
-        next.run(req.map(limit)).await
+    let mut res = match capped(req, MAX_BODY) {
+        Ok(req) => next.run(req).await,
+        Err(refusal) => refusal,
     };
 
     let headers = res.headers_mut();
@@ -115,6 +114,21 @@ async fn shell(State(proxies): State<Arc<Proxies>>, mut req: Request, next: Next
     }
     headers.insert("x-request-id", id);
     res
+}
+
+/// The request with a body that ends in an error after `max` bytes; refused at once when it declares
+/// more.
+pub(crate) fn capped(req: Request, max: usize) -> Result<Request, Response> {
+    let length = req.headers().get(CONTENT_LENGTH);
+    let length = length.and_then(|v| v.to_str().ok()?.parse::<usize>().ok());
+    if length.is_some_and(|n| n > max) {
+        return Err(too_large());
+    }
+    Ok(req.map(|body| Body::new(Limited::new(body, max))))
+}
+
+pub(crate) fn too_large() -> Response {
+    text(StatusCode::PAYLOAD_TOO_LARGE, "Request Entity Too Large")
 }
 
 #[derive(Clone)]

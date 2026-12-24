@@ -156,7 +156,7 @@ Quirks: success does not reset the limiter (`:157-159`); a POST from someone alr
 
 Checks in order, each 422 with the form: required fields; `mail.ParseAddress`; display name <= 64 **bytes** (`:222`); password length; duplicate email -> `auth.error.email_taken`. Then `RenewToken`, sign in, 303 `/onboarding`.
 
-Defect: `ParseAddress` also accepts `Name <user@example.test>` and the **raw** string, lowercased, is what gets stored (`:218`, `db/users.go:34`). DV-06 keeps the normalisation; DV-07 keeps registration open by default; DV-69 takes only the address.
+Defect: `ParseAddress` also accepts `Name <user@example.test>` and the **raw** string, lowercased, is what gets stored (`:218`, `db/users.go:34`). DV-06 keeps the normalisation; DV-07 keeps registration open by default; DV-69 takes only the address, DV-73 at most 254 bytes of it.
 
 ### 6.3 POST `/logout` (`:268-274`)
 

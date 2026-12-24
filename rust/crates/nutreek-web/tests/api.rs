@@ -275,7 +275,7 @@ async fn too_many_writes() {
     hold.await.unwrap().unwrap();
 }
 
-/// DV-44 is the only cap: bodies above the 2 MiB of axum are read.
+/// DV-44: a token of the API is no reason to hold more.
 #[tokio::test]
 async fn a_big_body() {
     let site = site(Settings::default());
@@ -283,9 +283,9 @@ async fn a_big_body() {
         let more = "a".repeat(size);
         format!(r#"{{"date":"2026-12-24","amount_ml":1,"more":"{more}"}}"#)
     };
-    assert_eq!(site.post("/api/v1/water", &body(3 << 20)).await.0, 201);
+    assert_eq!(site.post("/api/v1/water", &body(1000 << 10)).await.0, 201);
     // Without a declared length: cut off while it is read.
-    assert_eq!(site.post("/api/v1/water", &body(11 << 20)).await.0, 400);
+    assert_eq!(site.post("/api/v1/water", &body(1 << 20)).await.0, 400);
 }
 
 async fn health(app: &Router, path: &str) -> (u16, String) {

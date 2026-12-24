@@ -85,7 +85,8 @@ const MIGRATIONS: &[Migration] = &[
               email_hash TEXT PRIMARY KEY,
               failures   INTEGER NOT NULL,
               last_at    INTEGER NOT NULL
-          );",
+          );
+          CREATE INDEX idx_login_failures_last ON login_failures(last_at);",
     },
 ];
 

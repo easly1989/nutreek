@@ -105,8 +105,9 @@ pub(crate) fn router(app: &Shared) -> Router {
     let routes = routes.map(|r| (r.0, r.1));
     assemble(routes, build, |api| api.layer(guards(API)))
         .fallback(async || not_found())
-        .layer(from_fn_with_state(app.clone(), session::load))
+        // Inside the session: who is signed in may send a file.
         .layer(from_fn_with_state(app.clone(), csrf::check))
+        .layer(from_fn_with_state(app.clone(), session::load))
         .with_state(app.clone())
 }
 

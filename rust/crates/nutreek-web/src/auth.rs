@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use askama::Template;
 use axum::extract::rejection::FormRejection;
-use axum::extract::{FromRequestParts, State};
+use axum::extract::{FromRequestParts, OriginalUri, State};
 use axum::http::header::RETRY_AFTER;
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
@@ -56,7 +56,12 @@ impl FromRequestParts<Arc<App>> for Visit {
                 .get()
                 .expect("the layer of the tokens is around every route"),
             look: Appearance::of(&parts.headers),
-            path: parts.uri.path().to_owned(),
+            // As typed: the routes are looked up without a slash at the end, and Go shows it.
+            path: known
+                .get()
+                .map_or(&parts.uri, |OriginalUri(uri)| uri)
+                .path()
+                .to_owned(),
         })
     }
 }
@@ -161,30 +166,34 @@ impl Visit {
         text(StatusCode::INTERNAL_SERVER_ERROR, &message)
     }
 
-    /// The page of a failure. Too many writes waiting is one that passes (DV-42).
+    /// The page of a failure. Too many writes or passwords waiting is one that passes (DV-42, DV-74).
     async fn failed(&self, app: &App, e: &Error) -> Response {
         let fields = [
             ("err", e.to_string().into()),
             ("path", log_path(&self.path).into()),
         ];
         log(Level::Error, "server error", &fields);
-        if self.user.is_some() {
+        let mut res = if self.user.is_some() {
             // Its page has the layout of who is signed in, which comes with the week (P11).
-            return self.plain_error(e);
-        }
-        let page = ServerError {
-            f: self.frame(app).await,
+            self.plain_error(e)
+        } else {
+            let page = ServerError {
+                f: self.frame(app).await,
+            };
+            self.page(StatusCode::INTERNAL_SERVER_ERROR, &page)
         };
         if matches!(e, Error::Busy) {
-            let mut res = self.page(StatusCode::SERVICE_UNAVAILABLE, &page);
+            *res.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
             let wait = HeaderValue::from_static("5");
             res.headers_mut().insert(RETRY_AFTER, wait);
-            return res;
         }
-        self.page(StatusCode::INTERNAL_SERVER_ERROR, &page)
+        res
     }
 
     async fn login(&self, app: &App, status: StatusCode, error: &str, email: &str) -> Response {
+        if self.user.is_some() {
+            return not_built();
+        }
         let page = Login {
             f: self.frame(app).await,
             error: self.error(error),
@@ -197,6 +206,9 @@ impl Visit {
     }
 
     async fn register(&self, app: &App, error: &str, email: &str, name: &str) -> Response {
+        if self.user.is_some() {
+            return not_built();
+        }
         let page = Register {
             f: self.frame(app).await,
             error: self.error(error),
@@ -219,6 +231,11 @@ impl Visit {
     }
 }
 
+/// The week and the layout around the pages of who is signed in come with P11.
+fn not_built() -> Response {
+    text(StatusCode::NOT_IMPLEMENTED, "not built yet")
+}
+
 /// Never the email: only who asked and why the answer was no.
 fn event(level: Level, what: &str, client: Client, why: &str) {
     let fields = [("ip", client.ip.to_string().into()), ("reason", why.into())];
@@ -227,8 +244,7 @@ fn event(level: Level, what: &str, client: Client, why: &str) {
 
 pub(crate) async fn home(State(app): Shared, visit: Visit) -> Response {
     if visit.user.is_some() {
-        // The week comes with P11.
-        return text(StatusCode::NOT_IMPLEMENTED, "not built yet");
+        return not_built();
     }
     let page = Home {
         f: visit.frame(&app).await,
@@ -260,8 +276,13 @@ pub(crate) async fn login(
     let fields = Fields::from(form);
     let email = fields.get("email").trim().to_owned();
 
+    // Before the try is counted: one that is refused here was none.
+    let turn = match app.passwords.turn().await {
+        Ok(turn) => turn,
+        Err(e) => return visit.failed(&app, &e).await,
+    };
     let typed = email.clone();
-    let found = app.db.write(move |tx| {
+    let find = app.db.write(move |tx| {
         if !login_failures::begin(tx, &typed, Timestamp::now())? {
             return Ok(None);
         }
@@ -271,14 +292,19 @@ pub(crate) async fn login(
         };
         Ok(Some(user))
     });
-    let user = match found.await {
+    let found = if email.len() > mail::MAX_ADDRESS {
+        Ok(Some(None)) // nobody has it (DV-73): not worth a call to the database
+    } else {
+        find.await
+    };
+    let user = match found {
         Ok(Some(user)) => user,
         Ok(None) => return too_many("too many wrong passwords for the account").await,
         Err(e) => return visit.failed(&app, &e).await,
     };
     let hash = user.as_ref().map(|u| u.password_hash.clone());
     let given = fields.get("password").to_owned();
-    let right = match app.passwords.verify(given, hash).await {
+    let right = match app.passwords.verify(turn, given, hash).await {
         Ok(right) => right,
         Err(_) => return visit.failed(&app, &Error::Invalid("password hash")).await,
     };
@@ -323,7 +349,7 @@ pub(crate) async fn login(
                 client,
                 "second step not built yet",
             );
-            text(StatusCode::NOT_IMPLEMENTED, "not built yet")
+            not_built()
         }
         Err(e) => visit.failed(&app, &e).await,
     }
@@ -358,7 +384,11 @@ pub(crate) async fn register(State(app): Shared, visit: Visit, form: Posted) -> 
         return visit.register(&app, error, &email, &name).await;
     }
 
-    let hash = app.passwords.hash(given).await;
+    let turn = match app.passwords.turn().await {
+        Ok(turn) => turn,
+        Err(e) => return visit.failed(&app, &e).await,
+    };
+    let hash = app.passwords.hash(turn, given).await;
     let fresh = app.keys.fresh();
     let (old, new) = (visit.session.clone(), fresh.hash.clone());
     let (address, called) = (email.clone(), name.clone());

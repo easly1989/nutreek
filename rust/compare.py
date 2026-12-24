@@ -113,11 +113,15 @@ def fail(message):
 
 
 class Page(html.parser.HTMLParser):
-    """The page as a list of tags and texts; runs of white space count as one space."""
+    """The page as a list of tags and texts; runs of white space count as one space.
 
-    def __init__(self, text, images):
+    With `tokens` it counts whether a form has its CSRF token. The walking skeleton has none: nobody
+    signs in there."""
+
+    def __init__(self, text, images, tokens=True):
         super().__init__(convert_charrefs=True)
         self.images = images
+        self.csrf = tokens
         self.tokens = []
         self.feed(text)
         self.close()
@@ -134,7 +138,7 @@ class Page(html.parser.HTMLParser):
     def handle_starttag(self, tag, attrs):
         attrs = dict(self.attribute(*a) for a in attrs)
         if attrs.get("name") == "csrf_token":
-            attrs["value"] = ""
+            attrs["value"] = "token" if self.csrf and attrs.get("value") else ""
         self.tokens.append(f"<{tag} {sorted(attrs.items())}>")
 
     def handle_startendtag(self, tag, attrs):
@@ -266,12 +270,12 @@ def sign_in(base, email, password):
     return opener
 
 
-def differences(path, go, rust, images):
+def differences(path, go, rust, images, tokens=True):
     """Compares one page; prints the first tokens that differ."""
     if go[:2] != rust[:2]:
         print(f"DIFFERENT {path}: Go {go[:2]}, Rust {rust[:2]} {rust[2][:200]!r}")
         return 1
-    a, b = (Page(x[2].decode(), images).tokens for x in (go, rust))
+    a, b = (Page(x[2].decode(), images, tokens).tokens for x in (go, rust))
     if a == b:
         return 0
     i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
@@ -352,7 +356,7 @@ def compare_dataset(name, source, logins, today, work, args):
             try:
                 for path in paths:
                     a, b = get(browser, go.base + path), get(plain, rust.base + path)
-                    bad += differences(f"{name}, user {user_id}, {path}", a, b, images)
+                    bad += differences(f"{name}, user {user_id}, {path}", a, b, images, tokens=False)
                     text = b[2].decode()
                     articles += text.count("<article")
                     seen |= {what for what, mark in SEEN.items() if re.search(mark, text, re.S)}
@@ -482,7 +486,7 @@ def compare_signed_out(today, work, args):
                     "NUTREEK_OFF_SYNC_ENABLED": "false", "NUTREEK_RECONCILE_ENABLED": "false",
                     "NUTREEK_UPDATE_CHECK": "false", **({"NUTREEK_TRUSTED_PROXIES": "172.16.0.0/12,192.168.0.0/16"} if images else {}),
                     **extras}))
-            for path in ("/", "/login", "/register"):
+            for path in ("/", "/login", "/login/", "/register", "/register/"):
                 for lang in ("it", "en"):
                     for theme in THEMES:
                         both(f"GET {path}", 200, lambda v: v.ask(path), {"lang": lang, **theme})
@@ -538,6 +542,9 @@ def main():
     if bool(args.go_image) != bool(args.rust_image):
         parser.error("give both images or none")
     sys.stdout.reconfigure(encoding="utf-8")
+    field = '<input name="csrf_token"{}>'
+    if Page(field.format(""), False).tokens == Page(field.format(' value="x"'), False).tokens:
+        fail("a form without its CSRF token would pass")
 
     with tempfile.TemporaryDirectory(prefix="nutreek-compare-", ignore_cleanup_errors=True) as tmp:
         tmp = Path(tmp)

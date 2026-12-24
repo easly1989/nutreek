@@ -57,13 +57,13 @@ fn a_sign_in_changes_the_token_and_keeps_the_data() {
     let done = db.write_blocking(|tx| {
         sessions::sign_in(tx, None, "first", alice, "a", at(0))?;
         sessions::put(tx, "first", "flash", "\"perché\"?")?;
-        sessions::sign_in(tx, Some("first"), "second", bob, "b", at(DAY))?;
+        sessions::sign_in(tx, Some("first"), "second", alice, "a", at(DAY))?;
         assert!(
             sessions::get(tx, "first", at(DAY))?.is_none(),
             "the old token is worth nothing"
         );
         let second = sessions::get(tx, "second", at(8 * DAY - 1))?;
-        assert_eq!(second.unwrap().user, Some(bob), "the time starts again");
+        assert_eq!(second.unwrap().user, Some(alice), "the time starts again");
         assert_eq!(
             sessions::take(tx, "second", "flash")?.as_deref(),
             Some("\"perché\"?")
@@ -71,10 +71,19 @@ fn a_sign_in_changes_the_token_and_keeps_the_data() {
         assert_eq!(sessions::take(tx, "second", "flash")?, None);
         // Data of a session that ended does not come back.
         sessions::put(tx, "second", "flash", "old")?;
-        sessions::sign_in(tx, Some("second"), "third", bob, "b", at(20 * DAY))?;
+        sessions::sign_in(tx, Some("second"), "third", alice, "a", at(20 * DAY))?;
+        assert_eq!(sessions::take(tx, "third", "flash")?, None);
+
+        // Neither does that of another account, while that of nobody yet goes on.
+        sessions::put(tx, "third", "flash", "of alice")?;
+        sessions::sign_in(tx, Some("third"), "fourth", bob, "b", at(20 * DAY))?;
+        assert_eq!(sessions::take(tx, "fourth", "flash")?, None);
+        sessions::put(tx, "fourth", "flash", "of nobody")?;
+        tx.execute("UPDATE user_sessions SET user_id = NULL", [])?;
+        sessions::sign_in(tx, Some("fourth"), "third", bob, "b", at(20 * DAY))?;
         sessions::take(tx, "third", "flash")
     });
-    assert_eq!(done.unwrap(), None);
+    assert_eq!(done.unwrap().as_deref(), Some("of nobody"));
 
     // What happens with it in a transaction that is undone is undone too.
     let undone = db.write_blocking(|tx| {
@@ -146,4 +155,11 @@ fn wrong_passwords_make_the_next_try_wait() {
     assert_eq!(count("nobody@x.example"), 1);
     let gone = db.write_blocking(|tx| login_failures::delete_old(tx, at(71 + DAY)));
     assert_eq!(gone.unwrap(), 2, "alice and bob");
+    // The clean-up runs every few minutes, and anybody can add rows.
+    let plan = db.read_blocking(|c| {
+        let sql = "EXPLAIN QUERY PLAN DELETE FROM login_failures WHERE last_at <= 0";
+        Ok(c.query_row(sql, [], |r| r.get::<_, String>(3))?)
+    });
+    let plan = plan.unwrap();
+    assert!(plan.contains("idx_login_failures_last"), "{plan}");
 }
