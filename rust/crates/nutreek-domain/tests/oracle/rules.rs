@@ -484,12 +484,13 @@ fn weeks_and_statistics_match_the_oracle() {
             })
         };
         assert_eq!(shown(summary.kcal, 0), out["tiles"][0]);
-        // DV-59: Go leaves a week without meals out of these two means, also with workouts or
-        // cheats in it.
-        let unplanned = |w: &stats::Week| w.days_logged == 0 && (w.workouts > 0 || w.cheats > 0);
-        if weeks.iter().any(unplanned) {
-            let recorded = weeks.iter().filter(|w| w.days_logged > 0 || unplanned(w));
-            let n = recorded.count() as f64;
+        // DV-59: Go takes these two means over the weeks with meals, the new app over the weeks
+        // from the first record on.
+        let recorded = |w: &stats::Week| w.days_logged > 0 || w.workouts > 0 || w.cheats > 0;
+        let since = weeks.iter().position(recorded);
+        let n = since.map_or(0, |first| weeks.len() - first);
+        if n != weeks.iter().filter(|w| w.days_logged > 0).count() {
+            let n = n as f64;
             let workouts: usize = weeks.iter().map(|w| w.workouts).sum();
             let cheats: usize = weeks.iter().map(|w| w.cheats).sum();
             assert_eq!(summary.workouts, Some(workouts as f64 / n));

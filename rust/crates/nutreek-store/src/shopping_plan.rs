@@ -88,7 +88,8 @@ fn work_out(
     if let Some((merged, into, changes, before_into)) = split {
         // Also from a row that holds nothing by hand: two changes can cancel out. So when the merged
         // row dropped a correction in between, the row kept gets the opposite of `changes`, and
-        // the two differences still add up to that of the merged row (DV-51).
+        // the two differences still add up to that of the merged row, unless both reductions were
+        // dropped and nothing changed since (DV-51).
         if let Some(row) = by_hand.get_mut(&into) {
             let need_of = |id: &i64| needs.totals.get(id).copied().unwrap_or(0.0);
             let need = need_of(&merged) + need_of(&into);

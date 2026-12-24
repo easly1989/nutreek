@@ -119,7 +119,7 @@ Log dates are UTC midnights and the week start is a **local** midnight, so with 
 | Logged day | has a meal that is not a reminder |
 | Average day | sum of kcal of weeks with meals / sum of logged days |
 | Row and macro chart | week total / logged days; chart in kcal: `*4`, `*4`, `*9` |
-| Workouts, cheats per week | totals over weeks **with meals** / number of those weeks; a week with workouts but no meals is left out (new app: the weeks with meals, workouts or cheats, DV-59) |
+| Workouts, cheats per week | totals over weeks **with meals** / number of those weeks; a week with workouts but no meals is left out (new app: all the weeks from the first one with meals, workouts or cheats, DV-59) |
 | Water per day | `ml/7/1000` per week; tile = mean over weeks with water (new app: the current week over the days passed, DV-58) |
 | TDEE chart | `has_enough` and at least 2 weeks with estimate > 0 (no 500..8000 filter here) |
 | Weight | logs from Monday of the first week to Sunday; at least 2 for the chart |

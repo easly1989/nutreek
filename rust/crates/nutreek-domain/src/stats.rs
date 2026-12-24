@@ -76,7 +76,8 @@ impl Week {
 pub struct Summary {
     /// By day with meals.
     pub kcal: Option<f64>,
-    /// By week with meals, workouts or cheats, like the next two (DV-59); `None` without any.
+    /// By week, from the first one with meals, workouts or cheats, like the next two (DV-59);
+    /// `None` without any.
     pub workouts: Option<f64>,
     /// `None` also when no workout used any energy.
     pub workout_kcal: Option<f64>,
@@ -99,9 +100,12 @@ impl Summary {
         let with_water = weeks.iter().filter(|w| w.water_ml > 0);
         let water = with_water.clone().fold(0.0, |l, w| l + w.water_l_per_day());
         let mean = |sum: f64, n: usize| (n > 0).then(|| sum / n as f64);
-        // The weeks before the account, or left empty, say nothing.
-        let recorded = |w: &&Week| w.days_logged > 0 || w.workouts > 0 || w.cheats > 0;
-        let n = weeks.iter().filter(recorded).count();
+        // The weeks before the first record say nothing; a week of rest after it counts.
+        let recorded = |w: &Week| w.days_logged > 0 || w.workouts > 0 || w.cheats > 0;
+        let n = weeks
+            .iter()
+            .position(recorded)
+            .map_or(0, |first| weeks.len() - first);
         Self {
             kcal: mean(kcal, days),
             workouts: mean(workouts as f64, n),
@@ -251,7 +255,7 @@ mod tests {
     }
 
     #[test]
-    fn the_means_are_over_the_weeks_with_something_recorded() {
+    fn the_means_are_over_the_weeks_since_the_first_record() {
         let monday = Date::constant(2026, 3, 2);
         let empty = Week::of_plan(monday, &Default::default(), monday);
         assert_eq!(Summary::new(&[empty, empty]).workouts, None);
@@ -271,5 +275,11 @@ mod tests {
         let summary = Summary::new(&weeks);
         let means = (summary.workouts, summary.workout_kcal, summary.cheats);
         assert_eq!(means, (Some(1.5), Some(450.0), Some(0.5)));
+
+        // Workouts every other week: the week of rest between them counts.
+        weeks[9] = worked;
+        weeks[10] = empty;
+        weeks[11] = worked;
+        assert_eq!(Summary::new(&weeks).workouts, Some(2.0));
     }
 }
