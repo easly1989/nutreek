@@ -106,6 +106,7 @@ struct Inner {
     // Dropped in this order: the last connection to close empties the WAL, and a reader cannot.
     readers: Slots,
     writer: Slots,
+    unreadable_sealed: usize,
     _lock: File,
 }
 
@@ -132,15 +133,22 @@ impl Db {
     pub fn open(path: &Path, options: &Options) -> Result<Self> {
         let lock = lock(path)?;
         let writer = migrate::open(path, options)?;
-        secret::check(&writer, options)?;
+        let unreadable_sealed = secret::check(&writer, options)?;
         let readers = (0..options.readers.max(1))
             .map(|_| connect(path, true, options.synchronous))
             .collect::<Result<_>>()?;
         Ok(Self(Arc::new(Inner {
             readers: Slots::new(readers),
             writer: Slots::new(vec![writer]),
+            unreadable_sealed,
             _lock: lock,
         })))
+    }
+
+    /// How many sealed secrets the key did not open at the start: more than 0 only with
+    /// [`Options::allow_unreadable_sealed`], or when some were sealed with an older key.
+    pub fn unreadable_sealed(&self) -> usize {
+        self.0.unreadable_sealed
     }
 
     /// Runs `f` on one state of the database. Blocks: from async code call [`Self::read`].

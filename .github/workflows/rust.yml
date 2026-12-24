@@ -10,6 +10,7 @@ on:
       - web/tailwind/**
       - oracle/**
       - contract/**
+      - docs/env-vars.md
       - cmd/nutreek/**
       - perf/gen/**
       - go.mod

@@ -1,13 +1,22 @@
-//! The HTTP side of the walking skeleton (P04a): `GET /`, `GET /healthz` and `/static`.
-//!
-//! There is no sign-in: the page is the one of the user the process was started for.
+//! The HTTP server: routes and their guards, what surrounds every request, the API for programs and
+//! `/static`. The pages come with later phases; until then their routes answer 501 behind the
+//! guards, and [`skeleton`] shows the one of the walking skeleton (P04a).
 #![forbid(unsafe_code)]
 
+mod api;
 mod assets;
+mod client;
+mod cookies;
 pub mod escape;
+mod layers;
+pub mod log;
 mod page;
+mod pwa;
+mod routes;
+mod server;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use askama::Template;
 use axum::extract::{Query, State};
@@ -17,24 +26,83 @@ use axum::{Router, routing::get};
 use jiff::ZonedDateTime;
 use nutreek_domain::date::{monday_of, parse_day};
 use nutreek_domain::id::UserId;
-use nutreek_store::{Error, Store};
+use nutreek_store::{Db, Error, Store};
+
+use client::Limiter;
+pub use client::{Client, Proxies};
+pub use layers::wrap;
+use log::Level;
+pub use routes::assemble;
+pub use server::{Limits, serve};
+
+/// The part of the configuration that requests need.
+#[derive(Clone, Default)]
+pub struct Settings {
+    /// Cookies only over HTTPS.
+    pub prod: bool,
+    /// `NUTREEK_BASE_URL` is set: there are passkeys.
+    pub base_url: bool,
+    /// Mail works: there is the password recovery.
+    pub mail: bool,
+    /// There is a sign-in provider.
+    pub oidc: bool,
+    pub premium: bool,
+    /// Nobody is the owner when it is empty.
+    pub owner_email: String,
+    /// The token routes of `/admin` are off when it is empty.
+    pub admin_token: String,
+    pub proxies: Proxies,
+}
 
 struct App {
+    db: Db,
+    settings: Settings,
+    limits: Limiters,
+}
+
+/// Tries of an address in a minute.
+struct Limiters {
+    register: Limiter,
+    search: Limiter,
+    admin: Limiter,
+    oidc: Limiter,
+}
+
+pub fn router(db: Db, settings: Settings) -> Router {
+    let limiter = |max| Limiter::new(max, Duration::from_secs(60));
+    let app = Arc::new(App {
+        db,
+        settings,
+        limits: Limiters {
+            register: limiter(5),
+            search: limiter(60),
+            admin: limiter(30),
+            oidc: limiter(20),
+        },
+    });
+    layers::wrap(routes::router(&app), &app.settings.proxies)
+}
+
+struct Skeleton {
     store: Store,
     user_id: UserId,
 }
 
-pub fn router(store: Store, user_id: UserId) -> Router {
-    Router::new()
+/// The Today page of one user, for whoever asks: there is no sign-in. Only for `rust/compare.py`, on
+/// a database opened read only.
+pub fn skeleton(store: Store, user_id: UserId, proxies: &Proxies) -> Router {
+    let routes = Router::new()
         .route("/", get(today))
         .route("/healthz", get(healthz))
         .route("/static/{*path}", get(assets::serve))
-        .with_state(Arc::new(App { store, user_id }))
+        .fallback(async || layers::not_found())
+        .with_state(Arc::new(Skeleton { store, user_id }));
+    layers::wrap(routes, proxies)
 }
 
 /// `?start=` is any day of the week to show, `?day=` the day to open; both default to today.
 async fn today(
-    State(app): State<Arc<App>>,
+    State(app): State<Arc<Skeleton>>,
     Query(query): Query<Vec<(String, String)>>,
 ) -> Response {
     let today = ZonedDateTime::now().date();
@@ -66,11 +134,11 @@ async fn today(
 }
 
 fn internal_error(e: &dyn std::error::Error) -> Response {
-    eprintln!("GET /: {e}");
+    log::log(Level::Error, "today", &[("err", e.to_string().into())]);
     StatusCode::INTERNAL_SERVER_ERROR.into_response()
 }
 
-async fn healthz(State(app): State<Arc<App>>) -> Response {
+async fn healthz(State(app): State<Arc<Skeleton>>) -> Response {
     let ping = tokio::task::spawn_blocking(move || app.store.ping());
     if matches!(ping.await, Ok(Ok(()))) {
         "ok".into_response()
