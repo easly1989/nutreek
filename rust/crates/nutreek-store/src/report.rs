@@ -50,8 +50,9 @@ pub fn stats(c: &Connection, user: UserId, today: Date) -> Result<Stats> {
     }
 
     let (from, to) = (plans[0].0, current.saturating_add(6.days()));
-    // One more week, for the weight of the first Monday.
-    let mut weights = weight::range(c, user, from.saturating_sub(7.days()), to)?;
+    // What can measure a week (DV-53): from the Monday before the first to the one after the current.
+    let (first, last) = (from.saturating_sub(7.days()), to.saturating_add(1.day()));
+    let mut weights = weight::range(c, user, first, last)?;
     let weigh_ins = weights.iter().map(|w| {
         let at = w.measured_at.to_zoned_datetime(TimeZone::UTC);
         Some(WeighIn {
@@ -60,7 +61,7 @@ pub fn stats(c: &Connection, user: UserId, today: Date) -> Result<Stats> {
         })
     });
     let weigh_ins: Vec<_> = weigh_ins.flatten().collect();
-    weights.retain(|w| w.measured_at >= from);
+    weights.retain(|w| (from..=to).contains(&w.measured_at));
     let profile = users::get(c, user)?.profile;
     let by_monday = || plans.iter().map(|(monday, days)| (*monday, days));
     let tdee = tdee::report(

@@ -179,6 +179,7 @@ fn an_undo_reaches_only_the_rows_of_the_user() {
                 factor: 1.0,
             }],
             by_hand: Default::default(),
+            to_by_hand: Default::default(),
         },
     };
     refused(&db, |tx| {
@@ -445,6 +446,31 @@ fn an_undo_gives_back_differences_that_cancel_out() {
     .unwrap();
 }
 
+/// DV-51: a merge that drops two reductions, undone at once, does not take from the row kept.
+#[test]
+fn an_undo_after_dropped_reductions_leaves_the_kept_row_enough() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    db.write_blocking(|tx| {
+        shopping_plan::generate(tx, alice, 1)?;
+        // Rice lowered by 175 g, brown rice raised by 50: then the meals shrink.
+        change(tx, 5, 20.0)?;
+        change(tx, 6, 215.0)?;
+        for item in [13, 15] {
+            weeks::update_item(tx, alice, item, 10.0, "g")?;
+        }
+        let (rice, brown) = (RowKey::Ingredient(5), RowKey::Ingredient(6));
+        let undo = shopping_plan::merge(tx, alice, 1, rice, brown)?;
+        shopping_plan::undo_merge(tx, alice, 1, &undo)?;
+        assert_eq!(
+            (row(tx, 5), row(tx, 6)),
+            (Some((25.0, false)), Some((75.0, false)))
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
 /// An undo of two ingredients sent twice is refused: it would count the differences twice.
 #[test]
 fn an_undo_of_two_ingredients_works_once() {
@@ -656,6 +682,32 @@ fn the_report_puts_together_the_last_weeks() {
         // Three days have passed (DV-58).
         assert_eq!(last.water_l_per_day(), 0.25);
         assert!(stats.by_meal.iter().any(|(name, ..)| name == "Breakfast"));
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// The weigh-in of the next Monday, not come yet, still measures the last week (DV-53); the page
+/// does not show it.
+#[test]
+fn the_report_loads_all_the_weigh_ins_that_measure() {
+    let (_dir, db) = seeded();
+    let bob = user(2);
+    // Read on a Wednesday: the Monday of the week before, and the one after the current week.
+    let (last_monday, next_monday) = (date(2027, 1, 25), date(2027, 2, 8));
+    db.write_blocking(|tx| {
+        let week = weeks::open(tx, bob, last_monday)?.id;
+        let meal = weeks::add_meal(tx, bob, week, 0, "Lunch", "", "")?;
+        let food = food(tx, bob, "Bread", None)?;
+        weeks::add_item(tx, bob, meal, FoodId::Ingredient(food), 100.0, "g")?;
+        weight::log(tx, bob, last_monday, 80.0, None)?;
+        weight::log(tx, bob, next_monday, 79.0, None)?;
+        let stats = report::stats(tx, bob, date(2027, 2, 3))?;
+        let measured = stats.tdee.weeks.last().map(|(day, w)| (*day, w.end_weight));
+        assert_eq!(measured, Some((last_monday, 79.5)));
+        // The seed has one older weigh-in of Bob.
+        let shown: Vec<_> = stats.weights.iter().map(|w| w.weight_kg).collect();
+        assert_eq!(shown, [90.0, 80.0]);
         Ok(())
     })
     .unwrap();

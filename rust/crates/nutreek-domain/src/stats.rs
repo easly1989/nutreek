@@ -76,7 +76,7 @@ impl Week {
 pub struct Summary {
     /// By day with meals.
     pub kcal: Option<f64>,
-    /// By week shown, like the next two (DV-59); `None` without any meal or workout.
+    /// By week with meals, workouts or cheats, like the next two (DV-59); `None` without any.
     pub workouts: Option<f64>,
     /// `None` also when no workout used any energy.
     pub workout_kcal: Option<f64>,
@@ -99,11 +99,9 @@ impl Summary {
         let with_water = weeks.iter().filter(|w| w.water_ml > 0);
         let water = with_water.clone().fold(0.0, |l, w| l + w.water_l_per_day());
         let mean = |sum: f64, n: usize| (n > 0).then(|| sum / n as f64);
-        let n = if days > 0 || workouts > 0 {
-            weeks.len()
-        } else {
-            0
-        };
+        // The weeks before the account, or left empty, say nothing.
+        let recorded = |w: &&Week| w.days_logged > 0 || w.workouts > 0 || w.cheats > 0;
+        let n = weeks.iter().filter(recorded).count();
         Self {
             kcal: mean(kcal, days),
             workouts: mean(workouts as f64, n),
@@ -253,7 +251,7 @@ mod tests {
     }
 
     #[test]
-    fn the_means_are_over_the_weeks_shown() {
+    fn the_means_are_over_the_weeks_with_something_recorded() {
         let monday = Date::constant(2026, 3, 2);
         let empty = Week::of_plan(monday, &Default::default(), monday);
         assert_eq!(Summary::new(&[empty, empty]).workouts, None);
@@ -264,7 +262,13 @@ mod tests {
         };
         let mut days: [Vec<Meal>; 7] = Default::default();
         days[0] = vec![meal("Lunch", 100.0, Some(150.0))];
-        let summary = Summary::new(&[worked, Week::of_plan(monday, &days, monday)]);
+        let eaten = Week::of_plan(monday, &days, monday);
+
+        // An account two weeks old: the ten weeks before it say nothing about it.
+        let mut weeks = [empty; 12];
+        weeks[10] = worked;
+        weeks[11] = eaten;
+        let summary = Summary::new(&weeks);
         let means = (summary.workouts, summary.workout_kcal, summary.cheats);
         assert_eq!(means, (Some(1.5), Some(450.0), Some(0.5)));
     }

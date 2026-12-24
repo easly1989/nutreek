@@ -358,11 +358,13 @@ fn weeks_and_statistics_match_the_oracle() {
         for ((monday, got), want) in got.weeks.iter().zip(want) {
             assert_eq!(*monday, day_of(&want["WeekStart"]));
             same(got.avg_kcal, &want["AvgKcal"]);
-            // DV-53 and DV-54: the weights are known only between weigh-ins, and the second is the
-            // one of the next Monday.
+            // DV-53 and DV-54: the weights are known only between weigh-ins at most a week off the
+            // two Mondays, and the second is the one of the next Monday.
             let next = monday.saturating_add(7.days());
-            let bracketed = logs.iter().any(|l| l.at.date() <= *monday)
-                && logs.iter().any(|l| l.at.date() >= next);
+            let before = monday.saturating_sub(7.days())..=*monday;
+            let after = next..=next.saturating_add(7.days());
+            let bracketed = logs.iter().any(|l| before.contains(&l.at.date()))
+                && logs.iter().any(|l| after.contains(&l.at.date()));
             let (start, end) = if bracketed {
                 let next = next.to_zoned_datetime(TimeZone::UTC).unwrap();
                 let end = tdee::interpolate_weight(&logs, &next);
@@ -482,8 +484,17 @@ fn weeks_and_statistics_match_the_oracle() {
             })
         };
         assert_eq!(shown(summary.kcal, 0), out["tiles"][0]);
-        // DV-59: Go leaves the weeks without meals out of these two means.
-        if weeks.iter().all(|w| w.days_logged > 0) {
+        // DV-59: Go leaves a week without meals out of these two means, also with workouts or
+        // cheats in it.
+        let unplanned = |w: &stats::Week| w.days_logged == 0 && (w.workouts > 0 || w.cheats > 0);
+        if weeks.iter().any(unplanned) {
+            let recorded = weeks.iter().filter(|w| w.days_logged > 0 || unplanned(w));
+            let n = recorded.count() as f64;
+            let workouts: usize = weeks.iter().map(|w| w.workouts).sum();
+            let cheats: usize = weeks.iter().map(|w| w.cheats).sum();
+            assert_eq!(summary.workouts, Some(workouts as f64 / n));
+            assert_eq!(summary.cheats, Some(cheats as f64 / n));
+        } else {
             assert_eq!(shown(summary.workouts, 1), out["tiles"][2]);
             assert_eq!(shown(summary.cheats, 1), out["tiles"][3]);
         }

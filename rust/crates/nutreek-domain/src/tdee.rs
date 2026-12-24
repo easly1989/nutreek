@@ -102,7 +102,8 @@ pub struct Report {
 
 /// `weeks` are the plans by their Monday, oldest first. A week counts once it is over (DV-55). Its
 /// weight goes from its Monday to the next, as many days as its meals (DV-54), and is known only with
-/// a weigh-in on or before the first and one on or after the second (DV-53).
+/// a weigh-in on the first or at most 7 days before, and one on the second or at most 7 days after
+/// (DV-53).
 pub fn report<'a>(
     weeks: impl IntoIterator<Item = (Date, &'a [Vec<Meal>; 7])>,
     weigh_ins: &[WeighIn],
@@ -119,8 +120,12 @@ pub fn report<'a>(
         let kcal = week_total(days).kcal;
         let logged = days_logged(days);
         let next = monday.saturating_add(7.days());
-        let bracketed = weigh_ins.iter().any(|w| w.at.date() <= monday)
-            && weigh_ins.iter().any(|w| w.at.date() >= next);
+        let weighed = |from: Date, to: Date| {
+            let days = from..=to;
+            weigh_ins.iter().any(|w| days.contains(&w.at.date()))
+        };
+        let bracketed = weighed(monday.saturating_sub(7.days()), monday)
+            && weighed(next, next.saturating_add(7.days()));
         let measured = |day| if bracketed { weight(day) } else { 0.0 };
         let week = Week {
             avg_kcal: kcal / logged as f64,
@@ -239,11 +244,33 @@ mod tests {
             &[(0, 80.0)],
             &[(-3, 80.0), (6, 79.0)],
             &[(1, 80.0), (9, 79.0)],
+            // More than a week off a Monday.
+            &[(-8, 80.0), (7, 79.0)],
+            &[(0, 80.0), (15, 79.0)],
+            &[(0, 80.0), (77, 70.0)],
         ] {
             assert_eq!(weights(one_side), (0.0, 0.0), "{one_side:?}");
         }
         assert_eq!(weights(&[(0, 80.0), (7, 79.0)]), (80.0, 79.0));
         assert_eq!(weights(&[(-7, 81.0), (14, 78.0)]), (80.0, 79.0));
+    }
+
+    #[test]
+    fn the_report_weighs_the_later_week_more_and_compares_it_with_the_goal() {
+        let day = |n: i64| MONDAY.saturating_add(n.days());
+        let weigh_ins = [(0, 80.0), (7, 79.3), (14, 79.3)].map(|(n, kg)| WeighIn {
+            at: day(n).to_zoned_datetime(TimeZone::UTC).unwrap(),
+            kg,
+        });
+        let days = planned();
+        let weeks = [(MONDAY, &days), (day(7), &days)];
+        let got = report(weeks, &weigh_ins, None, None, Some(2000.0), day(30));
+
+        let [older, later] = [0, 1].map(|at| estimate(got.weeks[at].1));
+        assert!(older > later + 500.0, "{older} {later}");
+        assert_eq!(got.estimated, (older + 2.0 * later) / 3.0);
+        assert_eq!(got.confidence, 50);
+        assert_eq!(got.over_target, got.estimated - 2000.0);
     }
 
     #[test]

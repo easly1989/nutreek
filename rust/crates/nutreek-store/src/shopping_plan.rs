@@ -45,7 +45,7 @@ fn work_out(
     tx: &Write<'_>,
     user: UserId,
     id: i64,
-    split: Option<(i64, i64, ByHand)>,
+    split: Option<(i64, i64, ByHand, ByHand)>,
 ) -> Result<()> {
     let old = shopping::load(tx, user, id)?;
     let owner = users::get(tx, user)?.profile.targets.kcal.unwrap_or(0.0);
@@ -85,12 +85,27 @@ fn work_out(
         let row = row.or_default();
         *row = row.plus(item.by_hand);
     }
-    if let Some((merged, into, changes)) = split {
+    if let Some((merged, into, changes, before_into)) = split {
         // Also from a row that holds nothing by hand: two changes can cancel out. So when the merged
         // row dropped a correction in between, the row kept gets the opposite of `changes`, and
         // the two differences still add up to that of the merged row (DV-51).
         if let Some(row) = by_hand.get_mut(&into) {
-            *row = row.minus(changes);
+            let need_of = |id: &i64| needs.totals.get(id).copied().unwrap_or(0.0);
+            let need = need_of(&merged) + need_of(&into);
+            let sum = before_into.change + changes.change;
+            // The merged row holds no correction because it dropped the two reductions, not because
+            // they cancelled out: the row kept gets its own back, not the opposite of the other's.
+            let forgotten =
+                (row.change - row.typed).abs() < 0.005 && sum < 0.0 && need + sum <= 0.05;
+            *row = if forgotten {
+                let typed = (row.typed - changes.typed).max(0.0);
+                ByHand {
+                    change: typed + before_into.change - before_into.typed,
+                    typed,
+                }
+            } else {
+                row.minus(changes)
+            };
         }
         by_hand.insert(merged, changes);
     }
@@ -149,6 +164,8 @@ pub enum Merged {
         rows: Vec<PlanRow>,
         /// What was changed by hand of the row of `from`.
         by_hand: ByHand,
+        /// The same of the row of `to`.
+        to_by_hand: ByHand,
     },
     /// An item added by hand went into the row of an ingredient, which grew by `more`.
     IntoIngredient {
@@ -335,8 +352,10 @@ fn merge_ingredients(
         household::convert_quantities(tx, row.id, row.factor)?;
     }
     let dropped = list.items.iter().find(|i| i.ingredient.id == drop.id);
+    let kept = list.items.iter().find(|i| i.ingredient.id == keep.id);
     Ok(Merged::Plan {
         by_hand: dropped.map(|i| i.by_hand).unwrap_or_default(),
+        to_by_hand: kept.map(|i| i.by_hand).unwrap_or_default(),
         from: drop.id,
         to: keep.id,
         before,
@@ -364,6 +383,7 @@ pub fn undo_merge(tx: &Write<'_>, user: UserId, id: i64, undo: &MergeUndo) -> Re
             retargeted,
             rows,
             by_hand,
+            to_by_hand,
         } => {
             let sql = "SELECT 1 FROM shopping_list_merges
                        WHERE shopping_list_id = ? AND from_ingredient_id = ? AND to_ingredient_id = ?";
@@ -398,7 +418,8 @@ pub fn undo_merge(tx: &Write<'_>, user: UserId, id: i64, undo: &MergeUndo) -> Re
             for other in retargeted {
                 exec(tx, sql, [*from, id, *other])?;
             }
-            work_out(tx, user, id, Some((*from, *to, *by_hand)))
+            let split = (*from, *to, *by_hand, *to_by_hand);
+            work_out(tx, user, id, Some(split))
         }
         Merged::IntoIngredient {
             ingredient,

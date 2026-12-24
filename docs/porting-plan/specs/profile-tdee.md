@@ -77,14 +77,14 @@ The kcal target may be raised by workouts first (R-38, macros.md).
 4. Only one side -> that weight (flat).
 5. Both: `span` and `elapsed` in hours; `span == 0` -> before; `before + (elapsed/span)*(after-before)`.
 
-The new app uses these weights for a week only with a weigh-in on its Monday or before and one on the Monday after or later (DV-53).
+The new app uses these weights for a week only with a weigh-in on its Monday or at most 7 days before, and one on the Monday after or at most 7 days later (DV-53).
 
 Log dates are UTC midnights and the week start is a **local** midnight, so with a zone offset the fraction moves by offset/span and a daylight-saving change moves it too. Replicate with the same zone in tests.
 
 ## R-07 Report (`internal/service/tdee_service.go:39-119`)
 
 1. `n <= 0` -> 12. `from = week_start - 7*(n-1)` days.
-2. Logs from `from - 7` days to `week_start + 6`.
+2. Logs from `from - 7` days to `week_start + 6` (new app: to `week_start + 7`, for DV-53; the page still shows them up to `+ 6`).
 3. For each week, oldest first: get **or create** the plan (the new app creates none, DV-09), load it. An error skips the week silently.
 4. `days` = days with at least one meal that is not a reminder. An empty meal counts.
 5. Skip the week if `days == 0` or the week's kcal is exactly 0.
@@ -119,7 +119,7 @@ Log dates are UTC midnights and the week start is a **local** midnight, so with 
 | Logged day | has a meal that is not a reminder |
 | Average day | sum of kcal of weeks with meals / sum of logged days |
 | Row and macro chart | week total / logged days; chart in kcal: `*4`, `*4`, `*9` |
-| Workouts, cheats per week | totals over weeks **with meals** / number of those weeks; a week with workouts but no meals is left out (new app: all the weeks shown, DV-59) |
+| Workouts, cheats per week | totals over weeks **with meals** / number of those weeks; a week with workouts but no meals is left out (new app: the weeks with meals, workouts or cheats, DV-59) |
 | Water per day | `ml/7/1000` per week; tile = mean over weeks with water (new app: the current week over the days passed, DV-58) |
 | TDEE chart | `has_enough` and at least 2 weeks with estimate > 0 (no 500..8000 filter here) |
 | Weight | logs from Monday of the first week to Sunday; at least 2 for the chart |

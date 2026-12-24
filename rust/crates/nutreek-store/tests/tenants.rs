@@ -221,6 +221,7 @@ fn writes() -> Vec<(&'static str, Call<()>)> {
                 retargeted: Vec::new(),
                 rows: vec![row],
                 by_hand: Default::default(),
+                to_by_hand: Default::default(),
             },
         }
     }
