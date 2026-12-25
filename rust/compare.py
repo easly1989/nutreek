@@ -33,6 +33,7 @@ import hmac
 import html.parser
 import http.cookiejar
 import http.cookies
+import json
 import os
 import re
 import secrets
@@ -287,6 +288,20 @@ def turn_on(v, password):
     """Sets up an authenticator app: its key, the step of the code used, and the answer."""
     key, step = scan(v), int(time.time()) // 30
     return key, step, v.post(SECURITY + "/totp/confirm", {"code": app_code(key, step), "password": password})
+
+
+def without_unbuilt(text, lang):
+    """The security page of Go with mail and passkeys, without what is not built yet (DV-91): each must be
+    there once."""
+    off = json.loads((REPO / f"internal/i18n/locales/{lang}/security.json").read_text("utf-8"))["security.off"]
+    for unbuilt, instead in (
+        (r'<form method="post" action="/settings/security/email/start">.*?</form>', f'<span class="chip">{off}</span>'),
+        (r'<li class="[^"]*">(?:(?!<li).)*href="/settings/security/passkeys/new"(?:(?!<li).)*</li>', ""),
+    ):
+        text, n = re.subn(unbuilt, lambda _: instead, text, flags=re.S)
+        if n != 1:
+            fail(f"{n} times on the security page of Go: {unbuilt}")
+    return text
 
 
 def recovery_codes(answer):
@@ -545,6 +560,7 @@ def account_steps(lang, premium):
         return v.post(re.search(r"/settings/api-tokens/\d+/revoke", text)[0], {})
 
     show = lambda v, _: v.ask(page)
+    yield from second_steps(step, lambda v, account: sign_in(v, account, password), password)
     yield step("the account", 200, show)
     if premium:
         yield step("a token without the feature, page", 303, lambda v, _: create(v, Accept="text/html"))
@@ -579,13 +595,12 @@ def account_steps(lang, premium):
     for token in ("x", "9223372036854775808"):
         yield step(f"revoke {token}", 404, lambda v, _, t=token: v.post(f"/settings/api-tokens/{t}/revoke", {}))
     yield step("revoke none", 303, lambda v, _: v.post("/settings/api-tokens/999999/revoke", {}))
-    yield from second_steps(step, lambda v, account: sign_in(v, account, password), password)
 
 
 def second_steps(step, sign_in, password):
     """The second step of the sign-in and its settings. Not here: an account that is deleted or has another
-    password meanwhile (DV-85), a secret that cannot be read (DV-86, DV-88) and a first account still signed
-    in (DV-87)."""
+    password meanwhile (DV-85), a secret that cannot be read (DV-86, DV-88), a first account still signed in
+    (DV-87), another session (DV-89, DV-90) and an account that has only the code by email (DV-92)."""
     page, second = "/settings/sicurezza", "/login/2fa"
     settings = lambda path, form={}: lambda v: v.post(SECURITY + path, form)
     right, wrong = {"password": password}, {"password": "wrong"}
@@ -695,6 +710,8 @@ def compare_server(today, work, args):
             n = next(ips)
             a, b = (ask(Visitor(s.base, f"198.51.{n // 250}.{n % 250 + 1}", cookies)) for s in servers)
             what = f"{what}, {cookies}{', all sign-ins' if extras else ''}"
+            if extras and b'id="sicurezza"' in a[2]:
+                a = (*a[:2], without_unbuilt(a[2].decode(), cookies["lang"]).encode())
             bad += differences(what, a, b, images)
             if a[0] != want:
                 fail(f"{what}: Go answers {a[0]}, not {want}: nothing was compared")

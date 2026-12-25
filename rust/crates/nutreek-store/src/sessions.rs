@@ -176,6 +176,13 @@ pub fn delete(tx: &Write<'_>, hash: &str) -> Result<()> {
     Ok(())
 }
 
+/// Ends every session of an account but `hash`.
+pub fn delete_others(tx: &Write<'_>, user: UserId, hash: &str) -> Result<()> {
+    let sql = "DELETE FROM user_sessions WHERE user_id = ? AND token_hash <> ?";
+    exec(tx, sql, params![user.get(), hash])?;
+    Ok(())
+}
+
 pub fn delete_expired(tx: &Write<'_>, now: Timestamp) -> Result<usize> {
     let sql = "DELETE FROM user_sessions WHERE expires_at <= ?";
     exec(tx, sql, [now.as_second()])

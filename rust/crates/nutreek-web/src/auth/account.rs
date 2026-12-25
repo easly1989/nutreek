@@ -7,7 +7,6 @@ use axum::http::Uri;
 use axum::http::header::CACHE_CONTROL;
 use jiff::tz::TimeZone;
 use nutreek_domain::date;
-use nutreek_domain::id::UserId;
 use nutreek_store::api_tokens::{self, ApiToken};
 
 use super::*;
@@ -56,10 +55,6 @@ pub(super) enum Refused {
 const TOO_MANY: &str = "auth.error.too_many_attempts";
 const NOT_A_HASH: Error = Error::Invalid("password hash");
 
-pub(super) fn id(user: &User) -> Result<UserId, Error> {
-    UserId::new(user.id).ok_or(Error::NotFound(What::User))
-}
-
 /// Asks who is signed in for the password again: a stolen session must not guess it freely. Right and
 /// wrong tries count, and those that the session may not make do not count for the account.
 pub(super) async fn confirm(
@@ -86,23 +81,8 @@ pub(super) async fn confirm(
 }
 
 impl Visit {
-    async fn account(&self, app: &App, user: &User, status: StatusCode, say: Say) -> Response {
-        let Some(session) = self.session.clone() else {
-            return see_other("/login");
-        };
-        let list = async {
-            let (id, hash) = (id(user)?, user.password_hash.clone());
-            let list = app.db.read(move |c| {
-                let still = sessions::still_in(c, &session, id, &hash, Timestamp::now())?;
-                still.then(|| api_tokens::list(c, id)).transpose()
-            });
-            list.await
-        };
-        let tokens = match list.await {
-            Ok(Some(tokens)) => tokens,
-            Ok(None) => return see_other("/login"),
-            Err(e) => return self.failed(app, &e).await,
-        };
+    async fn account(&self, app: &App, user: &User, status: StatusCode, say: Say) -> Answer {
+        let tokens = self.look(app, user, api_tokens::list).await?;
         let page = Account {
             f: self.frame(app).await,
             email: &user.email,
@@ -110,7 +90,7 @@ impl Visit {
             tokens,
             api_access: has_feature(app, Some(user), "api_access").await,
         };
-        self.page(status, &page)
+        Ok(self.page(status, &page))
     }
 }
 
@@ -121,12 +101,12 @@ pub(crate) async fn page(
     Query(query): Query<Vec<(String, String)>>,
     uri: Uri,
     visit: Visit,
-) -> Response {
+) -> Answer {
     // Not the path of `visit`, which may end with a slash.
     match uri.path() {
         "/settings/account" => {}
         "/settings/sicurezza" => return security::page(&app, &user, &visit).await,
-        _ => return not_built(),
+        _ => return Ok(not_built()),
     }
     let ok = query.iter().find(|(name, _)| name == "ok");
     let say = Say {
@@ -141,7 +121,7 @@ pub(crate) async fn change_password(
     Extension(CurrentUser(user)): Me,
     visit: Visit,
     form: Posted,
-) -> Response {
+) -> Answer {
     let fields = Fields::from(form);
     let [current, new, again] =
         ["current_password", "new_password", "confirm_password"].map(|n| fields.get(n).to_owned());
@@ -159,7 +139,7 @@ pub(crate) async fn change_password(
         Ok(()) => {}
         Err(Refused::TooMany) => return refuse(StatusCode::TOO_MANY_REQUESTS, TOO_MANY).await,
         Err(Refused::Wrong) => return refuse(unprocessable, WRONG).await,
-        Err(Refused::Failed(e)) => return visit.failed(&app, &e).await,
+        Err(Refused::Failed(e)) => return Err(visit.failed(&app, &e).await),
     }
     let error = match password::check(&new) {
         Err(BadLength::Short) => "settings.password.err_short",
@@ -173,44 +153,28 @@ pub(crate) async fn change_password(
 
     let turn = match app.passwords.turn().await {
         Ok(turn) => turn,
-        Err(e) => return visit.failed(&app, &e).await,
+        Err(e) => return Err(visit.failed(&app, &e).await),
     };
     let hash = app.passwords.hash(turn, new).await;
     let stamp = password::stamp(&hash);
     // A copy of the old cookie ends with the other sessions (DV-79).
     let fresh = app.keys.fresh();
-    let Some(old) = visit.session.clone() else {
-        return see_other("/login");
-    };
     let session = fresh.hash.clone();
     let stamped = stamp.clone();
-    let done = async {
-        let (id, verified) = (id(&user)?, user.password_hash.clone());
-        let change = app.db.write(move |tx| {
-            let now = Timestamp::now();
-            if !sessions::still_in(tx, &old, id, &verified, now)? {
-                return Ok(None);
-            }
-            users::set_password(tx, id, &hash)?;
-            sessions::sign_in(tx, Some(&old), &session, id, &stamped, now).map(Some)
-        });
-        change.await
-    };
-    match done.await {
-        Ok(Some(seconds)) => {
-            log(
-                Level::Info,
-                "password changed",
-                &[("user_id", user.id.into())],
-            );
-            let mut res = see_other("/settings/account?ok=password");
-            fresh.set(&app, &mut res, seconds);
-            visit.devices.remember(&app, &mut res, &user.email, &stamp);
-            res
-        }
-        Ok(None) => see_other("/login"),
-        Err(e) => visit.failed(&app, &e).await,
-    }
+    let change = visit.act(&app, &user, move |tx, old, id| {
+        users::set_password(tx, id, &hash)?;
+        sessions::sign_in(tx, Some(old), &session, id, &stamped, Timestamp::now())
+    });
+    let seconds = change.await?;
+    log(
+        Level::Info,
+        "password changed",
+        &[("user_id", user.id.into())],
+    );
+    let mut res = see_other("/settings/account?ok=password");
+    fresh.set(&app, &mut res, seconds);
+    visit.devices.remember(&app, &mut res, &user.email, &stamp);
+    Ok(res)
 }
 
 pub(crate) async fn delete(
@@ -218,7 +182,7 @@ pub(crate) async fn delete(
     Extension(CurrentUser(user)): Me,
     visit: Visit,
     form: Posted,
-) -> Response {
+) -> Answer {
     let fields = Fields::from(form);
     let given = fields.get("password").to_owned();
     drop(fields); // as in `login`
@@ -238,37 +202,19 @@ pub(crate) async fn delete(
         Err(Refused::Wrong | Refused::Failed(Error::Invalid(_))) => {
             return refuse(unprocessable, WRONG).await;
         }
-        Err(Refused::Failed(e)) => return visit.failed(&app, &e).await,
+        Err(Refused::Failed(e)) => return Err(visit.failed(&app, &e).await),
     }
-    let Some(session) = visit.session.clone() else {
-        return see_other("/login");
-    };
-    let done = async {
-        let (id, verified) = (id(&user)?, user.password_hash.clone());
-        let delete = app.db.write(move |tx| {
-            let now = Timestamp::now();
-            let still = sessions::still_in(tx, &session, id, &verified, now)?;
-            if still {
-                users::delete(tx, id)?; // with its sessions
-            }
-            Ok(still)
-        });
-        delete.await
-    };
-    match done.await {
-        Ok(true) => {
-            log(
-                Level::Info,
-                "account deleted",
-                &[("user_id", user.id.into())],
-            );
-            let mut res = see_other("/");
-            session::forget(&app, &mut res);
-            res
-        }
-        Ok(false) => see_other("/login"),
-        Err(e) => visit.failed(&app, &e).await,
-    }
+    // With its sessions.
+    let delete = visit.act(&app, &user, |tx, _, id| users::delete(tx, id));
+    delete.await?;
+    log(
+        Level::Info,
+        "account deleted",
+        &[("user_id", user.id.into())],
+    );
+    let mut res = see_other("/");
+    session::forget(&app, &mut res);
+    Ok(res)
 }
 
 pub(crate) async fn create_token(
@@ -276,47 +222,35 @@ pub(crate) async fn create_token(
     Extension(CurrentUser(user)): Me,
     visit: Visit,
     form: Posted,
-) -> Response {
+) -> Answer {
     let fields = Fields::from(form);
     let name = fields.get("name").to_owned();
     drop(fields); // as in `login`
     if name.is_empty() || name.chars().count() > 100 {
-        return see_other("/settings/account");
+        return Ok(see_other("/settings/account"));
     }
-    let Some(session) = visit.session.clone() else {
-        return see_other("/login");
-    };
-    let made = async {
-        let (id, hash) = (id(&user)?, user.password_hash.clone());
-        let create = app.db.write(move |tx| {
-            if !sessions::still_in(tx, &session, id, &hash, Timestamp::now())? {
-                return Ok(None);
-            }
-            api_tokens::create(tx, id, &name, random()).map(Some)
-        });
-        create.await
-    };
-    let new_token = match made.await {
-        Ok(Some(token)) => token,
-        Ok(None) => return see_other("/login"),
-        Err(Error::TooMany(_)) => {
-            let say = Say {
-                token_error: "settings.tokens.limit",
-                ..Say::default()
-            };
-            let status = StatusCode::UNPROCESSABLE_ENTITY;
-            return visit.account(&app, &user, status, say).await;
+    let made = visit.act(&app, &user, move |tx, _, id| {
+        match api_tokens::create(tx, id, &name, random()) {
+            Err(Error::TooMany(_)) => Ok(None),
+            token => token.map(Some),
         }
-        Err(e) => return visit.failed(&app, &e).await,
+    });
+    let Some(new_token) = made.await? else {
+        let say = Say {
+            token_error: "settings.tokens.limit",
+            ..Say::default()
+        };
+        let status = StatusCode::UNPROCESSABLE_ENTITY;
+        return visit.account(&app, &user, status, say).await;
     };
     let say = Say {
         new_token,
         ..Say::default()
     };
-    let mut res = visit.account(&app, &user, StatusCode::OK, say).await;
+    let mut res = visit.account(&app, &user, StatusCode::OK, say).await?;
     let secret = HeaderValue::from_static("no-store");
     res.headers_mut().insert(CACHE_CONTROL, secret);
-    res
+    Ok(res)
 }
 
 pub(crate) async fn revoke_token(
@@ -324,28 +258,17 @@ pub(crate) async fn revoke_token(
     Extension(CurrentUser(user)): Me,
     token: Result<Path<i64>, PathRejection>,
     visit: Visit,
-) -> Response {
+) -> Answer {
     let Ok(Path(token)) = token else {
-        return not_found();
+        return Ok(not_found());
     };
-    let Some(session) = visit.session.clone() else {
-        return see_other("/login");
-    };
-    let done = async {
-        let (id, hash) = (id(&user)?, user.password_hash.clone());
-        let revoke = app.db.write(move |tx| {
-            let still = sessions::still_in(tx, &session, id, &hash, Timestamp::now())?;
-            if still {
-                api_tokens::revoke(tx, id, token)?;
-            }
-            Ok(still)
-        });
-        revoke.await
-    };
-    match done.await {
-        Ok(false) => see_other("/login"),
-        // Not there, or of somebody else: nothing says which.
-        Ok(true) | Err(Error::NotFound(What::ApiToken)) => see_other("/settings/account"),
-        Err(e) => visit.failed(&app, &e).await,
-    }
+    let revoke = visit.act(&app, &user, move |tx, _, id| {
+        match api_tokens::revoke(tx, id, token) {
+            // Not there, or of somebody else: nothing says which.
+            Err(Error::NotFound(What::ApiToken)) => Ok(()),
+            done => done,
+        }
+    });
+    revoke.await?;
+    Ok(see_other("/settings/account"))
 }

@@ -2,6 +2,7 @@
 //! five a minute.
 
 use nutreek_domain::mfa;
+use nutreek_domain::sealed::SecretBox;
 
 use super::account::{hash, say, signed_in};
 use super::second_step::{RECOVERY, WRONG, codes_left, methods, sealer, step, turn_on, with_key};
@@ -88,8 +89,10 @@ async fn from_off_to_on() {
         assert_eq!((page.status, page.error()), (422, &*err), "{password}");
         assert!(!page.body.contains(PASSWORD) && !methods(&app, ada).is_on());
     }
+    let mut phone = signed_in(&app).await;
     let page = confirm(&mut browser, &code, PASSWORD).await;
     let codes = shown(&page);
+    assert!(!phone.is_in().await, "the other sessions end");
     let now = methods(&app, ada);
     assert!(now.totp_on);
     assert_eq!((now.last_step, codes_left(&app, ada)), (step, 10));
@@ -112,6 +115,101 @@ async fn from_off_to_on() {
     let form = [("method", "totp"), ("code", &*code)];
     assert_eq!(desk.post("/login/2fa", &form).await.status, 401);
     assert!(lets_in(&app, &codes[9]).await);
+}
+
+/// DV-89: each session is shown a secret of its own, and only the last one made counts.
+#[tokio::test]
+async fn a_secret_for_each_session() {
+    let (_dir, app, ada) = site(with_key());
+    let eve = write(&app, |tx| {
+        users::create(
+            tx,
+            "eve@example.com",
+            &password::hash(PASSWORD, [2; 16]),
+            "Eve",
+        )
+    });
+    let mut other = Browser::new(&app);
+    other.login("eve@example.com", PASSWORD).await;
+    let (mut phone, mut desk) = (signed_in(&app).await, signed_in(&app).await);
+    let first = key(&phone.get(SCAN).await);
+    let second = key(&desk.get(SCAN).await);
+    assert_ne!(first, second);
+    assert_eq!(key(&desk.get(SCAN).await), second, "loaded again");
+    let step = step();
+    let page = confirm(&mut phone, &mfa::code(&first, step), PASSWORD).await;
+    assert_eq!(page.status, 422);
+    assert!(!methods(&app, ada).totp_on);
+    let third = key(&phone.get(SCAN).await);
+    assert!(third != first && third != second);
+    shown(&confirm(&mut phone, &mfa::code(&third, step), PASSWORD).await);
+    assert!(phone.is_in().await && !desk.is_in().await);
+    assert!(other.is_in().await, "that of another account goes on");
+    assert!(!methods(&app, eve).is_on());
+
+    // Turned off and on again: a new one.
+    went_back(&phone.post(DISABLE, &RIGHT).await);
+    assert_ne!(key(&phone.get(SCAN).await), third);
+}
+
+/// Sealed with a key the server does not have any more: the page makes another.
+#[tokio::test]
+async fn a_secret_that_cannot_be_read() {
+    let (_dir, app, ada) = site(with_key());
+    let mut browser = signed_in(&app).await;
+    let old = SecretBox::new(&"6b".repeat(32)).unwrap();
+    let sealed = old.seal(&mfa::secret([1; 20]), [9; 12]).unwrap();
+    write(&app, |tx| {
+        two_factor::set_pending_totp(tx, ada, &sealed)?;
+        // Also when this session made it.
+        tx.execute(
+            "UPDATE user_sessions SET data = json_set(data, '$.totp', ?)",
+            [&sealed],
+        )?;
+        Ok(())
+    });
+    went_back(&browser.get(CONFIRM).await);
+    went_back(&confirm(&mut browser, WRONG, PASSWORD).await);
+    let key = key(&browser.get(SCAN).await);
+    assert_ne!(key, [1; 20]);
+    let code = mfa::code(&key, step());
+    shown(&confirm(&mut browser, &code, PASSWORD).await);
+}
+
+/// The limit of the address, which the sign-in shares.
+#[tokio::test]
+async fn too_many_codes_from_an_address() {
+    let (_dir, app, ada) = site(with_key());
+    let mut browser = signed_in(&app).await;
+    let code = mfa::code(&key(&browser.get(SCAN).await), step());
+    for _ in 0..10 {
+        let ip = [192, 0, 2, 1].into();
+        assert!(app.limits.second_step.allow(ip, Instant::now()));
+    }
+    browser.ip = [192, 0, 2, 0];
+    let page = confirm(&mut browser, &code, PASSWORD).await;
+    let err = say("security.totp.err_code");
+    assert_eq!((page.status, page.error()), (422, &*err));
+    assert!(!methods(&app, ada).totp_on);
+    shown(&confirm(&mut browser, &code, PASSWORD).await);
+}
+
+/// DV-91: the row says what the code by email is, without a form for it.
+#[tokio::test]
+async fn with_a_mail_server() {
+    let (_dir, app, _) = site(Settings {
+        mail: true,
+        base_url: true,
+        ..with_key()
+    });
+    let page = signed_in(&app).await.get(PAGE).await;
+    assert!(page.body.contains(&say("security.row.email_desc")));
+    assert!(!page.body.contains(&say("security.need_mail")));
+    let off = format!("<span class=\"chip\">{}</span>", say("security.off"));
+    assert_eq!(page.body.matches(&off).count(), 1);
+    for path in ["/settings/security/email", "/settings/security/passkeys"] {
+        assert!(!page.body.contains(path), "{path}");
+    }
 }
 
 /// The codes of a method that was on before stay, and are not shown again.
@@ -211,8 +309,8 @@ async fn without_the_key() {
     assert!(!methods(&app, ada).is_on());
 }
 
-/// While the password is checked another request ends the session or changes the password, or turns
-/// the app on first.
+/// While the password is checked another request ends the session or changes the password, makes
+/// another secret or turns the app off.
 #[tokio::test]
 async fn something_changes_meanwhile() {
     let (_dir, app, ada) = site(with_key());
@@ -220,6 +318,9 @@ async fn something_changes_meanwhile() {
     let other = password::hash("another made-up one", [2; 16]);
     for (i, path) in (0..).zip([CONFIRM, DISABLE, CODES]) {
         for change in ["session", "password", "method"] {
+            if (path, change) == (DISABLE, "method") {
+                continue; // turned off twice is turned off
+            }
             write(&app, |tx| {
                 two_factor::disable_totp(tx, ada)?;
                 users::set_password(tx, ada, &first)

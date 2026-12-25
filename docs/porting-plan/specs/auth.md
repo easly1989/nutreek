@@ -232,7 +232,7 @@ It checks neither `mfa_stamp` nor the lock: a locked account, or one whose passw
 
 Locked while `locked_until > now`, strict (`:38`).
 
-**In the rewrite** (`rust/crates/nutreek-web/src/auth/second_step.rs`): TOTP and recovery codes are built; the code by email comes with the mailer, and until then an account that has only that uses a recovery code. What is pending is one key of a session of nobody, which any sign-in ends (DV-84); the first account is signed out by then (DV-87). The check, the try and the new session are one transaction. DV-85 covers an account that changes meanwhile.
+**In the rewrite** (`rust/crates/nutreek-web/src/auth/second_step.rs`): TOTP and recovery codes are built; the code by email comes with the mailer, and until then an account that has only that uses a recovery code (DV-92). What is pending is one key of a session of nobody, which any sign-in ends (DV-84); the first account is signed out by then (DV-87). The check, the try and the new session are one transaction. DV-85 covers an account that changes meanwhile.
 
 ### 8.1 TOTP (`internal/mfa/mfa.go`)
 
@@ -247,9 +247,9 @@ Locked while `locked_until > now`, strict (`:38`).
 | QR | level M, quiet zone 2 (`:166-188`) |
 
 Setup: GET of the scan page writes a pending secret, or reuses the unconfirmed one; without `NUTREEK_SECRET_KEY` it redirects to the security page (`app/twofactor_handlers.go:414-417`).
-Confirm (`:475-508`), errors 422: verify the code with `last_step = 0`; **only if right** check the password; only if both are right ask the IP limiter. Quirk: wrong codes on this page are not limited.
+Confirm (`:475-508`), errors 422: verify the code with `last_step = 0`; **only if right** check the password; only if both are right ask the IP limiter. Quirk: wrong codes on this page are not limited. New app: an unconfirmed secret is shown again only to the session it was made for, which keeps the sealed text in its data (DV-89); turning the app on ends the other sessions of the account (DV-90).
 Disable needs the password; recovery codes go when no method is left.
-Defect: TOTP on and the secret key later removed -> login answers 500; no recovery path is offered for that request. New app: the page asks for a recovery code (DV-86); a secret that cannot be read cannot be confirmed either (DV-88).
+Defect: TOTP on and the secret key later removed -> the page opens, but a code of the app answers 500; a recovery code works. New app: the page asks for a recovery code (DV-86); a secret that cannot be read cannot be confirmed either (DV-88).
 
 ### 8.2 Email code
 

@@ -1,5 +1,5 @@
 {# The security section of internal/web/templates/pages/settings.html. The code by email cannot be turned
-   on or off yet, and there are no passkeys: they come with later slices. #}
+   on or off yet, and there are no passkeys: they come with later slices (DV-91). #}
 {% extends "base.html" %}
 {% import "ui.html" as ui %}
 {% block title %}{{ f.t("settings.title") }} — Nutreek{% endblock %}
@@ -23,7 +23,7 @@
                 <label class="lab flex-1 min-w-[200px] max-w-[280px]">{{ f.t("security.password") }}<input name="password" type="password" required autocomplete="current-password" class="field"></label>
                 <button class="btn-secondary">{{ f.t("security.turn_off") }}</button></form></details></li>{% endif %}
             <li class="flex items-center gap-3 min-h-14 py-2">
-              <span class="grow min-w-0"><b class="block">{{ f.t("security.row.email") }}</b><span class="block settings-d">{% if methods.email_on %}{{ f.t("security.row.email_desc") }}{% else %}{{ f.t("security.need_mail") }}{% endif %}</span></span>
+              <span class="grow min-w-0"><b class="block">{{ f.t("security.row.email") }}</b><span class="block settings-d">{% if has_mail || methods.email_on %}{{ f.t("security.row.email_desc") }}{% else %}{{ f.t("security.need_mail") }}{% endif %}</span></span>
               {% if methods.email_on %}<span class="chip">{{ f.t("security.on") }}</span>{% else %}<span class="chip">{{ f.t("security.off") }}</span>{% endif %}
             </li>
             <li class="flex items-center gap-3 min-h-14 py-2">

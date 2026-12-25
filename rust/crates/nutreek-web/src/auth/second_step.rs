@@ -1,12 +1,11 @@
 //! The second step of a sign-in (specs/auth.md, section 8): after the password, a code of the
 //! authenticator app or a recovery code. The code by email comes with the mailer: until then who has
-//! only that uses a recovery code.
+//! only that uses a recovery code (DV-92).
 
 use axum::extract::Query;
 use nutreek_domain::mfa;
 use nutreek_store::two_factor::State as Methods;
 
-use super::account::id;
 use super::*;
 
 #[derive(Template)]
@@ -28,10 +27,11 @@ enum Done {
     In(Box<User>, i64),
 }
 
-/// The secret of the app, when it is on. `None` too when the key does not open it (DV-86): a recovery
-/// code is the way in then.
-fn secret(app: &App, methods: &Methods) -> Option<String> {
-    let key = app.settings.secret.as_ref().filter(|_| methods.totp_on)?;
+/// The secret of the app that is on, or with `on` false of one that is not confirmed yet. `None` too
+/// when the key does not open it (DV-86, DV-88).
+pub(super) fn secret(app: &App, methods: &Methods, on: bool) -> Option<String> {
+    let key = app.settings.secret.as_ref();
+    let key = key.filter(|_| methods.totp_on == on)?;
     key.open(&methods.totp_secret).ok()
 }
 
@@ -44,7 +44,7 @@ impl Visit {
         error: String,
         methods: &Methods,
     ) -> Response {
-        let has_app = secret(app, methods).is_some();
+        let has_app = secret(app, methods, true).is_some();
         let page = Page {
             f: self.frame(app).await,
             error,
@@ -108,7 +108,7 @@ pub(crate) async fn check(
             let status = StatusCode::TOO_MANY_REQUESTS;
             return Ok(Done::Refused(status, "too many codes", methods));
         }
-        let right = match secret(&site, &methods).filter(|_| !recovery) {
+        let right = match secret(&site, &methods, true).filter(|_| !recovery) {
             Some(key) => match mfa::verify(&key, &code, now.as_second(), methods.last_step) {
                 Some(step) => two_factor::use_step(tx, id, step)?,
                 None => false,

@@ -1,25 +1,25 @@
 //! The settings of the second step (specs/auth.md, section 8): the authenticator app and the recovery
-//! codes. The code by email and the passkeys come with later slices: the page shows them as an
-//! instance that has no mail server and no public address does.
+//! codes. The code by email and the passkeys come with later slices: the page has no forms for them yet
+//! (DV-91).
 
 use axum::http::header::CACHE_CONTROL;
-use nutreek_domain::id::UserId;
 use nutreek_domain::mfa;
-use nutreek_store::Write;
 use nutreek_store::two_factor::State as Methods;
 
-use super::account::{self, Me, Refused, id};
+use super::account::{self, Me, Refused};
+use super::second_step::secret;
 use super::*;
 use crate::session::random;
 
-/// `Err` is an answer too: the sign-in for a session that ended, or the page of a failure.
-type Answer = Result<Response, Response>;
+/// Where a session keeps the sealed secret that it was shown, to show it again (DV-89).
+const SHOWN: &str = "totp";
 
 #[derive(Template)]
 #[template(path = "settings_security.html")]
 struct Security {
     f: Frame,
     has_key: bool,
+    has_mail: bool,
     methods: Methods,
     codes_left: i64,
 }
@@ -47,32 +47,6 @@ struct Codes {
 }
 
 impl Visit {
-    /// Runs `f`, which gets the row of the session too, only while the session stands and the password
-    /// is the one it was let in with (DV-78).
-    async fn act<T: Send + 'static>(
-        &self,
-        app: &App,
-        user: &User,
-        f: impl FnOnce(&Write<'_>, &str, UserId) -> Result<T, Error> + Send + 'static,
-    ) -> Result<T, Response> {
-        let Some(session) = self.session.clone() else {
-            return Err(see_other("/login"));
-        };
-        let done = async {
-            let (id, hash) = (id(user)?, user.password_hash.clone());
-            let act = app.db.write(move |tx| {
-                let still = sessions::still_in(tx, &session, id, &hash, Timestamp::now())?;
-                still.then(|| f(tx, &session, id)).transpose()
-            });
-            act.await
-        };
-        match done.await {
-            Ok(Some(out)) => Ok(out),
-            Ok(None) => Err(see_other("/login")),
-            Err(e) => Err(self.failed(app, &e).await),
-        }
-    }
-
     /// Whether the password asked again is right. As in Go, one try too many is a no like another, and
     /// so is a stored text that is no hash.
     async fn password_ok(&self, app: &App, user: &User, given: String) -> Result<bool, Response> {
@@ -113,12 +87,6 @@ fn done(what: &str, user: &User) {
     log(Level::Info, what, &[("user_id", user.id.into())]);
 }
 
-/// The secret of an app that is not confirmed yet, when the key opens it.
-fn unconfirmed(app: &App, methods: &Methods) -> Option<String> {
-    let key = app.settings.secret.as_ref().filter(|_| !methods.totp_on)?;
-    key.open(&methods.totp_secret).ok()
-}
-
 /// Pairs of a salt and a code.
 fn draw_codes() -> Vec<(String, String)> {
     let salt = || {
@@ -130,25 +98,24 @@ fn draw_codes() -> Vec<(String, String)> {
 }
 
 /// `GET /settings/sicurezza`.
-pub(super) async fn page(app: &App, user: &User, visit: &Visit) -> Response {
-    let read = visit.act(app, user, |tx, _, id| {
-        let methods = two_factor::get(tx, id)?;
-        Ok((methods, two_factor::recovery_codes_left(tx, id)?))
+pub(super) async fn page(app: &App, user: &User, visit: &Visit) -> Answer {
+    let read = visit.look(app, user, |c, id| {
+        let methods = two_factor::get(c, id)?;
+        Ok((methods, two_factor::recovery_codes_left(c, id)?))
     });
-    let (methods, codes_left) = match read.await {
-        Ok(found) => found,
-        Err(res) => return res,
-    };
+    let (methods, codes_left) = read.await?;
     let page = Security {
         f: visit.frame(app).await,
         has_key: app.settings.secret.is_some(),
+        has_mail: app.settings.mail,
         methods,
         codes_left,
     };
-    visit.page(StatusCode::OK, &page)
+    Ok(visit.page(StatusCode::OK, &page))
 }
 
-/// Step 1: the QR code. A secret that is not confirmed yet is kept, so the page can be loaded again.
+/// Step 1: the QR code. A secret that is not confirmed yet is kept for the session that made it, so the
+/// page can be loaded again; any other makes a new one (DV-89).
 pub(crate) async fn scan(
     State(app): Shared,
     Extension(CurrentUser(user)): Me,
@@ -158,18 +125,23 @@ pub(crate) async fn scan(
         return Ok(back());
     };
     let site = app.clone();
-    let secret = visit.act(&app, &user, move |tx, _, id| {
+    let secret = visit.act(&app, &user, move |tx, session, id| {
         let methods = two_factor::get(tx, id)?;
         if methods.totp_on {
             return Ok(None);
         }
-        if let Some(secret) = unconfirmed(&site, &methods) {
+        let shown = sessions::take(tx, session, SHOWN)?;
+        if shown.is_some_and(|shown| shown == methods.totp_secret)
+            && let Some(secret) = secret(&site, &methods, false)
+        {
+            sessions::put(tx, session, SHOWN, &methods.totp_secret)?;
             return Ok(Some(secret));
         }
         let secret = mfa::secret(random());
         let sealed = sealer.seal(&secret, random());
         let sealed = sealed.map_err(|_| Error::Invalid("secret of an app"))?;
         two_factor::set_pending_totp(tx, id, &sealed)?;
+        sessions::put(tx, session, SHOWN, &sealed)?;
         Ok(Some(secret))
     });
     let Some(secret) = secret.await? else {
@@ -192,14 +164,14 @@ pub(crate) async fn confirm_form(
     Extension(CurrentUser(user)): Me,
     visit: Visit,
 ) -> Answer {
-    let methods = visit.act(&app, &user, |tx, _, id| two_factor::get(tx, id));
-    if unconfirmed(&app, &methods.await?).is_none() {
+    let methods = visit.look(&app, &user, two_factor::get);
+    if secret(&app, &methods.await?, false).is_none() {
         return Ok(back());
     }
     Ok(visit.confirm_page(&app, StatusCode::OK, "").await)
 }
 
-/// A right code turns the app on, with the password: a stolen session alone must not.
+/// A right code turns the app on, with the password, and ends the other sessions (DV-90).
 pub(crate) async fn confirm(
     State(app): Shared,
     Extension(CurrentUser(user)): Me,
@@ -210,9 +182,9 @@ pub(crate) async fn confirm(
     let fields = Fields::from(form);
     let [code, given] = ["code", "password"].map(|n| fields.get(n).to_owned());
     drop(fields); // as in `login`
-    let methods = visit.act(&app, &user, |tx, _, id| two_factor::get(tx, id));
+    let methods = visit.look(&app, &user, two_factor::get);
     let methods = methods.await?;
-    let Some(secret) = unconfirmed(&app, &methods) else {
+    let Some(secret) = secret(&app, &methods, false) else {
         return Ok(back());
     };
     let step = mfa::verify(&secret, &code, Timestamp::now().as_second(), 0);
@@ -232,6 +204,8 @@ pub(crate) async fn confirm(
             return Ok(None); // another page was faster
         }
         two_factor::enable_totp(tx, id, step)?;
+        sessions::delete_others(tx, id, session)?;
+        sessions::take(tx, session, SHOWN)?;
         // Those of a method that was on before stay.
         let first = two_factor::recovery_codes_left(tx, id)? == 0;
         if first {
@@ -285,7 +259,7 @@ pub(crate) async fn new_codes(
     form: Posted,
 ) -> Answer {
     let given = Fields::from(form).get("password").to_owned();
-    let methods = visit.act(&app, &user, |tx, _, id| two_factor::get(tx, id));
+    let methods = visit.look(&app, &user, two_factor::get);
     if !methods.await?.is_on() {
         return Ok(back());
     }
