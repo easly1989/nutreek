@@ -1,6 +1,7 @@
 # cargo deny check: known vulnerabilities, licences compatible with AGPL-3.0, crates.io only.
 [licenses]
-allow = ["AGPL-3.0-only", "Apache-2.0", "BSD-3-Clause", "MIT", "Unicode-3.0", "Zlib"]
+# `CDLA-Permissive-2.0`: certificates that `rustls-platform-verifier` has for some systems, not Linux.
+allow = ["0BSD", "AGPL-3.0-only", "Apache-2.0", "BSD-3-Clause", "CDLA-Permissive-2.0", "ISC", "MIT", "Unicode-3.0", "Zlib"]
 
 [bans]
 # What decides on the signatures of the passkeys (docs/porting-plan/spikes/passkeys.md).

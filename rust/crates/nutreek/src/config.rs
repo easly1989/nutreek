@@ -12,6 +12,7 @@ use nutreek_domain::id::UserId;
 use nutreek_domain::mail::{self, Security};
 use nutreek_domain::sealed::SecretBox;
 use nutreek_web::Proxies;
+use nutreek_web::mail::Smtp;
 
 pub struct Config {
     pub addr: String,
@@ -63,15 +64,6 @@ pub struct Oidc {
     pub client_secret: String,
     pub name: String,
     pub auto_create: bool,
-}
-
-pub struct Smtp {
-    pub host: String,
-    pub port: u16,
-    pub user: String,
-    pub password: String,
-    pub from: String,
-    pub security: Security,
 }
 
 /// Read by the demo build only.

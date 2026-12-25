@@ -242,6 +242,52 @@ fn closed_registration_without_an_account() {
     assert!(!log.contains(line), "{log}");
 }
 
+/// Allowed, with one warning for each; and a sender that is no address stops the start.
+#[test]
+fn private_hosts_of_the_operator() {
+    let dir = tempfile::tempdir().unwrap();
+    let vars = [
+        ("NUTREEK_BASE_URL", "https://nutreek.example.com"),
+        ("NUTREEK_OIDC_ISSUER", "http://[fd00::5]:9000/app"),
+        ("NUTREEK_OIDC_CLIENT_ID", "app"),
+        ("NUTREEK_OIDC_CLIENT_SECRET", "a made-up secret"),
+        ("NUTREEK_SMTP_HOST", "192.168.1.5"),
+        ("NUTREEK_SMTP_USER", "robot"),
+        ("NUTREEK_SMTP_PASSWORD", "a made-up password"),
+        ("NUTREEK_SMTP_FROM", "Nutreek <nutreek@example.com>"),
+    ];
+    let log = Server::start(dir.path(), &vars, &[]).stop();
+    for line in [
+        "variable=NUTREEK_SMTP_HOST address=192.168.1.5",
+        "variable=NUTREEK_OIDC_ISSUER address=fd00::5",
+    ] {
+        assert_eq!(log.matches(line).count(), 1, "{log}");
+    }
+    assert!(!log.contains("made-up") && !log.contains("robot"), "{log}");
+
+    let public = [&vars[..4], &[("NUTREEK_SMTP_HOST", "192.0.2.5"), vars[7]]].concat();
+    let public: Vec<_> = public
+        .into_iter()
+        .map(|(n, v)| {
+            (
+                n,
+                if n == "NUTREEK_OIDC_ISSUER" {
+                    "https://192.0.2.6"
+                } else {
+                    v
+                },
+            )
+        })
+        .collect();
+    let log = Server::start(dir.path(), &public, &[]).stop();
+    assert!(!log.contains("private network"), "{log}");
+
+    let bad = [&public[..5], &[("NUTREEK_SMTP_FROM", "nutreek")]].concat();
+    let out = ends(dir.path(), &bad, &[]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(text(&out.stdout).contains("NUTREEK_SMTP_FROM"));
+}
+
 /// Windows has no signal that a test can send to one process.
 #[cfg(unix)]
 #[test]

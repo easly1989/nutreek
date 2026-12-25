@@ -12,10 +12,13 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use axum::http::Uri;
 use jiff::Timestamp;
 use nutreek::config::Config;
 use nutreek_store::{Db, Options, Store, backup, login_failures, sessions, users};
+use nutreek_web::egress::{Egress, system_roots};
 use nutreek_web::log::{self, Level, log};
+use nutreek_web::mail::Mailer;
 use nutreek_web::{Limits, Passkeys, Settings};
 use tokio::net::TcpListener;
 use tokio::time::{Instant, MissedTickBehavior, interval_at};
@@ -134,6 +137,12 @@ async fn run(allow_unreadable_sealed: bool) -> Result<(), Box<dyn Error>> {
     }
 
     let passkeys = config.base_url.as_deref().map(Passkeys::new).transpose()?;
+    // Nothing calls out yet. A setup that does not work stops the start, not the first mail.
+    let operator = Egress::operator(system_roots());
+    operator.http(Duration::from_secs(10), 10)?;
+    let mailer = config.smtp.clone();
+    let mailer = mailer.map(|smtp| Mailer::new(smtp, operator.clone()));
+    let mailer = mailer.transpose()?;
     let mut options = Options::new(&config.backup_dir);
     options.secret = config.secret.clone();
     options.allow_unreadable_sealed = allow_unreadable_sealed;
@@ -163,7 +172,10 @@ async fn run(allow_unreadable_sealed: bool) -> Result<(), Box<dyn Error>> {
         log(Level::Warn, why, &[]);
     }
 
-    let mut jobs = vec![tokio::spawn(clean_up(db.clone()))];
+    let mut jobs = vec![
+        tokio::spawn(clean_up(db.clone())),
+        tokio::spawn(private_hosts(operator, operator_hosts(&config))),
+    ];
     if config.backup_enabled {
         let (dir, keep) = (config.backup_dir.clone(), config.backup_keep);
         let job = back_up(db.clone(), dir, config.backup_interval, keep);
@@ -172,7 +184,7 @@ async fn run(allow_unreadable_sealed: bool) -> Result<(), Box<dyn Error>> {
     let settings = Settings {
         prod: config.prod,
         passkeys,
-        mail: config.smtp.is_some(),
+        mail: mailer.is_some(),
         oidc: config.oidc.is_some(),
         oidc_name: config
             .oidc
@@ -285,6 +297,28 @@ fn signal() -> std::io::Result<impl Future<Output = ()>> {
         int.recv().await;
         log(Level::Info, "shutdown requested", &[]);
     })
+}
+
+/// The hosts that the operator set, with the variable of each.
+fn operator_hosts(config: &Config) -> Vec<(&'static str, String)> {
+    let mail = config.smtp.as_ref().map(|s| s.host.clone());
+    let issuer = config.oidc.as_ref().and_then(|o| {
+        let issuer = o.issuer.parse::<Uri>().ok()?;
+        issuer.host().map(str::to_owned)
+    });
+    let hosts = [("NUTREEK_SMTP_HOST", mail), ("NUTREEK_OIDC_ISSUER", issuer)];
+    let set = hosts
+        .into_iter()
+        .filter_map(|(name, host)| Some((name, host?)));
+    set.collect()
+}
+
+/// One warning for each that is on a private network. Apart from the start, which must not wait for
+/// the DNS.
+async fn private_hosts(operator: Egress, hosts: Vec<(&'static str, String)>) {
+    for (name, host) in hosts {
+        operator.warn_if_private(name, &host).await;
+    }
 }
 
 /// Deletes the sessions that ended and the wrong passwords of a day ago, every 5 minutes as Go.

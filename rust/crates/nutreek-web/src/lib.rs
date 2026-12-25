@@ -1,7 +1,8 @@
 //! The HTTP server: routes and their guards, what surrounds every request, the API for programs and
 //! `/static`. Of the pages there are those before the sign-in and the settings of the account; the
 //! others come with later phases. Until then their routes answer 501 behind the guards, and
-//! [`skeleton`] shows the week of the walking skeleton (P04a).
+//! [`skeleton`] shows the week of the walking skeleton (P04a). [`egress`] is the way out to other
+//! machines, and [`mail`] sends through it.
 #![forbid(unsafe_code)]
 
 mod api;
@@ -11,9 +12,11 @@ mod client;
 mod cookies;
 mod csrf;
 mod devices;
+pub mod egress;
 pub mod escape;
 mod layers;
 pub mod log;
+pub mod mail;
 mod page;
 mod passwords;
 mod pwa;
