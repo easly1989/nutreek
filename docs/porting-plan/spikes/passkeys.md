@@ -54,7 +54,7 @@ So P10 pins the exact version (0.3.2 was tested) and reviews its source before u
 4. Adding: `resident_key` is set to `required`. The library never looks at whose registration it is: the account and its handle are compared first. Known passkeys are excluded, the id and the key come from what the library returns, and the row is inserted, never replaced.
 5. Signing in: no list of passkeys goes out. The row is found by credential id, its handle goes into the state, and the count and both backup flags are given. The account is that of the row. A conditional `UPDATE` that changes nothing is a refusal.
 6. The client gets one generic error: those of the library carry text of the client and the expected origin, and go only to the log. No `panic = "abort"`.
-7. The version is pinned. `p521` stays at 0.14.1 or later and `ecdsa` at 0.17.1 or later; `cargo deny` runs in CI.
+7. The version is pinned. `p521` stays at 0.14.1 or later and `ecdsa` at 0.17.1 or later; `rust/deny.toml` refuses older ones, and `cargo deny` runs in CI.
 
 An attestation the library cannot read is refused (DV-95). None is asked for, and the AAGUID decides nothing.
 

@@ -3,6 +3,11 @@
 allow = ["AGPL-3.0-only", "Apache-2.0", "BSD-3-Clause", "MIT", "Unicode-3.0", "Zlib"]
 
 [bans]
+# What decides on the signatures of the passkeys (docs/porting-plan/spikes/passkeys.md).
+deny = [
+    { crate = "p521:<0.14.1", reason = "the source review of passkey-auth" },
+    { crate = "ecdsa:<0.17.1", reason = "the source review of passkey-auth" },
+]
 multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true

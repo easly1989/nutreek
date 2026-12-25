@@ -1,7 +1,7 @@
 //! Passkeys, with an authenticator in software that signs with ES256. Its keys are made up.
 
 use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
+use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD as B64};
 use nutreek_store::passkeys::{self as store, Passkey};
 use p256::ecdsa::signature::Signer as _;
 use p256::ecdsa::{Signature, SigningKey};
@@ -232,9 +232,17 @@ async fn added_and_signed_in_with() {
     );
     let options = phone.begin(LOGIN[0]).await;
     let before = phone.cookies["nutreek_session"].clone();
+    let left = || {
+        write(&app, |tx| {
+            let sql = "SELECT expires_at - unixepoch() FROM user_sessions ORDER BY rowid DESC";
+            Ok(tx.query_row(sql, [], |r| r.get::<_, i64>(0))?)
+        })
+    };
+    assert!((590..=600).contains(&left()), "of nobody: {}", left());
     let done = phone
         .json(LOGIN[1], &key.signed(&options).to_string())
         .await;
+    assert!(left() > 6 * 24 * 3600, "of Ada: {}", left());
     assert_eq!(done, (200, json!({ "redirect": "/" })));
     assert_ne!(phone.cookies["nutreek_session"], before);
     assert!(phone.is_in().await && phone.cookies.contains_key("nutreek_device"));
@@ -328,6 +336,24 @@ async fn refused_sign_ins() {
     let mut answer = good.signed(&options);
     answer["response"]["userHandle"].take();
     assert_eq!(browser.json(LOGIN[1], &answer.to_string()).await, refused);
+
+    // The same bytes written in another way: only what `passkey.js` sends is read (strict_base64).
+    let ways: [fn(&[u8]) -> String; 2] = [|b| URL_SAFE.encode(b), |b| STANDARD_NO_PAD.encode(b)];
+    for way in ways {
+        // Not every signature is written differently.
+        let (mut answer, other) = loop {
+            let answer = good.signed(&browser.begin(LOGIN[0]).await);
+            let sent = answer["response"]["signature"].as_str().unwrap();
+            let other = way(&B64.decode(sent).unwrap());
+            if other != sent {
+                break (answer, other);
+            }
+        };
+        answer["response"]["signature"] = json!(other);
+        let done = browser.json(LOGIN[1], &answer.to_string()).await;
+        assert_eq!(done, refused, "{other}");
+    }
+    assert_eq!(browser.sign_in(&good).await.0, 200, "the key was right");
 }
 
 /// Whatever the first answer was, the second one finds nothing.

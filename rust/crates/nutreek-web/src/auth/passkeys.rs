@@ -207,13 +207,10 @@ pub(crate) async fn login_begin(
     let fresh = app.keys.fresh();
     let (old, new) = (visit.session.clone(), fresh.hash.clone());
     let kept = app.db.write(move |tx| {
-        if let Some(session) = old {
-            sessions::put(tx, &session, SIGN_IN, &state)?;
-            return Ok(None);
-        }
-        let seconds = sessions::open(tx, &new, Timestamp::now())?;
-        sessions::put(tx, &new, SIGN_IN, &state)?;
-        Ok(Some(seconds))
+        let seconds = sessions::open(tx, old.as_deref(), &new, Timestamp::now())?;
+        let session = old.as_deref().filter(|_| seconds.is_none());
+        sessions::put(tx, session.unwrap_or(&new), SIGN_IN, &state)?;
+        Ok(seconds)
     });
     match kept.await {
         Ok(seconds) => {
