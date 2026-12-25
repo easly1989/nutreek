@@ -204,7 +204,7 @@ async fn too_many_codes_from_an_address() {
 async fn with_a_mail_server() {
     let (_dir, app, _) = site(Settings {
         mail: true,
-        base_url: true,
+        passkeys: Some(super::passkeys::with()),
         ..with_key()
     });
     let page = signed_in(&app).await.get(PAGE).await;
@@ -212,9 +212,7 @@ async fn with_a_mail_server() {
     assert!(!page.body.contains(&say("security.need_mail")));
     let off = format!("<span class=\"chip\">{}</span>", say("security.off"));
     assert_eq!(page.body.matches(&off).count(), 1);
-    for path in ["/settings/security/email", "/settings/security/passkeys"] {
-        assert!(!page.body.contains(path), "{path}");
-    }
+    assert!(!page.body.contains("/settings/security/email"));
 }
 
 /// The codes of a method that was on before stay, and are not shown again.

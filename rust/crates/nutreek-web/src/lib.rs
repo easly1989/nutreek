@@ -35,6 +35,7 @@ use nutreek_domain::id::UserId;
 use nutreek_domain::sealed::SecretBox;
 use nutreek_store::{Db, Error, Store};
 
+pub use auth::passkeys::Passkeys;
 use client::Limiter;
 pub use client::{Client, Proxies};
 pub use layers::wrap;
@@ -47,8 +48,8 @@ pub use server::{Limits, serve};
 pub struct Settings {
     /// Cookies only over HTTPS.
     pub prod: bool,
-    /// `NUTREEK_BASE_URL` is set: there are passkeys.
-    pub base_url: bool,
+    /// Set with `NUTREEK_BASE_URL`.
+    pub passkeys: Option<Passkeys>,
     /// Mail works: there is the password recovery.
     pub mail: bool,
     /// There is a sign-in provider.
@@ -86,6 +87,8 @@ struct Limiters {
     oidc: Limiter,
     /// Codes of the second step.
     second_step: Limiter,
+    /// Both halves of a sign-in with a passkey.
+    passkey: Limiter,
     /// Passwords asked again from who is signed in, right or wrong (DV-81): by session and by the id
     /// of the account.
     session_password: Limiter<Option<Arc<str>>>,
@@ -105,6 +108,7 @@ impl App {
                 admin: limiter(30),
                 oidc: limiter(20),
                 second_step: limiter(10),
+                passkey: limiter(20),
                 session_password: Limiter::new(5, MINUTE),
                 account_password: Limiter::new(20, MINUTE),
             },

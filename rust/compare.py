@@ -14,9 +14,9 @@ names with HTML in them, a week across two years).
 Then both apps run as they are, without the skeleton: home, sign-in and registration in both languages
 and in several themes, with and without a mail server, a provider and passkeys, and each form with
 everything that can be wrong in it: page, status and address must be the same. So must the settings of
-the account, with the change of its password, its tokens for the API and its end, and the second step of
-the sign-in with its settings. /healthz and /static must answer the same, and the file the Rust app
-read must not change. Exit status 1 on any difference.
+the account, with the change of its password, its tokens for the API and its end, the second step of the
+sign-in with its settings, and the passkeys, made by rust/authenticator.py. /healthz and /static must
+answer the same, and the file the Rust app read must not change. Exit status 1 on any difference.
 
 Response headers are not compared, except Content-Type; for /static not even that one when Go runs
 on Windows, which takes the type of .js from the registry.
@@ -49,6 +49,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+from authenticator import ORIGIN, Key
 
 REPO = Path(__file__).resolve().parent.parent
 STATIC = REPO / "internal/web/static"
@@ -234,11 +236,11 @@ class Visitor:
         self.base, self.ip, self.cookies = base, ip, dict(cookies)
         self.opener = urllib.request.build_opener(NoRedirect)
 
-    def ask(self, path, form=None, **headers):
+    def ask(self, path, form=None, body=None, **headers):
         """Status, then content type or the address of a redirect (which has no body, DV-45), then the body."""
         headers = {"X-Forwarded-For": self.ip, "Origin": self.base, **headers,
                    "Cookie": "; ".join(f"{k}={v}" for k, v in self.cookies.items())}
-        data = None if form is None else urllib.parse.urlencode(form).encode()
+        data = body if form is None else urllib.parse.urlencode(form).encode()
         request = urllib.request.Request(self.base + path, data, headers)
         try:
             r = self.opener.open(request, timeout=30)
@@ -253,11 +255,18 @@ class Visitor:
 
     def post(self, path, form, **headers):
         """With the token of a form of this browser."""
+        return self.ask(path, {"csrf_token": self.token(), **form}, **headers)
+
+    def json(self, path, body):
+        """The same as passkey.js does it. `body` is text when it is not JSON."""
+        body = body if isinstance(body, str) else json.dumps(body)
+        return self.ask(path, body=body.encode(), **{"Content-Type": "application/json", "X-CSRF-Token": self.token()})
+
+    def token(self):
         page = Visitor(self.base, self.ip, {k: v for k, v in self.cookies.items() if k == "csrf_token"})
         text = page.ask("/login")[2].decode()
         self.cookies["csrf_token"] = page.cookies["csrf_token"]
-        token = html.unescape(re.search(r'name="csrf_token" value="([^"]*)"', text)[1])
-        return self.ask(path, {"csrf_token": token, **form}, **headers)
+        return html.unescape(re.search(r'name="csrf_token" value="([^"]*)"', text)[1])
 
 
 APP_KEY = r"\b[A-Z2-7]{4}(?: [A-Z2-7]{4}){7}\b"
@@ -291,16 +300,12 @@ def turn_on(v, password):
 
 
 def without_unbuilt(text, lang):
-    """The security page of Go with mail and passkeys, without what is not built yet (DV-91): each must be
-    there once."""
+    """The security page of Go with mail, without the form that is not built yet (DV-91): it must be there once."""
     off = json.loads((REPO / f"internal/i18n/locales/{lang}/security.json").read_text("utf-8"))["security.off"]
-    for unbuilt, instead in (
-        (r'<form method="post" action="/settings/security/email/start">.*?</form>', f'<span class="chip">{off}</span>'),
-        (r'<li class="[^"]*">(?:(?!<li).)*href="/settings/security/passkeys/new"(?:(?!<li).)*</li>', ""),
-    ):
-        text, n = re.subn(unbuilt, lambda _: instead, text, flags=re.S)
-        if n != 1:
-            fail(f"{n} times on the security page of Go: {unbuilt}")
+    form = r'<form method="post" action="/settings/security/email/start">.*?</form>'
+    text, n = re.subn(form, lambda _: f'<span class="chip">{off}</span>', text, flags=re.S)
+    if n != 1:
+        fail(f"{n} forms for the email on the security page of Go")
     return text
 
 
@@ -328,6 +333,11 @@ def differences(path, go, rust, images, tokens=True):
     if go[:2] != rust[:2]:
         print(f"DIFFERENT {path}: Go {go[:2]}, Rust {rust[:2]} {rust[2][:200]!r}")
         return 1
+    if go[1] and go[1].startswith("application/json"):
+        a, b = (ceremony(x[2]) for x in (go, rust))
+        if a != b:
+            print(f"DIFFERENT {path}:\n  Go   {a}\n  Rust {b}")
+        return int(a != b)
     # What is new and random; that both pages show it is compared. The QR code has the key of the app.
     def known(text):
         text = re.sub(r"nutreek_[0-9a-f]{64}", "nutreek_new", text)
@@ -341,6 +351,14 @@ def differences(path, go, rust, images, tokens=True):
     i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
     print(f"DIFFERENT {path}, token {i}:\n  Go   {a[max(0, i - 2):i + 3]}\n  Rust {b[max(0, i - 2):i + 3]}")
     return 1
+
+
+def ceremony(body):
+    """The JSON of the passkeys, without what is random: only its length counts."""
+    answer = json.loads(re.sub(rb'"[\w-]{43}"', b'"32 random bytes"', body))
+    if "publicKey" in answer:
+        answer["publicKey"].setdefault("attestation", "none")  # what a browser takes when it is not there
+    return answer
 
 
 def compare_static(go, rust, plain, images):
@@ -452,7 +470,7 @@ THEMES = [{}, {"tema_modo": "scuro", "tema_colore": "mare"}, {"tema_modo": "chia
 # What puts the reset link, the provider and the passkeys on the sign-in page, and takes the tokens of the
 # API from who has no premium. Nothing is reached.
 EXTRAS = {
-    "NUTREEK_BASE_URL": "http://localhost", "NUTREEK_OIDC_ISSUER": "http://127.0.0.1:9", "NUTREEK_OIDC_CLIENT_ID": "x",
+    "NUTREEK_BASE_URL": ORIGIN, "NUTREEK_OIDC_ISSUER": "http://127.0.0.1:9", "NUTREEK_OIDC_CLIENT_ID": "x",
     "NUTREEK_OIDC_CLIENT_SECRET": "made up", "NUTREEK_OIDC_NAME": "Casa <b>&\"", "NUTREEK_SMTP_HOST": "127.0.0.1",
     "NUTREEK_SMTP_PORT": "9", "NUTREEK_SMTP_FROM": "a@example.com",
     "NUTREEK_PREMIUM_ENABLED": "true",
@@ -563,6 +581,7 @@ def account_steps(lang, premium):
     yield from second_steps(step, lambda v, account: sign_in(v, account, password), password)
     yield step("the account", 200, show)
     if premium:
+        yield from passkey_steps(step, lambda v: Visitor(v.base, v.ip, {"lang": lang}), password)
         yield step("a token without the feature, page", 303, lambda v, _: create(v, Accept="text/html"))
         yield step("a token without the feature, program", 403, lambda v, _: create(v))
         return
@@ -681,6 +700,98 @@ def second_steps(step, sign_in, password):
     yield step("fifth wrong code", 401, asked(five))
     yield step("locked", 429, asked(then(five, lambda v, code, _: give(v, code))))
     yield step("locked, recovery code", 429, asked(then(five, lambda v, _, code: give(v, code, "recovery"))))
+
+
+def add_passkey(v, password, name="Casa <b>&\"'"):
+    """Makes one: the key and the answer."""
+    key = Key()
+    status, _, options = v.json(SECURITY + "/passkeys/begin", {"name": name, "password": password})
+    if status != 200:
+        fail(f"no passkey begun: {status} {options}")
+    return key, v.json(SECURITY + "/passkeys/finish", key.made(json.loads(options)))
+
+
+def use_passkey(v, key):
+    options = json.loads(v.json("/login/passkey/begin", {})[2])
+    return v.json("/login/passkey/finish", key.signed(options))
+
+
+def passkey_steps(step, another, password):
+    """The passkeys. Not here: the clock of each ceremony (DV-93), the removal of one that is not there (DV-94),
+    what only the library of Go accepts (DV-95), and the 404 page (DV-98)."""
+    page, new = "/settings/sicurezza", SECURITY + "/passkeys/new"
+    begin = lambda v, name="x", given=password: v.json(SECURITY + "/passkeys/begin", {"name": name, "password": given})
+
+    def added(then):
+        """With a passkey: `then` gets the browser of the account, another one and the key."""
+        def ask(v, _):
+            key, answer = add_passkey(v, password)
+            if answer[0] != 200:
+                fail(f"no passkey: {answer}")
+            return then(v, another(v), key)
+        return ask
+
+    def used(change=lambda key: None, then=lambda other, answer: answer):
+        """Signs in, then again after `change`."""
+        def ask(v, other, key):
+            use_passkey(other, key)
+            change(key)
+            other = another(v)
+            return then(other, use_passkey(other, key))
+        return added(ask)
+
+    def twice(v, other, key):
+        answer = key.signed(json.loads(other.json("/login/passkey/begin", {})[2]))
+        other.json("/login/passkey/finish", answer)
+        return other.json("/login/passkey/finish", answer)
+
+    def spoiled(v, _):
+        answer = Key().made(json.loads(begin(v)[2]))
+        answer["response"]["attestationObject"] = "AAAA"
+        return v.json(SECURITY + "/passkeys/finish", answer)
+
+    def past_a_code(v, other, key):
+        turn_on(v, password)
+        use_passkey(other, key)
+        return other.ask(page)
+
+    def many(v, _):
+        for _ in range(20):
+            v.json("/login/passkey/begin", {})
+        return v.json("/login/passkey/begin", {})
+
+    def remove(v, given=password):
+        path = re.search(SECURITY + r"/passkeys/\d+/delete", v.ask(page)[2].decode())[0]
+        return v.post(path, {"password": given})
+
+    yield step("new passkey, page", 200, lambda v, _: v.ask(new))
+    yield step("new passkey, options", 200, lambda v, _: begin(v))
+    yield step("second passkey, options", 200, added(lambda v, *_: begin(v)))
+    for name in ("", " \t", "è" * 33):
+        yield step(f"passkey named {name!r}", 422, lambda v, _, n=name: begin(v, n, "wrong"))
+    yield step("new passkey, wrong password", 403, lambda v, _: begin(v, "è" * 32, "wrong"))
+    for body in ("", "x", "[]", '{"name": 1}', json.dumps({"name": "x" * 70_000})):
+        yield step(f"new passkey, {body[:12]!r}", 400, lambda v, _, b=body: v.json(SECURITY + "/passkeys/begin", b))
+    yield step("new passkey", 200, lambda v, _: add_passkey(v, password)[1])
+    yield step("new passkey, not begun", 401, lambda v, _: v.json(SECURITY + "/passkeys/finish", {}))
+    yield step("new passkey, refused", 422, spoiled)
+    yield step("page with a passkey", 200, added(lambda v, *_: v.ask(page)))
+    yield step("page with a used passkey", 200, added(lambda v, other, key: use_passkey(other, key) and v.ask(page)))
+    yield step("sign-in with a passkey, options", 200, lambda v, _: another(v).json("/login/passkey/begin", {}))
+    yield step("sign-in with a passkey, not begun", 401, lambda v, _: another(v).json("/login/passkey/finish", {}))
+    yield step("sign-in with a passkey", 200, added(lambda v, other, key: use_passkey(other, key)))
+    yield step("sign-in with a passkey, page", 200, used(then=lambda other, _: other.ask(page)))
+    yield step("sign-in with a passkey past the second step", 200, added(past_a_code))
+    yield step("sign-in with a passkey, twice", 401, added(twice))
+    yield step("sign-in with an old copy", 401, used(lambda key: setattr(key, "count", 0)))
+    yield step("sign-in with another handle", 401, used(lambda key: setattr(key, "handle", b"x" * 32)))
+    yield step("sign-in with another key", 401, used(lambda key: setattr(key, "private", Key().private)))
+    yield step("sign-in with an unknown passkey", 401, used(lambda key: setattr(key, "id", b"x" * 32)))
+    yield step("too many sign-ins with a passkey", 429, many)
+    yield step("passkey removed", 303, added(lambda v, *_: remove(v)))
+    yield step("passkey removed, page", 200, added(lambda v, *_: remove(v) and v.ask(page)))
+    yield step("passkey removed, sign-in", 401, added(lambda v, other, key: remove(v) and use_passkey(other, key)))
+    yield step("passkey kept, page", 200, added(lambda v, *_: remove(v, "wrong") and v.ask(page)))
 
 
 def compare_server(today, work, args):

@@ -50,7 +50,7 @@ pub(crate) fn encode(value: &Value) -> String {
     out + "\n"
 }
 
-fn answer(status: StatusCode, value: &Value) -> Response {
+pub(crate) fn answer(status: StatusCode, value: &Value) -> Response {
     let kind = [(CONTENT_TYPE, "application/json")];
     (status, kind, encode(value)).into_response()
 }
@@ -183,10 +183,10 @@ pub(crate) async fn ingredients(
 
 /// The JSON object of a request. As in Go: what follows it does not count, `null` is an empty one,
 /// a name may have another case, and `null` is a field that is not there.
-struct Fields(Map<String, Value>);
+pub(crate) struct Fields(Map<String, Value>);
 
 impl Fields {
-    fn read(body: Result<Bytes, BytesRejection>) -> Result<Self, Response> {
+    pub fn read(body: Result<Bytes, BytesRejection>) -> Result<Self, Response> {
         let body = body.map_err(|_| Self::invalid())?;
         let body = String::from_utf8_lossy(&body);
         let mut values = serde_json::Deserializer::from_str(&body).into_iter();
@@ -202,7 +202,7 @@ impl Fields {
     }
 
     /// The default for a field that is not there; an error for one of another type.
-    fn get<T: Default>(
+    pub fn get<T: Default>(
         &self,
         name: &str,
         read: impl Fn(&Value) -> Option<T>,

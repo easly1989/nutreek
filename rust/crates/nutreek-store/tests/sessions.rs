@@ -52,6 +52,45 @@ fn a_session_ends_after_7_days_without_use_or_after_30() {
     assert!(get("used", 29 * DAY).is_some());
 }
 
+/// DV-99: no use makes it longer, only a sign-in.
+#[test]
+fn a_session_of_nobody_ends_after_10_minutes() {
+    let (_dir, db) = fresh();
+    let (alice, bob) = accounts(&db);
+    let open = |old, hash: &str, now| {
+        let left = db.write_blocking(|tx| sessions::open(tx, old, hash, at(now)));
+        left.unwrap()
+    };
+    let get = |hash: &'static str, now| {
+        let found = db.read_blocking(|c| sessions::get(c, hash, at(now)));
+        found.unwrap()
+    };
+    assert_eq!(open(None, "first", 0), Some(600));
+    assert!(!get("first", 599).unwrap().is_stale(at(599)));
+    let left = db.write_blocking(|tx| sessions::refresh(tx, "first", at(400)));
+    assert_eq!(left.unwrap(), Some(200));
+    assert!(get("first", 600).is_none());
+
+    // Used again while a ceremony fits in it.
+    assert_eq!(open(Some("first"), "second", 300), None);
+    assert_eq!(open(Some("first"), "second", 301), Some(600));
+    assert!(get("first", 301).is_none() && get("second", 900).is_some());
+    assert_eq!(open(Some("gone"), "third", 0), Some(600));
+
+    // Those that were there stay as they are, and a sign-in lasts as always.
+    let done = db.write_blocking(|tx| {
+        let left = sessions::sign_in(tx, Some("second"), "alice", alice, "a", at(400))?;
+        sessions::ask_second_step(tx, None, "bob", bob, "b", at(400))?;
+        Ok(left)
+    });
+    assert_eq!(done.unwrap(), 7 * DAY);
+    for hash in ["alice", "bob"] {
+        assert_eq!(open(Some(hash), "fourth", 500), None, "{hash}");
+        assert!(get(hash, 400 + 7 * DAY - 1).is_some(), "{hash}");
+    }
+    assert_eq!(open(Some("alice"), "fourth", 7 * DAY + 399), None);
+}
+
 #[test]
 fn a_sign_in_changes_the_token_and_keeps_the_data() {
     let (_dir, db) = fresh();

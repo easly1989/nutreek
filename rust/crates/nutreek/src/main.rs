@@ -16,7 +16,7 @@ use jiff::Timestamp;
 use nutreek::config::Config;
 use nutreek_store::{Db, Options, Store, backup, login_failures, sessions, users};
 use nutreek_web::log::{self, Level, log};
-use nutreek_web::{Limits, Settings};
+use nutreek_web::{Limits, Passkeys, Settings};
 use tokio::net::TcpListener;
 use tokio::time::{Instant, MissedTickBehavior, interval_at};
 
@@ -133,6 +133,7 @@ async fn run(allow_unreadable_sealed: bool) -> Result<(), Box<dyn Error>> {
         return serve(&config, app, shutdown).await;
     }
 
+    let passkeys = config.base_url.as_deref().map(Passkeys::new).transpose()?;
     let mut options = Options::new(&config.backup_dir);
     options.secret = config.secret.clone();
     options.allow_unreadable_sealed = allow_unreadable_sealed;
@@ -170,7 +171,7 @@ async fn run(allow_unreadable_sealed: bool) -> Result<(), Box<dyn Error>> {
     }
     let settings = Settings {
         prod: config.prod,
-        base_url: config.base_url.is_some(),
+        passkeys,
         mail: config.smtp.is_some(),
         oidc: config.oidc.is_some(),
         oidc_name: config

@@ -29,7 +29,7 @@ Run again with `cargo test -- --nocapture` in `rust/spikes/passkeys` (needs Go),
 - `passkey-auth` also refuses, each with its error: a wrong challenge, origin or RP ID, no user verification, no user presence, a missing or wrong user handle.
 - The refusals of `webauthn-rs` are asserted by name: a version that supports more turns the test red.
 
-Not covered: a real authenticator, and adding a passkey in Rust.
+Not covered: a real authenticator, and adding a passkey in Rust (P10 tests it with an authenticator in software).
 
 ## What P10 must do
 
@@ -43,3 +43,19 @@ Not covered: a real authenticator, and adding a passkey in Rust.
 **The owner chose `passkey-auth` on 2026-12-22.** All ten algorithms of `04` keep working, except the rare RSA key sizes and the PSS salt length named above, which Go accepts and the library refuses. The library is young, has one maintainer and no outside audit that we know of, and it decides who signs in.
 
 So P10 pins the exact version (0.3.2 was tested) and reviews its source before using it, and again at every upgrade. The spike test keeps both libraries and can be run again.
+
+## Source review of 0.3.2 (2026-12-25)
+
+**Verdict: use with conditions.** All of these hold in `rust/crates/nutreek-web/src/auth/passkeys.rs`:
+
+1. User verification and a user handle are required, any authenticator may be used, every algorithm of the features is switched on, and base64 is strict (`passkey.js` sends it without padding).
+2. The origin is that of the parsed base URL and the RP ID is its host name: a path, upper case and `:443` do not count.
+3. The state of a ceremony stays on the server, one for signing in and one for adding, and is removed before its answer is checked, whether that is right or not. The library makes the challenge.
+4. Adding: `resident_key` is set to `required`. The library never looks at whose registration it is: the account and its handle are compared first. Known passkeys are excluded, the id and the key come from what the library returns, and the row is inserted, never replaced.
+5. Signing in: no list of passkeys goes out. The row is found by credential id, its handle goes into the state, and the count and both backup flags are given. The account is that of the row. A conditional `UPDATE` that changes nothing is a refusal.
+6. The client gets one generic error: those of the library carry text of the client and the expected origin, and go only to the log. No `panic = "abort"`.
+7. The version is pinned. `p521` stays at 0.14.1 or later and `ecdsa` at 0.17.1 or later; `rust/deny.toml` refuses older ones, and `cargo deny` runs in CI.
+
+An attestation the library cannot read is refused (DV-95). None is asked for, and the AAGUID decides nothing.
+
+**Not checked:** nothing was run, the crate was not compared with its repository, and the arithmetic of the curves and big numbers and most dependencies were not read.

@@ -16,6 +16,10 @@ use crate::{Result, Write};
 const LIFETIME: SignedDuration = SignedDuration::from_hours(30 * 24);
 /// From the last use.
 const IDLE: SignedDuration = SignedDuration::from_hours(7 * 24);
+/// Of a session of nobody, whatever happens: anybody can have one made (DV-99).
+const OPEN: SignedDuration = SignedDuration::from_mins(10);
+/// What it must still last to be used again: a ceremony of a passkey.
+const CEREMONY: SignedDuration = SignedDuration::from_mins(5);
 /// From the right password to the right code.
 const SECOND_STEP: SignedDuration = SignedDuration::from_mins(10);
 /// The last use is written down at most this often (DV-68).
@@ -82,7 +86,19 @@ pub fn sign_in(
     stamp: &str,
     now: Timestamp,
 ) -> Result<i64> {
-    start(tx, old, hash, Some(user), stamp, now)
+    start(tx, old, hash, Some(user), stamp, now, LIFETIME)
+}
+
+/// Starts the short session `hash` of nobody, for a visitor with something to [`put`] in it, and gives the
+/// seconds it lasts. `None`: `old` goes on, as it is of somebody or lasts long enough.
+pub fn open(tx: &Write<'_>, old: Option<&str>, hash: &str, now: Timestamp) -> Result<Option<i64>> {
+    if let Some(old) = old
+        && let Some(session) = get(tx, old, now)?
+        && (session.user.is_some() || session.expires >= (now + CEREMONY).as_second())
+    {
+        return Ok(None);
+    }
+    start(tx, old, hash, None, "", now, OPEN).map(Some)
 }
 
 /// Starts the session `hash` of nobody yet, where `user`, whose password with `stamp` was right, has
@@ -95,7 +111,7 @@ pub fn ask_second_step(
     stamp: &str,
     now: Timestamp,
 ) -> Result<i64> {
-    let seconds = start(tx, old, hash, None, "", now)?;
+    let seconds = start(tx, old, hash, None, "", now, LIFETIME)?;
     let sql = "UPDATE user_sessions SET data = json_set(data, '$.second_step',
                    json_object('user', ?, 'stamp', ?, 'at', ?)) WHERE token_hash = ?";
     exec(tx, sql, params![user.get(), stamp, now.as_second(), hash])?;
@@ -126,6 +142,7 @@ fn start(
     user: Option<UserId>,
     stamp: &str,
     now: Timestamp,
+    lifetime: SignedDuration,
 ) -> Result<i64> {
     let user = user.map(UserId::get);
     let sql = "DELETE FROM user_sessions WHERE token_hash = ?
@@ -133,7 +150,7 @@ fn start(
                              json_remove(data, '$.second_step'), '{}')";
     let found = params![old, now.as_second(), user];
     let data: Option<String> = first(tx, sql, found, |r| r.get(0))?;
-    let deadline = (now + LIFETIME).as_second();
+    let deadline = (now + lifetime).as_second();
     let expires = expiry(deadline, now);
     let sql = "INSERT INTO user_sessions (token_hash, user_id, password_stamp, deadline, expires_at, data)
                VALUES (?, ?, ?, ?, ?, ?)";

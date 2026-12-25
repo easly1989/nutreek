@@ -1,5 +1,5 @@
 {# The security section of internal/web/templates/pages/settings.html. The code by email cannot be turned
-   on or off yet, and there are no passkeys: they come with later slices (DV-91). #}
+   on or off yet: it comes with the mailer (DV-91). #}
 {% extends "base.html" %}
 {% import "ui.html" as ui %}
 {% block title %}{{ f.t("settings.title") }} — Nutreek{% endblock %}
@@ -26,6 +26,16 @@
               <span class="grow min-w-0"><b class="block">{{ f.t("security.row.email") }}</b><span class="block settings-d">{% if has_mail || methods.email_on %}{{ f.t("security.row.email_desc") }}{% else %}{{ f.t("security.need_mail") }}{% endif %}</span></span>
               {% if methods.email_on %}<span class="chip">{{ f.t("security.on") }}</span>{% else %}<span class="chip">{{ f.t("security.off") }}</span>{% endif %}
             </li>
+            {% if let Some(list) = passkeys %}<li class="flex items-center gap-3 min-h-14 py-2">
+              <span class="grow min-w-0"><b class="block">{{ f.t("security.row.passkeys") }}</b><span class="block settings-d">{{ f.t("security.row.passkeys_desc") }}</span></span>
+              <a href="/settings/security/passkeys/new" class="btn-secondary h-9">{{ f.t("security.passkey.add") }}</a>
+            </li>
+            {% for p in list %}<li class="py-2"><div class="flex items-center gap-3 min-h-10">{% call ui::icon_sm("i-key") %}{% endcall %}<span class="grow min-w-0"><b class="block truncate">{{ p.name }}</b><span class="block settings-d">{{ self.used(p) }}</span></span></div>
+              <details><summary class="cursor-pointer text-accent font-semibold min-h-9 inline-flex items-center">{{ f.t("security.passkey.remove") }}</summary>
+              <form method="post" action="/settings/security/passkeys/{{ p.id }}/delete" class="flex flex-wrap items-end gap-2 pt-2"><input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+                <label class="lab flex-1 min-w-[200px] max-w-[280px]">{{ f.t("security.password") }}<input name="password" type="password" required autocomplete="current-password" class="field"></label>
+                <button class="btn-secondary">{{ f.t("security.passkey.remove") }}</button></form></details></li>{% endfor %}
+            {% endif %}
             <li class="flex items-center gap-3 min-h-14 py-2">
               <span class="grow min-w-0"><b class="block">{{ f.t("security.row.codes") }}</b><span class="block settings-d">{% if methods.is_on() %}{{ f.t1("security.row.codes_left", "Left", &codes_left.to_string()) }}{% else %}{{ f.t("security.row.codes_none") }}{% endif %}</span></span>
             </li>
