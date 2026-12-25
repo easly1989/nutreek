@@ -247,7 +247,8 @@ pub(crate) async fn create_token(
         new_token,
         ..Say::default()
     };
-    let mut res = visit.account(&app, &user, StatusCode::OK, say).await?;
+    let page = visit.account(&app, &user, StatusCode::OK, say).await;
+    let mut res = page.unwrap_or_else(|other| other); // the header is on that one too
     let secret = HeaderValue::from_static("no-store");
     res.headers_mut().insert(CACHE_CONTROL, secret);
     Ok(res)

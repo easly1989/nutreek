@@ -247,7 +247,7 @@ Locked while `locked_until > now`, strict (`:38`).
 | QR | level M, quiet zone 2 (`:166-188`) |
 
 Setup: GET of the scan page writes a pending secret, or reuses the unconfirmed one; without `NUTREEK_SECRET_KEY` it redirects to the security page (`app/twofactor_handlers.go:414-417`).
-Confirm (`:475-508`), errors 422: verify the code with `last_step = 0`; **only if right** check the password; only if both are right ask the IP limiter. Quirk: wrong codes on this page are not limited. New app: an unconfirmed secret is shown again only to the session it was made for, which keeps the sealed text in its data (DV-89); turning the app on ends the other sessions of the account (DV-90).
+Confirm (`:475-508`), errors 422: verify the code with `last_step = 0`; **only if right** check the password; only if both are right ask the IP limiter. Quirk: wrong codes on this page are not limited. New app: an unconfirmed secret is shown again only to the session it was made for, which keeps the sealed text in its data (DV-89); turning the app on gives the session a new token and ends the others of the account (DV-90).
 Disable needs the password; recovery codes go when no method is left.
 Defect: TOTP on and the secret key later removed -> the page opens, but a code of the app answers 500; a recovery code works. New app: the page asks for a recovery code (DV-86); a secret that cannot be read cannot be confirmed either (DV-88).
 

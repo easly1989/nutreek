@@ -90,8 +90,13 @@ async fn from_off_to_on() {
         assert!(!page.body.contains(PASSWORD) && !methods(&app, ada).is_on());
     }
     let mut phone = signed_in(&app).await;
+    let mut copy = Browser::new(&app);
+    copy.cookies = browser.cookies.clone();
+    assert!(copy.is_in().await);
     let page = confirm(&mut browser, &code, PASSWORD).await;
     let codes = shown(&page);
+    assert!(page.sets("nutreek_session").is_some());
+    assert!(!copy.is_in().await, "the old cookie of this browser");
     assert!(!phone.is_in().await, "the other sessions end");
     let now = methods(&app, ada);
     assert!(now.totp_on);
@@ -230,7 +235,10 @@ async fn a_second_method() {
     assert!(page.body.contains(&say("security.row.email_desc")));
     assert!(!page.body.contains("/settings/security/email"), "not built");
     let key = key(&browser.get(SCAN).await);
+    let mut copy = Browser::new(&app);
+    copy.cookies = browser.cookies.clone();
     went_back(&confirm(&mut browser, &mfa::code(&key, step), PASSWORD).await);
+    assert!(!copy.is_in().await, "the old cookie of this browser");
     let page = browser.get(PAGE).await;
     assert!(page.body.contains(&say("security.flash.on")));
     assert_eq!(codes_left(&app, ada), 1);

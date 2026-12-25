@@ -171,7 +171,8 @@ pub(crate) async fn confirm_form(
     Ok(visit.confirm_page(&app, StatusCode::OK, "").await)
 }
 
-/// A right code turns the app on, with the password, and ends the other sessions (DV-90).
+/// A right code turns the app on, with the password. This session gets another token and the others
+/// end (DV-90).
 pub(crate) async fn confirm(
     State(app): Shared,
     Extension(CurrentUser(user)): Me,
@@ -198,32 +199,38 @@ pub(crate) async fn confirm(
     };
     let codes = draw_codes();
     let new = codes.clone();
-    let on = visit.act(&app, &user, move |tx, session, id| {
+    let fresh = app.keys.fresh();
+    let session = fresh.hash.clone();
+    let stamp = password::stamp(&user.password_hash);
+    let on = visit.act(&app, &user, move |tx, old, id| {
         let now = two_factor::get(tx, id)?;
         if now.totp_on || now.totp_secret != methods.totp_secret {
             return Ok(None); // another page was faster
         }
         two_factor::enable_totp(tx, id, step)?;
-        sessions::delete_others(tx, id, session)?;
-        sessions::take(tx, session, SHOWN)?;
+        let seconds = sessions::sign_in(tx, Some(old), &session, id, &stamp, Timestamp::now())?;
+        sessions::delete_others(tx, id, &session)?;
+        sessions::take(tx, &session, SHOWN)?;
         // Those of a method that was on before stay.
         let first = two_factor::recovery_codes_left(tx, id)? == 0;
         if first {
             two_factor::replace_recovery_codes(tx, id, &new)?;
         } else {
-            sessions::put(tx, session, "flash", "security.flash.on")?;
+            sessions::put(tx, &session, "flash", "security.flash.on")?;
         }
-        Ok(Some(first))
+        Ok(Some((first, seconds)))
     });
-    let Some(first) = on.await? else {
+    let Some((first, seconds)) = on.await? else {
         return Ok(back());
     };
     done("authenticator app on", &user);
-    Ok(if first {
+    let mut res = if first {
         visit.show_codes(&app, codes).await
     } else {
         back()
-    })
+    };
+    fresh.set(&app, &mut res, seconds);
+    Ok(res)
 }
 
 pub(crate) async fn disable(
