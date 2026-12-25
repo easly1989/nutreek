@@ -1,8 +1,9 @@
 //! The pages of who is not signed in: home, sign-in and registration (specs/auth.md), and in
-//! `account` and `security` the settings of the account. Their templates are those of the Go app, with
+//! `account`, `security` and `passkeys` the settings of the account. Their templates are those of the Go app, with
 //! its markup and classes.
 
 pub(crate) mod account;
+pub(crate) mod passkeys;
 pub(crate) mod second_step;
 pub(crate) mod security;
 
@@ -186,18 +187,26 @@ impl Visit {
         user: &User,
         f: impl FnOnce(&Write<'_>, &str, UserId) -> Result<T, Error> + Send + 'static,
     ) -> Result<T, Response> {
+        let done = self.try_act(app, user, f).await;
+        self.stood(app, done).await
+    }
+
+    /// The same, for who does not answer with a page: `None` when the session does not stand.
+    async fn try_act<T: Send + 'static>(
+        &self,
+        app: &App,
+        user: &User,
+        f: impl FnOnce(&Write<'_>, &str, UserId) -> Result<T, Error> + Send + 'static,
+    ) -> Result<Option<T>, Error> {
         let Some(session) = self.session.clone() else {
-            return Err(see_other("/login"));
+            return Ok(None);
         };
-        let done = async {
-            let (id, hash) = (id(user)?, user.password_hash.clone());
-            let act = app.db.write(move |tx| {
-                let still = sessions::still_in(tx, &session, id, &hash, Timestamp::now())?;
-                still.then(|| f(tx, &session, id)).transpose()
-            });
-            act.await
-        };
-        self.stood(app, done.await).await
+        let (id, hash) = (id(user)?, user.password_hash.clone());
+        let act = app.db.write(move |tx| {
+            let still = sessions::still_in(tx, &session, id, &hash, Timestamp::now())?;
+            still.then(|| f(tx, &session, id)).transpose()
+        });
+        act.await
     }
 
     /// The same for what only reads.
@@ -300,7 +309,7 @@ impl Visit {
             email,
             sso: app.settings.oidc.then_some(&*app.settings.oidc_name),
             mail: app.settings.mail,
-            passkeys: app.settings.base_url,
+            passkeys: app.settings.passkeys.is_some(),
         };
         self.page(status, &page)
     }

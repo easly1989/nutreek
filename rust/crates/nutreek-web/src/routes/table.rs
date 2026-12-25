@@ -7,7 +7,7 @@ use super::Guard::{self, *};
 use super::Limit::*;
 use super::Needs::{self, *};
 use super::{Build, healthz, pending};
-use crate::auth::{account, second_step, security};
+use crate::auth::{account, passkeys, second_step, security};
 use crate::cookies::language;
 use crate::{api, assets, auth, pwa};
 
@@ -84,8 +84,8 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("GET", "/login/2fa", OPEN, Always, |m| on(m, second_step::form)),
     ("POST", "/login/2fa", OPEN, Always, |m| on(m, second_step::check)),
     ("POST", "/login/2fa/email", OPEN, Always, pending),
-    ("POST", "/login/passkey/begin", OPEN, BaseUrl, pending),
-    ("POST", "/login/passkey/finish", OPEN, BaseUrl, pending),
+    ("POST", "/login/passkey/begin", OPEN, BaseUrl, |m| passkeys::json(on(m, passkeys::login_begin))),
+    ("POST", "/login/passkey/finish", OPEN, BaseUrl, |m| passkeys::json(on(m, passkeys::login_finish))),
     ("POST", "/logout", OPEN, Always, |m| on(m, auth::logout)),
     ("GET", "/manifest.webmanifest", OPEN, Always, |m| on(m, pwa::manifest)),
     ("POST", "/meal-cheat-items/{cheatID}/delete", USER, Always, pending),
@@ -190,10 +190,10 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/settings/security/email/confirm", USER, Always, pending),
     ("POST", "/settings/security/email/disable", USER, Always, pending),
     ("POST", "/settings/security/email/start", USER, Always, pending),
-    ("POST", "/settings/security/passkeys/begin", USER, BaseUrl, pending),
-    ("POST", "/settings/security/passkeys/finish", USER, BaseUrl, pending),
-    ("GET", "/settings/security/passkeys/new", USER, BaseUrl, pending),
-    ("POST", "/settings/security/passkeys/{id}/delete", USER, BaseUrl, pending),
+    ("POST", "/settings/security/passkeys/begin", USER, BaseUrl, |m| passkeys::json(on(m, passkeys::begin))),
+    ("POST", "/settings/security/passkeys/finish", USER, BaseUrl, |m| passkeys::json(on(m, passkeys::finish))),
+    ("GET", "/settings/security/passkeys/new", USER, BaseUrl, |m| on(m, passkeys::form)),
+    ("POST", "/settings/security/passkeys/{id}/delete", USER, BaseUrl, |m| on(m, passkeys::delete)),
     ("GET", "/settings/security/totp", USER, Always, |m| on(m, security::scan)),
     ("GET", "/settings/security/totp/confirm", USER, Always, |m| on(m, security::confirm_form)),
     ("POST", "/settings/security/totp/confirm", USER, Always, |m| on(m, security::confirm)),

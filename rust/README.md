@@ -5,7 +5,7 @@ binary starts in one of two ways:
 
 - **The server** (P09): the variables of [env-vars.md](../docs/env-vars.md), every route behind its
   guards, `/api/v1`, backups, registration, sign-in with a password and a second step (authenticator
-  app or recovery code), and the settings of both. What is not built answers 501, as do the other
+  app or recovery code) or with a passkey, and the settings of all three. What is not built answers 501, as do the other
   pages after the sign-in (P11); an account whose second step is only the code by email needs a
   recovery code until that is built. It creates its database; one of the Go app is refused until
   `nutreek-migrate` (P14) has backed it up and migrated it.

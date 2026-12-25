@@ -18,6 +18,7 @@ use crate::Settings;
 use crate::escape::url_query;
 
 mod account;
+mod passkeys;
 mod second_step;
 mod security;
 
@@ -97,6 +98,17 @@ impl<'a> Browser<'a> {
     }
 
     async fn send(&mut self, method: &str, path: &str, form: &str) -> Page {
+        let kind = ("content-type", "application/x-www-form-urlencoded");
+        self.send_with(method, path, kind, form).await
+    }
+
+    async fn send_with(
+        &mut self,
+        method: &str,
+        path: &str,
+        header: (&str, &str),
+        body: &str,
+    ) -> Page {
         self.ip[3] += 1;
         let cookies: Vec<_> = self
             .cookies
@@ -108,9 +120,9 @@ impl<'a> Browser<'a> {
             .uri(path)
             .header("host", "a.example")
             .header("origin", "http://a.example")
-            .header("content-type", "application/x-www-form-urlencoded")
+            .header(header.0, header.1)
             .header("cookie", cookies.join("; "))
-            .body(Body::from(form.to_owned()))
+            .body(Body::from(body.to_owned()))
             .unwrap();
         let (ip, https) = (self.ip.into(), false);
         req.extensions_mut().insert(Client { ip, https });
@@ -157,6 +169,16 @@ impl<'a> Browser<'a> {
 
     /// Posts with the token of the sign-in page, as its form does.
     async fn post(&mut self, path: &str, fields: &[(&str, &str)]) -> Page {
+        let token = self.form_token().await;
+        let token = [("csrf_token", &*token)];
+        let fields = token.iter().chain(fields);
+        let fields: Vec<_> = fields
+            .map(|(n, v)| format!("{n}={}", url_query(v)))
+            .collect();
+        self.send("POST", path, &fields.join("&")).await
+    }
+
+    async fn form_token(&mut self) -> String {
         // This one has a form for whoever asks.
         let mut stranger = Browser::new(self.app);
         if let Some(known) = self.cookies.get("csrf_token") {
@@ -167,12 +189,7 @@ impl<'a> Browser<'a> {
             "csrf_token".into(),
             stranger.cookies["csrf_token"].to_owned(),
         );
-        let token = [("csrf_token", form.token())];
-        let fields = token.iter().chain(fields);
-        let fields: Vec<_> = fields
-            .map(|(n, v)| format!("{n}={}", url_query(v)))
-            .collect();
-        self.send("POST", path, &fields.join("&")).await
+        form.token().to_owned()
     }
 
     async fn login(&mut self, email: &str, password: &str) -> Page {
@@ -876,7 +893,7 @@ async fn too_many_passwords_at_once() {
 #[tokio::test]
 async fn every_post_needs_the_token() {
     let (_dir, app, _) = site(Settings {
-        base_url: true,
+        passkeys: Some(passkeys::with()),
         mail: true,
         oidc: true,
         admin_token: "a made-up admin token".into(),

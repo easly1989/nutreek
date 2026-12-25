@@ -1,9 +1,11 @@
 //! The settings of the second step (specs/auth.md, section 8): the authenticator app and the recovery
-//! codes. The code by email and the passkeys come with later slices: the page has no forms for them yet
-//! (DV-91).
+//! codes. The page also lists the passkeys (`passkeys.rs`). The code by email comes with the mailer: there
+//! is no form for it yet (DV-91).
 
 use axum::http::header::CACHE_CONTROL;
-use nutreek_domain::mfa;
+use jiff::tz::TimeZone;
+use nutreek_domain::{date, mfa};
+use nutreek_store::passkeys::{self, Passkey};
 use nutreek_store::two_factor::State as Methods;
 
 use super::account::{self, Me, Refused};
@@ -21,7 +23,22 @@ struct Security {
     has_key: bool,
     has_mail: bool,
     methods: Methods,
+    /// `None` when this app has no passkeys.
+    passkeys: Option<Vec<Passkey>>,
     codes_left: i64,
+}
+
+impl Security {
+    /// When a passkey was last used, on the clock of the server as in Go.
+    fn used(&self, passkey: &Passkey) -> String {
+        let Some(at) = passkey.last_used_at else {
+            return self.f.t("security.passkey.unused");
+        };
+        let day = TimeZone::system().to_datetime(at).date();
+        let month = date::month(self.f.lang, day);
+        let args = [("Day", &*day.day().to_string()), ("Month", &month)];
+        i18n::fill(self.f.lang, "security.passkey.used", &args)
+    }
 }
 
 #[derive(Template)]
@@ -49,13 +66,30 @@ struct Codes {
 impl Visit {
     /// Whether the password asked again is right. As in Go, one try too many is a no like another, and
     /// so is a stored text that is no hash.
-    async fn password_ok(&self, app: &App, user: &User, given: String) -> Result<bool, Response> {
+    pub(super) async fn try_password(
+        &self,
+        app: &App,
+        user: &User,
+        given: String,
+    ) -> Result<bool, Error> {
         match account::confirm(app, self, user, given).await {
             Ok(()) => Ok(true),
             Err(Refused::TooMany | Refused::Wrong | Refused::Failed(Error::Invalid(_))) => {
                 Ok(false)
             }
-            Err(Refused::Failed(e)) => Err(self.failed(app, &e).await),
+            Err(Refused::Failed(e)) => Err(e),
+        }
+    }
+
+    pub(super) async fn password_ok(
+        &self,
+        app: &App,
+        user: &User,
+        given: String,
+    ) -> Result<bool, Response> {
+        match self.try_password(app, user, given).await {
+            Ok(right) => Ok(right),
+            Err(e) => Err(self.failed(app, &e).await),
         }
     }
 
@@ -79,11 +113,11 @@ impl Visit {
     }
 }
 
-fn back() -> Response {
+pub(super) fn back() -> Response {
     see_other("/settings/sicurezza")
 }
 
-fn done(what: &str, user: &User) {
+pub(super) fn done(what: &str, user: &User) {
     log(Level::Info, what, &[("user_id", user.id.into())]);
 }
 
@@ -99,16 +133,19 @@ fn draw_codes() -> Vec<(String, String)> {
 
 /// `GET /settings/sicurezza`.
 pub(super) async fn page(app: &App, user: &User, visit: &Visit) -> Answer {
-    let read = visit.look(app, user, |c, id| {
+    let on = app.settings.passkeys.is_some();
+    let read = visit.look(app, user, move |c, id| {
         let methods = two_factor::get(c, id)?;
-        Ok((methods, two_factor::recovery_codes_left(c, id)?))
+        let passkeys = on.then(|| passkeys::list(c, id)).transpose()?;
+        Ok((methods, passkeys, two_factor::recovery_codes_left(c, id)?))
     });
-    let (methods, codes_left) = read.await?;
+    let (methods, passkeys, codes_left) = read.await?;
     let page = Security {
         f: visit.frame(app).await,
         has_key: app.settings.secret.is_some(),
         has_mail: app.settings.mail,
         methods,
+        passkeys,
         codes_left,
     };
     Ok(visit.page(StatusCode::OK, &page))

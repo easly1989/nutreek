@@ -85,6 +85,11 @@ pub fn sign_in(
     start(tx, old, hash, Some(user), stamp, now)
 }
 
+/// Starts the session `hash` of nobody, for a visitor who has none and something to [`put`] in it.
+pub fn open(tx: &Write<'_>, hash: &str, now: Timestamp) -> Result<i64> {
+    start(tx, None, hash, None, "", now)
+}
+
 /// Starts the session `hash` of nobody yet, where `user`, whose password with `stamp` was right, has
 /// to give a code: see [`second_step`]. The old one ends as in [`sign_in`], whoever it was of.
 pub fn ask_second_step(

@@ -64,7 +64,7 @@ impl Needs {
     fn met(self, settings: &Settings) -> bool {
         match self {
             Self::Always => true,
-            Self::BaseUrl => settings.base_url,
+            Self::BaseUrl => settings.passkeys.is_some(),
             Self::Mail => settings.mail,
             Self::Oidc => settings.oidc,
             Self::Registration => !settings.registration_closed,

@@ -19,10 +19,11 @@ pub struct Passkey {
     pub user_handle: Vec<u8>,
     pub credential_id: Vec<u8>,
     pub name: String,
-    /// The JSON of the WebAuthn library, byte by byte.
+    /// The JSON of go-webauthn's `Credential`.
     pub credential: String,
     pub created_at: Timestamp,
     pub last_used_at: Option<Timestamp>,
+    pub sign_count: u32,
 }
 
 fn passkey(r: &Row<'_>) -> rusqlite::Result<Passkey> {
@@ -41,13 +42,15 @@ fn passkey(r: &Row<'_>) -> rusqlite::Result<Passkey> {
             .get::<_, Option<i64>>(7)?
             .map(|s| seconds(7, s))
             .transpose()?,
+        sign_count: r.get(8)?,
     })
 }
 
 /// The oldest first.
 pub fn list(c: &Connection, user: UserId) -> Result<Vec<Passkey>> {
     let sql =
-        "SELECT id, user_id, user_handle, credential_id, name, credential, created_at, last_used_at
+        "SELECT id, user_id, user_handle, credential_id, name, credential, created_at, last_used_at,
+                      sign_count
                FROM passkeys WHERE user_id = ? ORDER BY id";
     all(c, sql, [user.get()], passkey)
 }
@@ -55,7 +58,8 @@ pub fn list(c: &Connection, user: UserId) -> Result<Vec<Passkey>> {
 /// The passkey of a sign-in, which comes before the account is known.
 pub fn by_credential_id(c: &Connection, credential_id: &[u8]) -> Result<Passkey> {
     let sql =
-        "SELECT id, user_id, user_handle, credential_id, name, credential, created_at, last_used_at
+        "SELECT id, user_id, user_handle, credential_id, name, credential, created_at, last_used_at,
+                      sign_count
                FROM passkeys WHERE credential_id = ?";
     first(c, sql, [credential_id], passkey)?.ok_or(Error::NotFound(What::Passkey))
 }

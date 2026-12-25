@@ -10,8 +10,8 @@ Go left it, Rust then checks it, searches it and writes rows. The Go app opens t
 those rows, find the same products in the same order, and write a row, which Rust reads back. The Go
 app also works out a shopping list on the copy with the migrations (DV-51). There, Rust signs in an
 account of Go and registers one, which signs in to Go; no app takes the session of the other. An
-authenticator app set up in one signs in to the other, and so do its recovery codes. Exit status 1 on
-any difference.
+authenticator app set up in one signs in to the other, and so do its recovery codes and a passkey.
+Exit status 1 on any difference.
 """
 
 import argparse
@@ -28,8 +28,9 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from compare import (EXE, REPO, Server, Visitor, fail, generate, get, next_code, recovery_codes, sign_in,
-                     the_day, turn_on)
+from authenticator import ORIGIN
+from compare import (EXE, REPO, Server, Visitor, add_passkey, fail, generate, get, next_code, recovery_codes,
+                     sign_in, the_day, turn_on, use_passkey)
 
 
 def rust(mode, file):
@@ -106,14 +107,34 @@ def accounts(go, adopted, email, password, secret_key):
             status, location, _ = visitor.post("/login/2fa", {"method": method, "code": code})
             expect(f"{method} code of {form['email']}", (status, location if status == 303 else None), want)
 
+    def with_passkey(server, name):
+        """The passkey of a new account of the server."""
+        form = {"email": f"{name}-key@example.com", "display_name": "Key", "password": new["password"]}
+        key, answer = add_passkey(visit(server, form, "/register", "/onboarding"), form["password"])
+        expect(f"a passkey added in {name}", answer[0], 200)
+        return key
+
+    def passkey(server, key, what):
+        """Signs in twice, the second time with what the first one wrote; then an old count is refused."""
+        for _ in range(2):
+            visitor = Visitor(server.base, "198.51.100.3")
+            status, _, body = use_passkey(visitor, key)
+            expect(what, (status, json.loads(body)), (200, {"redirect": "/"}))
+            expect(f"{what}: signed in", visitor.ask("/login")[0], 303)
+        key.count -= 1
+        expect(f"{what}, an old count", use_passkey(Visitor(server.base, "198.51.100.3"), key)[0], 401)
+
     server = go(adopted)
     try:
+        key_of_go, unused_of_go = with_passkey(server, "go"), with_passkey(server, "go-unused")
+        passkey(server, key_of_go, "a passkey of Go in Go")
         app_of_go = with_app(server, "go")
         of_go = visit(server, {"email": email, "password": password}, "/login", "/")
     finally:
         server.stop()
     server = Server("rust", binary, False, adopted, {
-        "NUTREEK_ENV": "dev", "NUTREEK_SESSION_KEY": secrets.token_hex(32), "NUTREEK_SECRET_KEY": secret_key})
+        "NUTREEK_ENV": "dev", "NUTREEK_SESSION_KEY": secrets.token_hex(32), "NUTREEK_SECRET_KEY": secret_key,
+        "NUTREEK_BASE_URL": ORIGIN})
     try:
         of_go.base = server.base
         expect("a session of Go in Rust", of_go.ask("/login")[0], 200)
@@ -121,6 +142,10 @@ def accounts(go, adopted, email, password, secret_key):
         of_rust = visit(server, new, "/register", "/onboarding")
         second_step(server, *app_of_go)
         app_of_rust = with_app(server, "rust")
+        passkey(server, key_of_go, "a passkey of Go in Rust")
+        passkey(server, unused_of_go, "a passkey of Go, never used, in Rust")
+        key_of_rust, unused_of_rust = with_passkey(server, "rust"), with_passkey(server, "rust-unused")
+        passkey(server, key_of_rust, "a passkey of Rust in Rust")
     finally:
         server.stop()
     server = go(adopted)
@@ -129,6 +154,9 @@ def accounts(go, adopted, email, password, secret_key):
         expect("a session of Rust in Go", of_rust.ask("/login")[0], 200)
         visit(server, new, "/login", "/")
         second_step(server, *app_of_rust)
+        passkey(server, key_of_rust, "a passkey of Rust in Go")
+        passkey(server, unused_of_rust, "a passkey of Rust, never used, in Go")
+        passkey(server, key_of_go, "a passkey of Go in Go again")
     finally:
         server.stop()
 
@@ -175,6 +203,7 @@ def main():
                 "NUTREEK_ENV": "dev",
                 "NUTREEK_SESSION_KEY": secrets.token_hex(32),
                 "NUTREEK_SECRET_KEY": secret_key,
+                "NUTREEK_BASE_URL": ORIGIN,
                 "NUTREEK_OFF_SYNC_ENABLED": "false",
                 "NUTREEK_RECONCILE_ENABLED": "false",
                 "NUTREEK_UPDATE_CHECK": "false",

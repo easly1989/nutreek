@@ -32,9 +32,9 @@ fn name(guard: Guard) -> String {
     }
 }
 
-fn settings(base_url: bool, mail: bool, oidc: bool) -> Settings {
+fn settings(passkeys: bool, mail: bool, oidc: bool) -> Settings {
     Settings {
-        base_url,
+        passkeys: passkeys.then(|| crate::Passkeys::new("https://a.example").unwrap()),
         mail,
         oidc,
         admin_token: format!(" {TOKEN} "),
@@ -93,7 +93,7 @@ fn the_table_is_the_contract() {
         let on = |needs: &str| {
             needs.split(',').all(|n| match n {
                 "-" => true,
-                "NUTREEK_BASE_URL" => settings.base_url,
+                "NUTREEK_BASE_URL" => settings.passkeys.is_some(),
                 "NUTREEK_SMTP_HOST" => settings.mail,
                 "NUTREEK_OIDC_ISSUER" => settings.oidc,
                 n => panic!("{n}"),

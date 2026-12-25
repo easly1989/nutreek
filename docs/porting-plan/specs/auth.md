@@ -129,9 +129,9 @@ Fixed window, in memory, per process. For key `k`:
 
 Middleware limiters answer 429 plain text; login, forgot and the second step render their page with 429. DV-13: in the rewrite wrong passwords are also counted per typed email, survive a restart, and after 10 make the next try wait.
 
-**Known browsers** (DV-13, new). Every answer that gives a session also sets the cookie `nutreek_device` (`Devices::remember` in `rust/crates/nutreek-web/src/devices.rs`); a password sign-in with a valid one for the typed email is counted by it and not by the email. Built for sign-in, registration, the second step (section 8: once the code is right, not after the password) and password change (section 13), with the stamp of the new password. The slices to come must do the same:
+**Known browsers** (DV-13, new). Every answer that gives a session also sets the cookie `nutreek_device` (`Devices::remember` in `rust/crates/nutreek-web/src/devices.rs`); a password sign-in with a valid one for the typed email is counted by it and not by the email. Built for sign-in, registration, the second step (section 8: once the code is right, not after the password), passkey (section 9) and password change (section 13), with the stamp of the new password. The slices to come must do the same:
 
-- passkey (section 9) and SSO (section 10): with the session;
+- SSO (section 10): with the session;
 - password reset (section 7): it gives no session, but who used the link has the mailbox: set it with the stamp of the new password. Otherwise the browser is unknown, since the old stamp is void.
 
 **Client IP** (`:126-164`): peer not trusted -> peer. Else walk `X-Forwarded-For` from the right: an entry that does not parse -> peer; the first untrusted one -> that address (4-in-6 unmapped); all trusted -> the leftmost. Trusted = configured list, or loopback only when none is configured (`:187-198`); an empty variable counts as unset. `none` trusts nobody; a `/0` range is refused at startup (`internal/config/config.go:257-294`).
@@ -272,7 +272,7 @@ A password **reset** clears the second step; a password **change** does not.
 
 ## 9. Passkeys (`app/passkey_handlers.go`, `db/passkeys.go`, migration 0055)
 
-On when `NUTREEK_BASE_URL` is set and not in the demo; RP id = its host name, origin = the base URL (`cmd/nutreek/main.go:202-211`). The begin and finish routes answer JSON, `no-store`, bodies <= 64 KiB; `GET .../new` returns HTML (`app/passkey_handlers.go:194-198`). A ceremony lasts 5 minutes and is single use; `wa_at` is shared by both ceremonies, so starting one moves the clock of the other.
+On when `NUTREEK_BASE_URL` is set and not in the demo; RP id = its host name, origin = the base URL (`cmd/nutreek/main.go:202-211`). The begin and finish routes answer JSON, `no-store`, bodies <= 64 KiB; `GET .../new` returns HTML (`app/passkey_handlers.go:194-198`). A ceremony lasts 5 minutes and is single use; `wa_at` is shared by both ceremonies, so starting one moves the clock of the other (new app: each has its own, DV-93).
 
 **Sign in**: begin (limiter -> 429) asks for a discoverable credential with user verification. Finish:
 
@@ -283,7 +283,9 @@ On when `NUTREEK_BASE_URL` is set and not in the demo; RP id = its host name, or
 5. `RenewToken`, sign in, `{"redirect":"/"}`. **Skips the second step** on purpose (`app/passkey_handlers.go:126-127`; DV-08, kept for parity).
 
 **Add**: name trimmed, 1-64 **bytes** (422); password or limiter (403); at most 10 (422); resident key and user verification required; existing ones excluded. The account keeps one random 32-byte handle.
-**Delete**: a form; answers flash + 303 to the security page, also for a wrong password; an id that is not a number -> 404 page. Needs the password; an id that is not yours is silently accepted and changes nothing (`:302`).
+**Delete**: a form; answers flash + 303 to the security page, also for a wrong password; an id that is not a number -> 404 page. Needs the password; an id that is not yours changes nothing, and the page still says that it was removed (`:302`; new app: it does not, DV-94).
+
+**In the rewrite** (`rust/crates/nutreek-web/src/auth/passkeys.rs`): `passkey-auth` 0.3.2, on the conditions of [the source review](../spikes/passkeys.md). Each ceremony is a key of its own in the session, taken before its answer is checked; a visitor without a session gets one of nobody. The stored JSON is that of go-webauthn with fewer fields (DV-97), and a sign-in changes only `backupState` and `signCount`: a passkey of either app signs in to the other (`rust/roundtrip.py`). DV-95 lists what the library refuses, DV-96 is the RP ID. As in Go, the server does not start with an IP address in `NUTREEK_BASE_URL`.
 
 ## 10. OIDC (`app/sso_handlers.go`, `internal/sso/sso.go`, `db/identities.go`, migration 0052)
 
