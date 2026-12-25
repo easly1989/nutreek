@@ -88,6 +88,11 @@ const MIGRATIONS: &[Migration] = &[
           );
           CREATE INDEX idx_login_failures_last ON login_failures(last_at);",
     },
+    Migration {
+        // The accounts that `users::delete` deleted (DV-80).
+        name: "retired_user_ids",
+        sql: "CREATE TABLE retired_user_ids (id INTEGER PRIMARY KEY);",
+    },
 ];
 
 /// What is in the file before anything is written to it.

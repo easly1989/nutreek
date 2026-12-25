@@ -456,8 +456,8 @@ def signed_out_steps(login, broken):
 
 def account_steps(lang, premium):
     """The same for the settings of the account. Each step makes an account of its own, in both apps:
-    the passwords of one are limited, and some end it. Not here: a password over 72 bytes (DV-72) and the
-    tokens on a page with an error (DV-77)."""
+    the passwords of one are limited, and some end it. Not here: a password over 72 bytes (DV-72), the
+    tokens on a page with an error (DV-77), the tries of a second session (DV-81) and the most tokens (DV-82)."""
     page, password, new = "/settings/account", "a made-up password", "another made-up one"
     made = iter(range(1, 1000))
 

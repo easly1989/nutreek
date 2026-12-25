@@ -82,6 +82,8 @@ pub enum Error {
     Held(Vec<Hold>),
     /// A link was sent a moment ago, and it still works.
     TooSoon,
+    /// The account has as many as it may.
+    TooMany(What),
     /// A new order that does not hold exactly the rows there are.
     ReorderMismatch,
     /// The file cannot be opened by this program, or a migration breaks the rules.
@@ -135,6 +137,7 @@ impl fmt::Display for Error {
             Self::Draft(_) => f.write_str("the recipe is a draft"),
             Self::Held(holds) => write!(f, "recipes held in {} places", holds.len()),
             Self::TooSoon => f.write_str("a link was sent a moment ago"),
+            Self::TooMany(what) => write!(f, "too many of {what:?}"),
             Self::Taken(what) => write!(f, "{what:?} already used"),
             Self::Invalid(what) => write!(f, "invalid {what}"),
             Self::ReorderMismatch => f.write_str("the order does not match the rows"),

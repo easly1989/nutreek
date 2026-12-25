@@ -122,7 +122,7 @@ Fixed window, in memory, per process. For key `k`:
 | forgot, second gate | 1 | 1 min | lowercased email | same |
 | second step | 10 | 1 min | IP | same |
 | passkey | 20 | 1 min | IP | same |
-| password checks while signed in | 5 | 1 min | account, counts right and wrong tries | same; `app/twofactor_handlers.go:371-376` |
+| password checks while signed in | 5 | 1 min | account, counts right and wrong tries (new app: 5 for each session, then 20 for the account, DV-81) | same; `app/twofactor_handlers.go:371-376` |
 | OIDC start and callback together | 20 | 1 min | IP | `app/router.go:129` |
 | search | 60 | 1 min | IP | `app/router.go:138` |
 | admin token routes | 30 | 1 min | IP | `app/router.go:423` |
@@ -315,7 +315,7 @@ AES-256-GCM; key = SHA-256 of `NUTREEK_SECRET_KEY`; text = standard base64 of `n
 | Unknown | 401 `invalid token` |
 | Token whose user is gone, other errors | 500 `internal error` |
 | Use | `last_used_at` written on every call; no expiry, scope or limit |
-| Create | needs feature `api_access`; name not empty (not trimmed), <= 100 characters, else a silent 303 |
+| Create | needs feature `api_access`; name not empty (not trimmed), <= 100 characters, else a silent 303. New app: at most 20 tokens for an account, then 422 with the page and `settings.tokens.limit` (DV-82) |
 | Revoke | another user's token: silent |
 
 Middleware order: token, then feature `api_access` (refusal as in premium-coach.md, R-20), then the JSON content type (`app/router.go:410-413`).
@@ -332,7 +332,7 @@ Middleware order: token, then feature `api_access` (refusal as in premium-coach.
 
 ## 13. Settings and admin
 
-**Change password** (`app/settings_handlers.go:275-329`): account limiter 429; wrong current 422; new < 8 bytes 422; no match 422; new > 72 bytes -> **500** (defect, `:308,317-320`). Other sessions end through the stamp; API tokens, passkeys, identities and the second step stay.
+**Change password** (`app/settings_handlers.go:275-329`): limiter of the password checks (section 4) 429; wrong current 422; new < 8 bytes 422; no match 422; new > 72 bytes -> **500** (defect, `:308,317-320`). Other sessions end through the stamp; API tokens, passkeys, identities and the second step stay. A pending reset link stays too (new app: it stops working, DV-83; with the reset pages).
 **Delete account** (`:242-273`): password + limiter; one DELETE relying on cascades (DV-04 for accounts with own ingredients); `Destroy`.
 **Owner** (`app/owner_handlers.go:18-23`): `EqualFold(trim(user email), configured owner email)`. The configured value is not trimmed (`internal/config/config.go:172`), so a stray space disables the owner. Others get 404.
 **Admin token** (`app/admin_handlers.go:13-27`): limiter first; none configured -> 404; wrong -> 403 `invalid admin token`; constant-time.

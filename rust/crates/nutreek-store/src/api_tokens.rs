@@ -6,7 +6,7 @@ use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
 
 use crate::error::found;
-use crate::row::{all, exec, first, hex, opt_time, time};
+use crate::row::{all, exec, first, hex, opt_time, time, value};
 use crate::{Error, Result, What, Write};
 
 #[derive(Clone, Debug)]
@@ -21,8 +21,15 @@ fn hash(token: &str) -> String {
     hex(&Sha256::digest(token))
 }
 
+/// The most tokens of an account (DV-82). Those over it from before keep working.
+pub const MAX: i64 = 20;
+
 /// Makes a token of `random` bytes from the operating system. It is returned here only.
 pub fn create(tx: &Write<'_>, user: UserId, name: &str, random: [u8; 32]) -> Result<String> {
+    let sql = "SELECT count(*) FROM api_tokens WHERE user_id = ?";
+    if value::<i64>(tx, sql, [user.get()])? >= MAX {
+        return Err(Error::TooMany(What::ApiToken));
+    }
     let token = format!("nutreek_{}", hex(&random));
     let sql = "INSERT INTO api_tokens (user_id, name, token_hash) VALUES (?, ?, ?)";
     exec(tx, sql, params![user.get(), name, hash(&token)])?;
