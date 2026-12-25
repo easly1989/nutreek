@@ -2,11 +2,13 @@
 
 use jiff::Timestamp;
 use nutreek_domain::id::UserId;
+use nutreek_domain::password;
 use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
 
 use crate::row::{all, exec, first, hex, value};
-use crate::{Result, Write};
+use crate::users::{self, User};
+use crate::{Error, Result, What, Write, sessions};
 
 /// Wrong codes in a row that lock the step, and for how many seconds.
 const MAX_FAILURES: i64 = 5;
@@ -36,6 +38,11 @@ impl State {
 
     pub fn is_locked(&self, now: Timestamp) -> bool {
         self.locked_until > now.as_second()
+    }
+
+    /// Before the step locks.
+    pub fn tries_left(&self) -> i64 {
+        (MAX_FAILURES - self.failed).max(0)
     }
 }
 
@@ -68,6 +75,21 @@ pub fn get(c: &Connection, user: UserId) -> Result<State> {
         })
     })?;
     Ok(state.unwrap_or_default())
+}
+
+/// Who has to give a code in the session `hash` before they are in. `None` when nobody does: they took
+/// too long, or since the password the account is gone, has another one or asks for no code any more.
+pub fn waiting(c: &Connection, hash: &str, now: Timestamp) -> Result<Option<(User, State)>> {
+    let Some((id, stamp)) = sessions::second_step(c, hash, now)? else {
+        return Ok(None);
+    };
+    let user = match users::get(c, id) {
+        Err(Error::NotFound(What::User)) => return Ok(None),
+        user => user?,
+    };
+    let state = get(c, id)?;
+    let still = password::stamp(&user.password_hash) == stamp && state.is_on();
+    Ok(still.then_some((user, state)))
 }
 
 /// Updates the row of the account, made when it is missing.

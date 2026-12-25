@@ -10,7 +10,7 @@ const PAGE: &str = "/settings/account";
 const NEW: &str = "another made-up one";
 const BUSY: Duration = Duration::from_millis(500);
 
-async fn signed_in(app: &Arc<App>) -> Browser<'_> {
+pub(super) async fn signed_in(app: &Arc<App>) -> Browser<'_> {
     let mut browser = Browser::new(app);
     let page = browser.login("ada@example.com", PASSWORD).await;
     assert_eq!(page.status, 303);
@@ -36,11 +36,11 @@ fn alert(page: &Page) -> (&str, &str) {
     (form.split('"').next().unwrap(), text)
 }
 
-fn say(key: &str) -> String {
+pub(super) fn say(key: &str) -> String {
     i18n::t(Lang::En, key).replace('\'', "&#39;")
 }
 
-fn hash(app: &App, user: UserId) -> String {
+pub(super) fn hash(app: &App, user: UserId) -> String {
     write(app, |tx| Ok(users::get(tx, user)?.password_hash))
 }
 
@@ -96,7 +96,7 @@ async fn the_page() {
     assert!(!again.body.contains(&changed));
     let page = browser.get("/settings/account?ok=password").await;
     assert!(page.body.contains(&changed));
-    for path in ["/settings", "/settings/app", "/settings/sicurezza"] {
+    for path in ["/settings", "/settings/app"] {
         assert_eq!(browser.get(path).await.status, 501, "{path}");
     }
 }

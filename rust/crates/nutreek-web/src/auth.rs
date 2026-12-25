@@ -1,8 +1,10 @@
 //! The pages of who is not signed in: home, sign-in and registration (specs/auth.md), and in
-//! `account` the settings of the account. Their templates are those of the Go app, with its markup
-//! and classes.
+//! `account` and `security` the settings of the account. Their templates are those of the Go app, with
+//! its markup and classes.
 
 pub(crate) mod account;
+pub(crate) mod second_step;
+pub(crate) mod security;
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -381,30 +383,28 @@ pub(crate) async fn login(
     let done = app.db.write(move |tx| {
         login_failures::clear(tx, &counter)?;
         let id = nutreek_domain::id::UserId::new(user.id).ok_or(Error::NotFound(What::User))?;
+        let (old, now) = (old.as_deref(), Timestamp::now());
         if two_factor::get(tx, id)?.is_on() {
-            return Ok(None);
+            let seconds = sessions::ask_second_step(tx, old, &new, id, &stamped, now)?;
+            return Ok((None, seconds));
         }
-        let seconds = sessions::sign_in(tx, old.as_deref(), &new, id, &stamped, Timestamp::now())?;
+        let seconds = sessions::sign_in(tx, old, &new, id, &stamped, now)?;
         sessions::put(tx, &new, "flash", "auth.flash.logged_in")?;
-        Ok(Some((id, seconds)))
+        Ok((Some(id), seconds))
     });
     match done.await {
-        Ok(Some((id, seconds))) => {
+        Ok((Some(id), seconds)) => {
             log(Level::Info, "signed in", &[("user_id", id.get().into())]);
             let mut res = see_other("/");
             fresh.set(&app, &mut res, seconds);
             visit.devices.remember(&app, &mut res, &email, &stamp);
             res
         }
-        // The second step is not built yet: nobody passes without it.
-        Ok(None) => {
-            event(
-                Level::Warn,
-                "sign-in refused",
-                client,
-                "second step not built yet",
-            );
-            not_built()
+        // Nobody is in yet, and the browser does not become a known one.
+        Ok((None, seconds)) => {
+            let mut res = see_other("/login/2fa");
+            fresh.set(&app, &mut res, seconds);
+            res
         }
         Err(e) => visit.failed(&app, &e).await,
     }

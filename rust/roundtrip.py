@@ -9,8 +9,9 @@ opens a copy as the new app will: it adds the first migration and reads every ac
 Go left it, Rust then checks it, searches it and writes rows. The Go app opens that one: it must show
 those rows, find the same products in the same order, and write a row, which Rust reads back. The Go
 app also works out a shopping list on the copy with the migrations (DV-51). There, Rust signs in an
-account of Go and registers one, which signs in to Go; no app takes the session of the other. Exit
-status 1 on any difference.
+account of Go and registers one, which signs in to Go; no app takes the session of the other. An
+authenticator app set up in one signs in to the other, and so do its recovery codes. Exit status 1 on
+any difference.
 """
 
 import argparse
@@ -27,7 +28,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from compare import EXE, REPO, Server, Visitor, fail, generate, get, sign_in, the_day
+from compare import (EXE, REPO, Server, Visitor, fail, generate, get, next_code, recovery_codes, sign_in,
+                     the_day, turn_on)
 
 
 def rust(mode, file):
@@ -74,7 +76,7 @@ def regenerate(go, adopted, email, password):
            [(i, round(q, 6), *own) for i, q, *own in want])
 
 
-def accounts(go, adopted, email, password):
+def accounts(go, adopted, email, password, secret_key):
     """The accounts and the passwords are the same for both apps, the sessions are not (DV-10)."""
     subprocess.run(["cargo", "build", "--locked", "-p", "nutreek"], cwd=REPO / "rust", check=True)
     binary = Path(os.environ.get("CARGO_TARGET_DIR", REPO / "rust/target")) / f"debug/nutreek{EXE}"
@@ -87,17 +89,38 @@ def accounts(go, adopted, email, password):
         expect("a sign-in page for who is signed in", visitor.ask("/login")[0], 303)
         return visitor
 
+    def with_app(server, name):
+        """An account of the server that has an authenticator app."""
+        form = {"email": f"{name}-app@example.com", "display_name": "App", "password": new["password"]}
+        key, last, answer = turn_on(visit(server, form, "/register", "/onboarding"), form["password"])
+        codes = recovery_codes(answer)
+        expect(f"the recovery codes of {name}", len(codes), 10)
+        return form, key, last, codes[0]
+
+    def second_step(server, form, key, last, recovery):
+        """Signs in with a code of the app, then with a recovery code; the recovery code works once."""
+        for method, want in (("totp", (303, "/")), ("recovery", (303, "/")), ("recovery", (401, None))):
+            visitor = Visitor(server.base, "198.51.100.2")
+            expect("the password", visitor.post("/login", form)[:2], (303, "/login/2fa"))
+            code = next_code(key, last)[0] if method == "totp" else recovery
+            status, location, _ = visitor.post("/login/2fa", {"method": method, "code": code})
+            expect(f"{method} code of {form['email']}", (status, location if status == 303 else None), want)
+
     server = go(adopted)
     try:
+        app_of_go = with_app(server, "go")
         of_go = visit(server, {"email": email, "password": password}, "/login", "/")
     finally:
         server.stop()
-    server = Server("rust", binary, False, adopted, {"NUTREEK_ENV": "dev", "NUTREEK_SESSION_KEY": secrets.token_hex(32)})
+    server = Server("rust", binary, False, adopted, {
+        "NUTREEK_ENV": "dev", "NUTREEK_SESSION_KEY": secrets.token_hex(32), "NUTREEK_SECRET_KEY": secret_key})
     try:
         of_go.base = server.base
         expect("a session of Go in Rust", of_go.ask("/login")[0], 200)
         visit(server, {"email": email, "password": password}, "/login", "/")
         of_rust = visit(server, new, "/register", "/onboarding")
+        second_step(server, *app_of_go)
+        app_of_rust = with_app(server, "rust")
     finally:
         server.stop()
     server = go(adopted)
@@ -105,6 +128,7 @@ def accounts(go, adopted, email, password):
         of_rust.base = server.base
         expect("a session of Rust in Go", of_rust.ask("/login")[0], 200)
         visit(server, new, "/login", "/")
+        second_step(server, *app_of_rust)
     finally:
         server.stop()
 
@@ -144,17 +168,20 @@ def main():
             adopted.chmod(0o777)
             (adopted / "nutreek.db").chmod(0o666)
 
+        secret_key = secrets.token_hex(32)
+
         def start(folder):
             return Server("go", image or binary, bool(image), folder, {
                 "NUTREEK_ENV": "dev",
                 "NUTREEK_SESSION_KEY": secrets.token_hex(32),
+                "NUTREEK_SECRET_KEY": secret_key,
                 "NUTREEK_OFF_SYNC_ENABLED": "false",
                 "NUTREEK_RECONCILE_ENABLED": "false",
                 "NUTREEK_UPDATE_CHECK": "false",
             })
 
         regenerate(start, adopted, email, password)
-        accounts(start, adopted, email, password)
+        accounts(start, adopted, email, password, secret_key)
         go = start(data)
         try:
             browser = sign_in(go.base, email, password)

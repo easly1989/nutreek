@@ -32,6 +32,7 @@ use axum::{Router, routing::get};
 use jiff::ZonedDateTime;
 use nutreek_domain::date::{monday_of, parse_day};
 use nutreek_domain::id::UserId;
+use nutreek_domain::sealed::SecretBox;
 use nutreek_store::{Db, Error, Store};
 
 use client::Limiter;
@@ -58,6 +59,8 @@ pub struct Settings {
     pub registration_closed: bool,
     /// `NUTREEK_SESSION_KEY`: missing only in dev.
     pub session_key: Option<Vec<u8>>,
+    /// `NUTREEK_SECRET_KEY`: without it nobody can set up an authenticator app.
+    pub secret: Option<SecretBox>,
     pub premium: bool,
     /// Nobody is the owner when it is empty.
     pub owner_email: String,
@@ -81,6 +84,8 @@ struct Limiters {
     search: Limiter,
     admin: Limiter,
     oidc: Limiter,
+    /// Codes of the second step.
+    second_step: Limiter,
     /// Passwords asked again from who is signed in, right or wrong (DV-81): by session and by the id
     /// of the account.
     session_password: Limiter<Option<Arc<str>>>,
@@ -99,6 +104,7 @@ impl App {
                 search: limiter(60),
                 admin: limiter(30),
                 oidc: limiter(20),
+                second_step: limiter(10),
                 session_password: Limiter::new(5, MINUTE),
                 account_password: Limiter::new(20, MINUTE),
             },

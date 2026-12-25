@@ -7,7 +7,7 @@ use super::Guard::{self, *};
 use super::Limit::*;
 use super::Needs::{self, *};
 use super::{Build, healthz, pending};
-use crate::auth::account;
+use crate::auth::{account, second_step, security};
 use crate::cookies::language;
 use crate::{api, assets, auth, pwa};
 
@@ -81,8 +81,8 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/language", OPEN, Always, |m| on(m, language)),
     ("GET", "/login", OPEN, Always, |m| on(m, auth::login_form)),
     ("POST", "/login", OPEN, Always, |m| on(m, auth::login)),
-    ("GET", "/login/2fa", OPEN, Always, pending),
-    ("POST", "/login/2fa", OPEN, Always, pending),
+    ("GET", "/login/2fa", OPEN, Always, |m| on(m, second_step::form)),
+    ("POST", "/login/2fa", OPEN, Always, |m| on(m, second_step::check)),
     ("POST", "/login/2fa/email", OPEN, Always, pending),
     ("POST", "/login/passkey/begin", OPEN, BaseUrl, pending),
     ("POST", "/login/passkey/finish", OPEN, BaseUrl, pending),
@@ -185,7 +185,7 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/settings/notifications/reminder", USER, Always, pending),
     ("POST", "/settings/password", USER, Always, |m| on(m, account::change_password)),
     ("POST", "/settings/recipe-photos", USER, Always, pending),
-    ("POST", "/settings/security/codes", USER, Always, pending),
+    ("POST", "/settings/security/codes", USER, Always, |m| on(m, security::new_codes)),
     ("GET", "/settings/security/email", USER, Always, pending),
     ("POST", "/settings/security/email/confirm", USER, Always, pending),
     ("POST", "/settings/security/email/disable", USER, Always, pending),
@@ -194,10 +194,10 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/settings/security/passkeys/finish", USER, BaseUrl, pending),
     ("GET", "/settings/security/passkeys/new", USER, BaseUrl, pending),
     ("POST", "/settings/security/passkeys/{id}/delete", USER, BaseUrl, pending),
-    ("GET", "/settings/security/totp", USER, Always, pending),
-    ("GET", "/settings/security/totp/confirm", USER, Always, pending),
-    ("POST", "/settings/security/totp/confirm", USER, Always, pending),
-    ("POST", "/settings/security/totp/disable", USER, Always, pending),
+    ("GET", "/settings/security/totp", USER, Always, |m| on(m, security::scan)),
+    ("GET", "/settings/security/totp/confirm", USER, Always, |m| on(m, security::confirm_form)),
+    ("POST", "/settings/security/totp/confirm", USER, Always, |m| on(m, security::confirm)),
+    ("POST", "/settings/security/totp/disable", USER, Always, |m| on(m, security::disable)),
     ("POST", "/settings/show-meal-times", USER, Always, pending),
     ("GET", "/settings/stores", USER, Always, pending),
     ("POST", "/settings/stores", USER, Always, pending),

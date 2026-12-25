@@ -15,7 +15,7 @@ use crate::layers::not_found;
 use crate::routes::has_feature;
 use crate::session::random;
 
-type Me = Extension<CurrentUser>;
+pub(super) type Me = Extension<CurrentUser>;
 
 /// What the page says besides the settings. The errors are keys of the translations.
 #[derive(Default)]
@@ -47,7 +47,7 @@ impl Account<'_> {
 }
 
 /// Why a password asked again was not taken.
-enum Refused {
+pub(super) enum Refused {
     TooMany,
     Wrong,
     Failed(Error),
@@ -56,13 +56,18 @@ enum Refused {
 const TOO_MANY: &str = "auth.error.too_many_attempts";
 const NOT_A_HASH: Error = Error::Invalid("password hash");
 
-fn id(user: &User) -> Result<UserId, Error> {
+pub(super) fn id(user: &User) -> Result<UserId, Error> {
     UserId::new(user.id).ok_or(Error::NotFound(What::User))
 }
 
 /// Asks who is signed in for the password again: a stolen session must not guess it freely. Right and
 /// wrong tries count, and those that the session may not make do not count for the account.
-async fn confirm(app: &App, visit: &Visit, user: &User, given: String) -> Result<(), Refused> {
+pub(super) async fn confirm(
+    app: &App,
+    visit: &Visit,
+    user: &User,
+    given: String,
+) -> Result<(), Refused> {
     let (limits, now) = (&app.limits, Instant::now());
     if !limits.session_password.count(visit.session.clone(), now)
         || !limits.account_password.count(user.id, now)
@@ -118,8 +123,10 @@ pub(crate) async fn page(
     visit: Visit,
 ) -> Response {
     // Not the path of `visit`, which may end with a slash.
-    if uri.path() != "/settings/account" {
-        return not_built();
+    match uri.path() {
+        "/settings/account" => {}
+        "/settings/sicurezza" => return security::page(&app, &user, &visit).await,
+        _ => return not_built(),
     }
     let ok = query.iter().find(|(name, _)| name == "ok");
     let say = Say {
