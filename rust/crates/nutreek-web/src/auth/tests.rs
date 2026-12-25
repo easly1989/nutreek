@@ -17,6 +17,8 @@ use super::*;
 use crate::Settings;
 use crate::escape::url_query;
 
+mod account;
+
 const PASSWORD: &str = "a made-up password";
 const KEY: [u8; 32] = [3; 32];
 
@@ -51,6 +53,7 @@ struct Page {
     status: u16,
     location: String,
     retry_after: String,
+    cache: Vec<String>,
     set: Vec<String>,
     body: String,
 }
@@ -116,6 +119,12 @@ impl<'a> Browser<'a> {
                 .headers()
                 .get("retry-after")
                 .map_or_else(String::new, text),
+            cache: res
+                .headers()
+                .get_all("cache-control")
+                .iter()
+                .map(text)
+                .collect(),
             set: res
                 .headers()
                 .get_all("set-cookie")
@@ -229,7 +238,7 @@ async fn signing_in_and_out() {
     assert!(!phone.is_in().await && desk.is_in().await);
 }
 
-/// Go draws the layout of who is signed in around the errors of these forms; it is not built yet.
+/// Go draws the layout of who is signed in around the errors of these forms; not built yet.
 #[tokio::test]
 async fn an_error_when_signed_in_has_no_signed_out_page() {
     let (_dir, app, _) = site(Settings::default());
@@ -425,11 +434,16 @@ async fn many_wrong_passwords() {
 
 /// Ten wrong passwords from a browser that never signed in.
 async fn lock(app: &Arc<App>, email: &str) {
+    lock_with(app, email, PASSWORD).await;
+}
+
+/// `right` is the password of the account by now.
+async fn lock_with(app: &Arc<App>, email: &str, right: &str) {
     let mut stranger = Browser::new(app);
     for _ in 0..10 {
         assert_eq!(stranger.login(email, "wrong").await.status, 401);
     }
-    assert_eq!(stranger.login(email, PASSWORD).await.status, 429);
+    assert_eq!(stranger.login(email, right).await.status, 429);
 }
 
 /// The count of the email, not of its browsers.
@@ -828,14 +842,20 @@ async fn an_email_that_is_too_long() {
     assert_eq!(visitor.login(&longest, PASSWORD).await.status, 303);
 }
 
-/// DV-74: who does not get a turn is told to come back, and it was no wrong password.
-#[tokio::test]
-async fn too_many_passwords_at_once() {
-    let (_dir, app, _) = site(Settings::default());
+/// Nobody else can check a password until they are dropped.
+async fn all_turns(app: &App) -> Vec<crate::passwords::Turn> {
     let mut turns = Vec::new();
     while let Ok(turn) = timeout(Duration::from_millis(50), app.passwords.turn()).await {
         turns.push(turn.unwrap());
     }
+    turns
+}
+
+/// DV-74: who does not get a turn is told to come back, and it was no wrong password.
+#[tokio::test]
+async fn too_many_passwords_at_once() {
+    let (_dir, app, _) = site(Settings::default());
+    let turns = all_turns(&app).await;
     let form = [
         ("email", "bea@example.com"),
         ("display_name", "Bea"),

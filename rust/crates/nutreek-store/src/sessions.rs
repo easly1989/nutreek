@@ -90,6 +90,13 @@ pub fn refresh(tx: &Write<'_>, hash: &str, now: Timestamp) -> Result<Option<i64>
     Ok(end.map(|end| end - now))
 }
 
+/// The session goes on after its account changed the password; the others end with the old stamp.
+pub fn restamp(tx: &Write<'_>, hash: &str, user: UserId, stamp: &str) -> Result<()> {
+    let sql = "UPDATE user_sessions SET password_stamp = ? WHERE token_hash = ? AND user_id = ?";
+    exec(tx, sql, params![stamp, hash, user.get()])?;
+    Ok(())
+}
+
 /// Keeps `value` in a session under `key`, a plain word.
 pub fn put(tx: &Write<'_>, hash: &str, key: &str, value: &str) -> Result<()> {
     let sql = "UPDATE user_sessions SET data = json_set(data, '$.' || ?, ?) WHERE token_hash = ?";

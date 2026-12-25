@@ -1,0 +1,13 @@
+      {% if !f.flash.is_empty() %}
+        <div id="flash-msg" role="status" class="mb-4 rounded-xl bg-warn-bg text-warn-fg px-4 py-2.5 flex items-center justify-between gap-3">
+          <span>{{ f.flash }}</span>
+          <button type="button" onclick="document.getElementById('flash-msg').remove()"
+                  class="shrink-0 opacity-70 hover:opacity-100 text-xl leading-none" aria-label="{{ f.t("common.close") }}">&times;</button>
+        </div>
+        <script>
+          (function(){
+            var el=document.getElementById('flash-msg');
+            if(el) setTimeout(function(){ el.style.transition='opacity 0.5s'; el.style.opacity='0'; setTimeout(function(){ if(el.parentNode) el.remove(); },500); }, Math.max(4000, el.querySelector('span').textContent.length*60)); {# a long message stays longer #}
+          })();
+        </script>
+      {% endif %}

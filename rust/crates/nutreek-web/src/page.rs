@@ -2,9 +2,10 @@
 //!
 //! The templates are those of the Go app for a signed-in user, with its markup and classes. Left
 //! out because the walking skeleton cannot reach them: the household, the tour, the demo, update
-//! notices, flash messages and the empty week. The CSRF inputs stay, empty: there is no POST.
+//! notices and the empty week. The CSRF inputs stay, empty: there is no POST.
 
 use askama::Template;
+use axum::http::HeaderMap;
 use jiff::{ToSpan, civil::Date};
 use nutreek_domain::format::{Lang, ring_dash};
 use nutreek_domain::nutrition::{self, Adherence, Macros, Meal, MealItem};
@@ -12,7 +13,8 @@ use nutreek_domain::progress::{Bar, Progress, Water};
 use nutreek_domain::{date, i18n};
 use nutreek_store::{Week, Workout};
 
-use crate::assets;
+use crate::auth::Frame;
+use crate::cookies::Appearance;
 use crate::escape::filters;
 
 /// A number in a template: askama passes fields by reference and results by value.
@@ -68,9 +70,7 @@ impl Day {
 #[derive(Template)]
 #[template(path = "today.html")]
 pub struct Today {
-    lang: Lang,
-    user_name: String,
-    keep_awake: bool,
+    f: Frame,
     week_start: Date,
     prev_week: Date,
     next_week: Date,
@@ -119,10 +119,17 @@ impl Today {
             }
         });
         Self {
-            // Go follows the browser when the user chose no language; here it is English.
-            lang: Lang::parse(&user.locale).unwrap_or(Lang::En),
-            user_name: user.display_name,
-            keep_awake: user.keep_awake,
+            f: Frame {
+                // Go follows the browser when the user chose no language; here it is English.
+                lang: Lang::parse(&user.locale).unwrap_or(Lang::En),
+                look: Appearance::of(&HeaderMap::new()),
+                csrf: String::new(),
+                path: "/".to_owned(),
+                flash: String::new(),
+                registration: false,
+                name: user.display_name,
+                keep_awake: user.keep_awake,
+            },
             week_start: monday,
             prev_week: monday.saturating_sub(7.days()),
             next_week: monday.saturating_add(7.days()),
@@ -140,59 +147,37 @@ impl Today {
     }
 
     fn t(&self, key: &str) -> String {
-        i18n::t(self.lang, key)
+        self.f.t(key)
     }
 
     /// `t` with one placeholder.
     fn t1(&self, key: &str, name: &str, value: impl AsRef<str>) -> String {
-        i18n::fill(self.lang, key, &[(name, value.as_ref())])
+        self.f.t1(key, name, value.as_ref())
     }
 
     fn num(&self, v: impl Number) -> String {
-        self.lang.num(v.get())
+        self.f.lang.num(v.get())
     }
 
     fn liters(&self, ml: &i64) -> String {
-        self.lang.liters(*ml)
-    }
-
-    fn asset(&self, path: &str) -> String {
-        format!("/static/{path}?v={}", self.build())
-    }
-
-    fn build(&self) -> &'static str {
-        &assets::VERSION
-    }
-
-    /// The letter of the avatar.
-    fn initial(&self) -> String {
-        let first = self.user_name.trim().chars().next();
-        let Some(first) = first else {
-            return "?".to_owned();
-        };
-        // Go maps one letter to one letter: "ß" stays, it does not become "SS".
-        let mut upper = first.to_uppercase();
-        match (upper.next(), upper.next()) {
-            (Some(c), None) => c.to_string(),
-            _ => first.to_string(),
-        }
+        self.f.lang.liters(*ml)
     }
 
     fn title(&self) -> String {
-        let range = date::weeks_range(self.lang, self.week_start, 1);
+        let range = date::weeks_range(self.f.lang, self.week_start, 1);
         self.t1("week.title", "Range", range)
     }
 
     /// `key` with the four numbers of `m`.
     fn with_macros(&self, key: &str, m: Macros) -> String {
         i18n::fill(
-            self.lang,
+            self.f.lang,
             key,
             &[
-                ("Kcal", &self.lang.num(m.kcal)),
-                ("Protein", &self.lang.num(m.protein)),
-                ("Carbs", &self.lang.num(m.carbs)),
-                ("Fat", &self.lang.num(m.fat)),
+                ("Kcal", &self.f.lang.num(m.kcal)),
+                ("Protein", &self.f.lang.num(m.protein)),
+                ("Carbs", &self.f.lang.num(m.carbs)),
+                ("Fat", &self.f.lang.num(m.fat)),
             ],
         )
     }
@@ -207,9 +192,9 @@ impl Today {
 
     fn week_summary(&self) -> String {
         let average = self.total.kcal / self.planned_days as f64;
-        let kcal = self.lang.num(average);
+        let kcal = self.f.lang.num(average);
         i18n::fill_count(
-            self.lang,
+            self.f.lang,
             "week.summary",
             self.planned_days as i64,
             &[("Kcal", &kcal)],
@@ -217,21 +202,25 @@ impl Today {
     }
 
     fn day_title(&self, day: &Day) -> String {
-        format!("{} {}", date::weekday(self.lang, day.date), day.date.day())
+        format!(
+            "{} {}",
+            date::weekday(self.f.lang, day.date),
+            day.date.day()
+        )
     }
 
     /// The first `letters` of the day's name.
     fn day_name(&self, day: &Day, letters: usize) -> String {
-        date::prefix(&date::weekday(self.lang, day.date), letters)
+        date::prefix(&date::weekday(self.f.lang, day.date), letters)
     }
 
     fn ring_label(&self, kcal: &Bar) -> String {
         i18n::fill(
-            self.lang,
+            self.f.lang,
             "week.ring_label",
             &[
-                ("Actual", &self.lang.num(kcal.actual)),
-                ("Target", &self.lang.num(kcal.target)),
+                ("Actual", &self.f.lang.num(kcal.actual)),
+                ("Target", &self.f.lang.num(kcal.target)),
             ],
         )
     }
@@ -256,7 +245,7 @@ impl Today {
             return w.name.clone();
         }
         i18n::t_or(
-            self.lang,
+            self.f.lang,
             &format!("reference.activity.{}", w.code),
             &w.name,
         )
@@ -266,10 +255,10 @@ impl Today {
     fn quantity(&self, item: &MealItem) -> String {
         if let Some(recipe) = item.recipe() {
             return i18n::fill(
-                self.lang,
+                self.f.lang,
                 "week.recipe_servings",
                 &[
-                    ("Qty", &self.lang.dec(item.quantity, 2)),
+                    ("Qty", &self.f.lang.dec(item.quantity, 2)),
                     ("Servings", &recipe.servings.to_string()),
                 ],
             );
@@ -278,9 +267,9 @@ impl Today {
             return String::new();
         };
         if item.piece_grams().is_some() {
-            let pieces = self.lang.dec(item.quantity, 2);
+            let pieces = self.f.lang.dec(item.quantity, 2);
             return format!("{pieces} {}", self.t("week.piece"));
         }
-        format!("{} {}", self.lang.num(item.quantity), ingredient.unit)
+        format!("{} {}", self.f.lang.num(item.quantity), ingredient.unit)
     }
 }

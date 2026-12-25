@@ -1,5 +1,8 @@
-//! The pages of who is not signed in: home, sign-in and registration (specs/auth.md). Their
-//! templates are those of the Go app, with its markup and classes.
+//! The pages of who is not signed in: home, sign-in and registration (specs/auth.md), and in
+//! `account` the settings of the account. Their templates are those of the Go app, with its markup
+//! and classes.
+
+pub(crate) mod account;
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -71,32 +74,58 @@ impl FromRequestParts<Arc<App>> for Visit {
 }
 
 /// What the layout around a page shows.
-struct Frame {
-    lang: Lang,
-    look: Appearance,
-    csrf: String,
-    path: String,
+pub(crate) struct Frame {
+    pub lang: Lang,
+    pub look: Appearance,
+    pub csrf: String,
+    pub path: String,
     /// A message for the next page only.
-    flash: String,
-    registration: bool,
+    pub flash: String,
+    pub registration: bool,
+    /// Of who is signed in, empty for nobody.
+    pub name: String,
+    pub keep_awake: bool,
 }
 
 impl Frame {
-    fn t(&self, key: &str) -> String {
+    pub fn t(&self, key: &str) -> String {
         i18n::t(self.lang, key)
     }
 
     /// `t` with one placeholder.
-    fn t1(&self, key: &str, name: &str, value: &str) -> String {
+    pub fn t1(&self, key: &str, name: &str, value: &str) -> String {
         i18n::fill(self.lang, key, &[(name, value)])
     }
 
-    fn asset(&self, path: &str) -> String {
+    pub fn asset(&self, path: &str) -> String {
         format!("/static/{path}?v={}", self.build())
     }
 
-    fn build(&self) -> &'static str {
+    pub fn build(&self) -> &'static str {
         &assets::VERSION
+    }
+
+    /// The destination of the menu the page belongs to. Those of the other pages come with them.
+    pub fn section(&self) -> &'static str {
+        match self.path.split('/').nth(1) {
+            Some("") => "week",
+            Some("settings") => "you",
+            _ => "",
+        }
+    }
+
+    /// The letter of the avatar.
+    pub fn initial(&self) -> String {
+        let first = self.name.trim().chars().next();
+        let Some(first) = first else {
+            return "?".to_owned();
+        };
+        // Go maps one letter to one letter: "ß" stays, it does not become "SS".
+        let mut upper = first.to_uppercase();
+        match (upper.next(), upper.next()) {
+            (Some(c), None) => c.to_string(),
+            _ => first.to_string(),
+        }
     }
 }
 
@@ -133,6 +162,12 @@ struct ServerError {
     f: Frame,
 }
 
+#[derive(Template)]
+#[template(path = "error_500_signed_in.html")]
+struct ServerErrorSignedIn {
+    f: Frame,
+}
+
 impl Visit {
     async fn frame(&self, app: &App) -> Frame {
         let flash = match self.session.clone() {
@@ -145,6 +180,7 @@ impl Visit {
             }
             None => None,
         };
+        let user = self.user.as_ref();
         Frame {
             lang: self.lang,
             look: self.look,
@@ -154,6 +190,8 @@ impl Visit {
                 .map(|key| i18n::t(self.lang, &key))
                 .unwrap_or_default(),
             registration: !app.settings.registration_closed,
+            name: user.map(|u| u.display_name.clone()).unwrap_or_default(),
+            keep_awake: user.is_some_and(|u| u.keep_awake),
         }
     }
 
@@ -177,14 +215,12 @@ impl Visit {
             ("path", log_path(&self.path).into()),
         ];
         log(Level::Error, "server error", &fields);
+        let status = StatusCode::INTERNAL_SERVER_ERROR;
+        let f = self.frame(app).await;
         let mut res = if self.user.is_some() {
-            // Its page has the layout of who is signed in, which comes with the week (P11).
-            self.plain_error(e)
+            self.page(status, &ServerErrorSignedIn { f })
         } else {
-            let page = ServerError {
-                f: self.frame(app).await,
-            };
-            self.page(StatusCode::INTERNAL_SERVER_ERROR, &page)
+            self.page(status, &ServerError { f })
         };
         if matches!(e, Error::Busy) {
             *res.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
@@ -235,7 +271,7 @@ impl Visit {
     }
 }
 
-/// The week and the layout around the pages of who is signed in come with P11.
+/// The week comes with P11. So do these pages for who is signed in: Go draws its layout around them.
 fn not_built() -> Response {
     text(StatusCode::NOT_IMPLEMENTED, "not built yet")
 }

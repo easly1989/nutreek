@@ -277,7 +277,7 @@ async fn api_token(app: &App, headers: &HeaderMap) -> Result<User, Response> {
 }
 
 /// Closed when the database does not answer (OQ-19; Go opens).
-async fn has_feature(app: &App, user: Option<&User>, key: &'static str) -> bool {
+pub(crate) async fn has_feature(app: &App, user: Option<&User>, key: &'static str) -> bool {
     if !app.settings.premium || user.is_some_and(|u| is_owner(app, u)) {
         return true;
     }

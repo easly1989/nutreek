@@ -1,7 +1,7 @@
 //! The HTTP server: routes and their guards, what surrounds every request, the API for programs and
-//! `/static`. Of the pages there are those before the sign-in; the others come with later phases.
-//! Until then their routes answer 501 behind the guards, and [`skeleton`] shows the week of the
-//! walking skeleton (P04a).
+//! `/static`. Of the pages there are those before the sign-in and the settings of the account; the
+//! others come with later phases. Until then their routes answer 501 behind the guards, and
+//! [`skeleton`] shows the week of the walking skeleton (P04a).
 #![forbid(unsafe_code)]
 
 mod api;
@@ -74,18 +74,21 @@ struct App {
     passwords: passwords::Passwords,
 }
 
-/// Tries of an address in a minute.
+/// Tries in a minute, of an address but for the last.
 struct Limiters {
     login: Limiter,
     register: Limiter,
     search: Limiter,
     admin: Limiter,
     oidc: Limiter,
+    /// Passwords asked again from who is signed in, right or wrong, by the id of the account.
+    password: Limiter<i64>,
 }
 
 impl App {
     fn new(db: Db, settings: Settings) -> Self {
-        let limiter = |max| Limiter::new(max, Duration::from_secs(60));
+        const MINUTE: Duration = Duration::from_secs(60);
+        let limiter = |max| Limiter::new(max, MINUTE);
         Self {
             db,
             limits: Limiters {
@@ -94,6 +97,7 @@ impl App {
                 search: limiter(60),
                 admin: limiter(30),
                 oidc: limiter(20),
+                password: Limiter::new(5, MINUTE),
             },
             keys: session::Keys::new(settings.session_key.as_deref()),
             passwords: passwords::Passwords::new(),
