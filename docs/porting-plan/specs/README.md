@@ -124,7 +124,7 @@ They carry no ids there; most are the same questions.
 |---|---|---|---|
 | 1 | Password reset ends in 500 with mail on and OIDC off; second step and passkeys stay | fixed in Go too: DV-18 (was: fix, new DV) | auth |
 | 2 | `X-Forwarded-Proto` believed from anyone | only from trusted proxies, new DV; open: OQ-58 | auth |
-| 3 | Password over 72 bytes on change | 422, as in reset, new DV; open: OQ-59 | auth |
+| 3 | Password over 72 bytes on change | 422, as in reset (DV-72; OQ-59, decided 2026-12-24) | auth |
 | 4 | Changing the number of weeks shows old quantities | fixed in Go too: DV-19 (was: fix, new DV) | shopping |
 | 5 | Deleting a workout goes to year 1; the data export dates every workout year 1 | fixed in Go too: DV-20 (was: fix, new DV) | macros |
 | 6 | `NaN` and `Inf` typed in forms | refused at input, in Go too: DV-15 (was: refuse at input, extend DV-15) | formats |

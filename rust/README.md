@@ -4,8 +4,9 @@ The rewrite of [the roadmap](../docs/porting-plan/12-implementation-roadmap.md),
 binary starts in one of two ways:
 
 - **The server** (P09): the variables of [env-vars.md](../docs/env-vars.md), every route behind its
-  guards, `/api/v1` and backups. There is no sign-in yet (P10), so every page of a user redirects to
-  `/login`, and what is not built answers 501. It creates its database; one of the Go app is refused
+  guards, `/api/v1`, backups, registration and sign-in with a password. What is not built answers
+  501, as do the pages after the sign-in (P11); an account with a second factor cannot sign in until
+  that step is built, and gets no session. It creates its database; one of the Go app is refused
   until `nutreek-migrate` (P14) has backed it up and migrated it.
 - **The walking skeleton** (P04a), with `NUTREEK_USER_ID`: the Today page of that user, read only, on
   the SQLite file of the Go app, for `compare.py`. **No sign-in**: whoever reaches the port sees it,

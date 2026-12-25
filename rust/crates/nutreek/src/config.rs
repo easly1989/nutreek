@@ -31,6 +31,8 @@ pub struct Config {
     pub reconcile_enabled: bool,
     pub reconcile_interval: Duration,
 
+    /// New to this app: false closes `/register` (DV-07).
+    pub registration_open: bool,
     pub admin_token: String,
     pub owner_email: String,
     pub premium: bool,
@@ -210,6 +212,7 @@ impl Config {
             off_sync_interval: v.read("NUTREEK_OFF_SYNC_INTERVAL", day, duration),
             reconcile_enabled: v.read("NUTREEK_RECONCILE_ENABLED", true, flag),
             reconcile_interval: v.read("NUTREEK_RECONCILE_INTERVAL", day, duration),
+            registration_open: v.read("NUTREEK_REGISTRATION_OPEN", true, flag),
             admin_token: v.text("NUTREEK_ADMIN_TOKEN", ""),
             // A space around it would leave the instance without an owner (DV-62).
             owner_email: v.trimmed("NUTREEK_OWNER_EMAIL").unwrap_or_default(),

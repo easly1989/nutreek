@@ -1,0 +1,44 @@
+{% extends "signed_out.html" %}
+{% block title %}{{ f.t("auth.register.title") }} — Nutreek{% endblock %}
+{% block content %}
+<div class="auth-box">
+  <div class="text-center">
+    <h1 class="h1">{{ f.t("auth.register.heading") }}</h1>
+    <p class="text-muted mt-1">{{ f.t("auth.register.subtitle") }}</p>
+  </div>
+  {% if !error.is_empty() %}<p role="alert" class="rounded-xl bg-danger-soft text-danger px-4 py-2.5">{{ error }}</p>{% endif %}
+  <form method="post" action="/register" class="card">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <label class="lab">{{ f.t("auth.field.name") }}<input id="display_name" name="display_name" type="text" required autocomplete="given-name" value="{{ name }}" class="field field-lg"></label>
+    <label class="lab">{{ f.t("auth.field.email") }}<input id="email" name="email" type="email" required autocomplete="email" value="{{ email }}" class="field field-lg"></label>
+    <label class="lab">{{ f.t("auth.field.password") }}
+      <span class="field-pw"><input id="password" name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password" aria-describedby="pwd-strength-label" class="field field-lg"> {% include "password_toggle.html" %} </span>
+      <span class="h-1.5 rounded-full bg-track overflow-hidden" aria-hidden="true"><span id="pwd-strength-fill" class="block h-full rounded-full transition-all duration-300" style="width:0%"></span></span>
+      <span id="pwd-strength-label" class="font-medium" aria-live="polite">{{ f.t("auth.register.password_hint") }}</span>
+    </label>
+    <button class="btn-primary btn-block">{{ f.t("auth.register.submit") }}</button>
+  </form>
+  <p class="text-center text-muted">{{ f.t("auth.register.have_account") }} <a href="/login" class="text-accent font-semibold hover:underline">{{ f.t("auth.register.login_link") }}</a></p>
+</div>{% endblock %}
+
+{% block scripts %}
+{# Password strength: indicative only, it does not block the submit. #}
+<script>
+(function () {
+  var inp = document.getElementById("password"), fill = document.getElementById("pwd-strength-fill"), lbl = document.getElementById("pwd-strength-label");
+  if (!inp) return;
+  var hint = lbl.textContent;
+  var labels = ["", {{ f.t("auth.register.strength.weak")|js|safe }}, {{ f.t("auth.register.strength.fair")|js|safe }}, {{ f.t("auth.register.strength.good")|js|safe }}, {{ f.t("auth.register.strength.strong")|js|safe }}];
+  var colors = ["", "var(--danger)", "var(--carb)", "var(--accent)", "var(--accent)"];
+  inp.addEventListener("input", function () {
+    var v = inp.value, score = 0;
+    if (v.length >= 8) score++;
+    if (/[A-Z]/.test(v)) score++;
+    if (/[0-9]/.test(v)) score++;
+    if (/[^A-Za-z0-9]/.test(v)) score++;
+    fill.style.width = (score * 25) + "%";
+    fill.style.background = colors[score] || "";
+    lbl.textContent = v.length ? labels[score] || "" : hint;
+  });
+})();
+</script>{% endblock %}

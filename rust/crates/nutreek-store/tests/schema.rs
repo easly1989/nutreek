@@ -120,6 +120,13 @@ fn a_new_database_has_the_schema_of_go() {
         ![
             "schema_meta",
             "secret_check",
+            "user_sessions",
+            "login_failures",
+            "idx_user_sessions_user",
+            "idx_user_sessions_expires",
+            "idx_login_failures_last",
+            "sqlite_autoindex_user_sessions_1",
+            "sqlite_autoindex_login_failures_1",
             "idx_shopping_user_items_list",
             "idx_ingredients_created_by",
             "idx_meal_template_slots_template",

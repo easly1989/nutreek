@@ -19,7 +19,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
-use tokio::time::{Instant, sleep, sleep_until, timeout};
+use tokio::time::{Instant, Sleep, sleep, sleep_until, timeout};
 use tokio_io_timeout::TimeoutStream;
 use tower::ServiceExt as _;
 use tower_http::timeout::RequestBodyTimeoutLayer;
@@ -35,6 +35,8 @@ pub struct Limits {
     pub header: Duration,
     /// Between two pieces of a request body.
     pub body: Duration,
+    /// For the whole of it, however steadily it comes.
+    pub whole_body: Duration,
     /// Until the client takes the next piece of the answer.
     pub write: Duration,
     /// Between two requests.
@@ -52,6 +54,8 @@ impl Default for Limits {
         Self {
             header: Duration::from_secs(10),
             body: Duration::from_secs(30),
+            // The biggest photo at 0.7 Mbit/s.
+            whole_body: Duration::from_secs(120),
             write: Duration::from_secs(30),
             idle: Duration::from_secs(120),
             drain: Duration::from_secs(10),
@@ -194,7 +198,8 @@ async fn connection(
         phase.send_replace(Phase::Busy);
         let busy = Busy(phase.clone());
         req.extensions_mut().insert(ConnectInfo(peer));
-        let answer = app.clone().oneshot(req);
+        let late = Box::pin(sleep(limits.whole_body));
+        let answer = app.clone().oneshot(req.map(|body| Timed { body, late }));
         async move {
             let res = answer.await?;
             Ok::<_, Infallible>(res.map(|body| Answer { body, _busy: busy }))
@@ -244,6 +249,38 @@ struct Busy(watch::Sender<Phase>);
 impl Drop for Busy {
     fn drop(&mut self) {
         self.0.send_replace(Phase::Idle);
+    }
+}
+
+/// The body of a request, which has to be there by a time. What arrived before still counts for a
+/// handler that is slow to read it.
+struct Timed {
+    body: Incoming,
+    late: Pin<Box<Sleep>>,
+}
+
+impl HttpBody for Timed {
+    type Data = Bytes;
+    type Error = Box<dyn std::error::Error + Send + Sync>;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, Self::Error>>> {
+        if let Poll::Ready(frame) = Pin::new(&mut self.body).poll_frame(cx) {
+            return Poll::Ready(frame.map(|f| f.map_err(Into::into)));
+        }
+        ready!(self.late.as_mut().poll(cx));
+        let late = io::Error::new(io::ErrorKind::TimedOut, "the body took too long");
+        Poll::Ready(Some(Err(late.into())))
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.body.is_end_stream()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        self.body.size_hint()
     }
 }
 

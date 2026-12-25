@@ -127,13 +127,13 @@ Every difference found by T5 is classified once. Anything not in this register i
 | DV-04 | Withdrawn 2026-12-24: deleting a user others depend on (DEF-02) | succeeds since easly1989/nutreek#398 and #401 | **no difference** | DB state equal to Go |
 | DV-05 | Deleting a used template (DEF-04) | 500 (foreign key) | refused with a message. A recipe in use (DEF-03) is refused in both since easly1989/nutreek#395 | new behaviour |
 | DV-06 | Email uniqueness (DEF-39) | the app lowercases and trims the email on create and on lookup, so `A@x` and `a@x` are the same account; the database index alone is case-sensitive | **the same normalisation, kept.** Phase B only adds a unique index on `lower(email)` as a safety net (`09`) | register and log in with mixed case and outer spaces, equal in both apps; a duplicate census is a check only |
-| DV-07 | Registration policy (DEF-08) | open: `/register` is always mounted outside demo and there is no setting | **Phase A: none, open as in Go.** A setting to close it is an optional later feature whose default stays open | `/register` answers as in Go on every profile |
-| DV-08 | MFA for passkey/SSO (DEF-10) | skipped | per owner decision | auth matrix |
+| DV-07 | Registration policy (DEF-08) | open: `/register` is always mounted outside demo and there is no setting | open as in Go by default; `NUTREEK_REGISTRATION_OPEN=false` closes it | `/register` answers as in Go on every profile |
+| DV-08 | MFA for passkey/SSO (DEF-10) | skipped | none: skipped (owner, 2026-12-24) | auth matrix |
 | DV-09 | `Generate` read-side effects (DEF-16, DEF-17) | creates empty plan rows on report read | a read creates no row (OQ-30, decided 2026-12-24) | the reads run on a connection that cannot write |
 | DV-10 | Sessions | gob in `sessions` (SCS) | new table, hashed token; Go's rows stay unread | one login per device after cutover (MG-06); lifetimes and cookie flags equal |
 | DV-11 | Server timeouts (DEF-12) | none except header read | request and idle timeouts | slow-client test |
 | DV-12 | Shopping vs cheats (DEF-15; the variations are DV-52, decided 2026-12-24). The TDEE multiplier tables (DEF-18) and the 6-day span (DEF-19) are DV-56 and DV-54, decided the same day | as audited | **preserved in Phase A unless the owner decides otherwise**: numeric parity first, fix as a separate, labelled change | GV vectors keep the Go answer; decision recorded in the matrix risk cell |
-| DV-13 | Rate limiter state (DEF-11) | memory only | per-IP windows identical; failure counters per account survive restarts | restart test |
+| DV-13 | Rate limiter state (DEF-11) | memory only | per-IP windows identical; failure counters per typed email, and per account in a browser that signed in before, survive restarts | restart test |
 | DV-14 | Withdrawn 2026-12-22 (`15`): reverse proxy is mandatory | the binary can serve a bare port | **no difference**: a bare port works as in Go | header tests run against the bare port, equal to Go |
 | DV-15 | Stored non-finite floats | a stored `NaN` or infinity is read and flows into the totals | rejected when the row is decoded, with an error that names the row; the value is not changed | fixture row with an infinity (SQLite stores `NaN` as NULL); `inspect` counts such rows before the cutover, 0 expected |
 | DV-16 | Order of summation in shopping totals | Go iterates over a map, so the last bits of a total can differ between two runs where three or more rows are merged into one | one fixed order (ascending ingredient id, then source order) | bit-exact otherwise; there, equal after display rounding, and within 1e-9 relative on the raw value |
@@ -261,7 +261,7 @@ Run at T4/T5, on the config profiles where the feature exists. Each cell is a te
 
 | Area | Cases |
 |---|---|
-| Registration | valid; duplicate email (422); invalid addresses (vector list from `net/mail`); name 64/65; password 7/8/72/73 bytes; password with NUL and multibyte; 5/min/IP and 6th = 429; IPv6 /64 bucketing; always open outside demo (DV-07); mixed-case and padded email equals Go (DV-06) |
+| Registration | valid; duplicate email (422); invalid addresses (vector list from `net/mail`); name 64/65 characters (DV-70); password 7/8/72/73 bytes; password with NUL and multibyte; 5/min/IP and 6th = 429; IPv6 /64 bucketing; open by default and closed by the setting (DV-07); mixed-case and padded email equals Go (DV-06) |
 | Login | valid; unknown email vs wrong password: same body/status; timing ratio across 200 samples each below threshold (DV-02); 5/min/IP counter never reset on success (parity); session renewed (cookie value changes, old token dead); cookie flags dev vs prod; expiry: 30 d absolute, 7 d idle (fake clock) |
 | Session | password change kills other sessions (F-007); logout destroys; user deletion kills all sessions (DEF-27, deleted by the application in one transaction); cookie without stamp rejected; cookie tampering; concurrent logins |
 | CSRF | every state-changing route: no token 403, wrong token 403, token of another `csrf_token` cookie 403, cross-origin Referer/Origin 403, correct 2xx; queue replay with stale token; `/api/v1` Bearer-only (DV-01), cookie-auth `/api/v1` POST |
@@ -310,7 +310,7 @@ Route tables differ with configuration (`http-ui.md` R-4). Configuration factors
 
 | Factor | Values | Changes |
 |---|---|---|
-| `NUTREEK_ENV` | dev, prod | Secure cookies, mandatory `SESSION_KEY`, ephemeral key |
+| `NUTREEK_ENV` | dev, prod | Secure cookies, mandatory `SESSION_KEY`; dev without it: cookies not signed, a warning |
 | `NUTREEK_BASE_URL` | unset, set | passkeys; prerequisite of SMTP and OIDC |
 | SMTP (`HOST`, `FROM`, `TLS` mode starttls/tls/none) | off, on | `/forgot*`, `/reset/*`, email 2FA codes |
 | OIDC (`ISSUER`, id, secret, `AUTO_CREATE`) | off, on, on+autocreate | `/auth/oidc/*`, login button |
@@ -329,7 +329,7 @@ Full product of the main nine factors is 512 (fewer after constraints: SMTP and 
 
 | ID | Profile | Why |
 |---|---|---|
-| CF-00 | dev, nothing else set | minimum; ephemeral session key |
+| CF-00 | dev, nothing else set | minimum; no session key: sessions are in the database and outlive a restart |
 | CF-01 | prod, shipped compose defaults (`SESSION_KEY`, `ADMIN_TOKEN`, OFF and reconcile vars, no BASE_URL) | what the owner runs today |
 | CF-02 | prod with everything on: BASE_URL, SMTP, OIDC (auto-create), SECRET_KEY, OWNER+UPDATE, PREMIUM, ADMIN_TOKEN, TRUSTED_PROXIES | all routes mounted |
 | CF-03 | CF-01 + BASE_URL only (passkeys on) | |

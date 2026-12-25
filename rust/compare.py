@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Compares the Today page of the Rust walking skeleton with the Go app's (P04a).
+"""Compares pages of the Rust app with the Go app's: Today of the walking skeleton (P04a), and those
+before the sign-in (P10).
 
     python3 rust/compare.py                                       # builds both from this tree
     python3 rust/compare.py --go-image <image> --rust-image <image>
@@ -8,13 +9,17 @@ Both apps read their own copy of a synthetic database made by perf/gen. Every da
 13 weeks is requested from both, and the two pages must be the same: every element, attribute,
 script and text, so every number too. Then a second time with an Italian and an English user and
 with what perf/gen does not write (macro targets, no targets, reminders, variations, skipped rows,
-names with HTML in them, a week across two years). /healthz and /static must answer the same, and the file the Rust app
+names with HTML in them, a week across two years).
+
+Then both apps run as they are, without the skeleton: home, sign-in and registration in both languages
+and in several themes, with and without a mail server, a provider and passkeys, and each form with
+everything that can be wrong in it: page, status and address must be the same. /healthz and /static must answer the same, and the file the Rust app
 read must not change. Exit status 1 on any difference.
 
 Response headers are not compared, except Content-Type; for /static not even that one when Go runs
 on Windows, which takes the type of .js from the registry.
 
-Only the standard library. Needs Go, and cargo or Docker. Everything it writes is in a temporary
+Only the standard library. Needs Go and cargo; Docker for the images. Everything it writes is in a temporary
 directory outside the repository; passwords and keys are random and never printed.
 """
 
@@ -23,6 +28,7 @@ import datetime as dt
 import hashlib
 import html.parser
 import http.cookiejar
+import http.cookies
 import os
 import re
 import secrets
@@ -107,11 +113,15 @@ def fail(message):
 
 
 class Page(html.parser.HTMLParser):
-    """The page as a list of tags and texts; runs of white space count as one space."""
+    """The page as a list of tags and texts; runs of white space count as one space.
 
-    def __init__(self, text, images):
+    With `tokens` it counts whether a form has its CSRF token. The walking skeleton has none: nobody
+    signs in there."""
+
+    def __init__(self, text, images, tokens=True):
         super().__init__(convert_charrefs=True)
         self.images = images
+        self.csrf = tokens
         self.tokens = []
         self.feed(text)
         self.close()
@@ -128,7 +138,7 @@ class Page(html.parser.HTMLParser):
     def handle_starttag(self, tag, attrs):
         attrs = dict(self.attribute(*a) for a in attrs)
         if attrs.get("name") == "csrf_token":
-            attrs["value"] = ""
+            attrs["value"] = "token" if self.csrf and attrs.get("value") else ""
         self.tokens.append(f"<{tag} {sorted(attrs.items())}>")
 
     def handle_startendtag(self, tag, attrs):
@@ -207,6 +217,44 @@ class Server:
         self.process.wait(30)
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_):
+        return None
+
+
+class Visitor:
+    """A browser at an address of its own, which the limits of tries go by. Redirects are answers."""
+
+    def __init__(self, base, ip, cookies=()):
+        self.base, self.ip, self.cookies = base, ip, dict(cookies)
+        self.opener = urllib.request.build_opener(NoRedirect)
+
+    def ask(self, path, form=None, **headers):
+        """Status, then content type or the address of a redirect (which has no body, DV-45), then the body."""
+        headers = {"X-Forwarded-For": self.ip, "Origin": self.base, **headers,
+                   "Cookie": "; ".join(f"{k}={v}" for k, v in self.cookies.items())}
+        data = None if form is None else urllib.parse.urlencode(form).encode()
+        request = urllib.request.Request(self.base + path, data, headers)
+        try:
+            r = self.opener.open(request, timeout=30)
+        except urllib.error.HTTPError as e:
+            r = e
+        with r:
+            for line in r.headers.get_all("Set-Cookie") or []:
+                for name, morsel in http.cookies.SimpleCookie(line).items():
+                    self.cookies[name] = morsel.value
+            location = r.headers.get("Location")
+            return r.status, location or r.headers.get("Content-Type"), b"" if location else r.read()
+
+    def post(self, path, form):
+        """With the token of a form of this browser."""
+        page = Visitor(self.base, self.ip, {k: v for k, v in self.cookies.items() if k == "csrf_token"})
+        text = page.ask("/login")[2].decode()
+        self.cookies["csrf_token"] = page.cookies["csrf_token"]
+        token = html.unescape(re.search(r'name="csrf_token" value="([^"]*)"', text)[1])
+        return self.ask(path, {"csrf_token": token, **form})
+
+
 def sign_in(base, email, password):
     """Signs in to the Go app as oracle/smoke/smoke.sh does."""
     jar = http.cookiejar.CookieJar()
@@ -222,12 +270,12 @@ def sign_in(base, email, password):
     return opener
 
 
-def differences(path, go, rust, images):
+def differences(path, go, rust, images, tokens=True):
     """Compares one page; prints the first tokens that differ."""
     if go[:2] != rust[:2]:
         print(f"DIFFERENT {path}: Go {go[:2]}, Rust {rust[:2]} {rust[2][:200]!r}")
         return 1
-    a, b = (Page(x[2].decode(), images).tokens for x in (go, rust))
+    a, b = (Page(x[2].decode(), images, tokens).tokens for x in (go, rust))
     if a == b:
         return 0
     i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
@@ -308,7 +356,7 @@ def compare_dataset(name, source, logins, today, work, args):
             try:
                 for path in paths:
                     a, b = get(browser, go.base + path), get(plain, rust.base + path)
-                    bad += differences(f"{name}, user {user_id}, {path}", a, b, images)
+                    bad += differences(f"{name}, user {user_id}, {path}", a, b, images, tokens=False)
                     text = b[2].decode()
                     articles += text.count("<article")
                     seen |= {what for what, mark in SEEN.items() if re.search(mark, text, re.S)}
@@ -339,6 +387,122 @@ def compare_dataset(name, source, logins, today, work, args):
     return bad
 
 
+THEMES = [{}, {"tema_modo": "scuro", "tema_colore": "mare"}, {"tema_modo": "chiaro", "tema_colore": "grafite"},
+          {"theme": "sunset"}, {"theme": "mono", "tema_modo": "?", "tema_colore": "\\"}]
+# What puts the reset link, the provider and the passkeys on the sign-in page. Nothing is reached.
+EXTRAS = {
+    "NUTREEK_BASE_URL": "http://localhost", "NUTREEK_OIDC_ISSUER": "http://127.0.0.1:9", "NUTREEK_OIDC_CLIENT_ID": "x",
+    "NUTREEK_OIDC_CLIENT_SECRET": "made up", "NUTREEK_OIDC_NAME": "Casa <b>&\"", "NUTREEK_SMTP_HOST": "127.0.0.1",
+    "NUTREEK_SMTP_PORT": "9", "NUTREEK_SMTP_FROM": "a@example.com",
+}
+
+
+def signed_out_steps(login, broken):
+    """(name, status, what a visitor asks last) for the forms. Each has a visitor of its own."""
+    _, email, password = login
+    good = {"email": email, "password": password}
+    new = {"email": "new@example.com", "display_name": "New", "password": "a made-up password"}
+    say = lambda path, form: lambda v: v.post(path, form)
+
+    def many(path, form, before=None):
+        def ask(v):
+            for _ in range(5):
+                v.post(path, before or form)
+            return v.post(path, form)
+        return ask
+
+    def after(path, form, then):
+        def ask(v):
+            v.post(path, form)
+            return then(v)
+        return ask
+
+    yield "wrong password", 401, say("/login", {"email": f" {email} ", "password": "wrong"})
+    yield "unknown email", 401, say("/login", {"email": 'x"><b>&\'@example.com', "password": "x"})
+    yield "empty sign-in", 401, say("/login", {})
+    yield "broken hash", 500, say("/login", {"email": broken, "password": "x"})
+    yield "too many sign-ins", 429, many("/login", good, {"email": "many@example.com", "password": "x"})
+    yield "signed in", 303, say("/login", good)
+    for path in ("/login", "/register"):
+        yield f"{path} when signed in", 303, after("/login", good, lambda v, p=path: v.ask(p))
+    yield "signed out", 303, after("/login", good, say("/logout", {}))
+    yield "signed out twice", 303, say("/logout", {})
+    for name, change in {
+        "no email": {"email": " "}, "no name": {"display_name": " "}, "no password": {"password": ""},
+        "bad email": {"email": "new"}, "long name": {"display_name": "<" * 65}, "short password": {"password": "1234567"},
+        "long password": {"password": "è" * 37}, "taken email": {"email": email.upper()},
+    }.items():
+        yield name, 422, say("/register", {**new, **change})
+    yield "too many registrations", 429, many("/register", {})
+    yield "no token", 403, lambda v: v.ask("/login", good)
+    yield "another origin", 403, lambda v: v.ask("/login", good, Origin="http://example.com")
+    yield "language", 303, say("/language", {"lang": "en", "next": "/register"})
+    yield "language, outside", 303, say("/language", {"lang": "it", "next": "//example.com"})
+    yield "language, unknown", 400, say("/language", {"lang": "xx"})
+    yield "home after the language", 200, after("/language", {"lang": "en"}, lambda v: v.ask("/"))
+
+
+def compare_signed_out(today, work, args):
+    """The number of differences on the pages of who is not signed in."""
+    images = bool(args.go_image)
+    source = work / "signed_out" / "nutreek.db"
+    source.parent.mkdir()
+    login, (_, broken, _) = generate(source, today, "--users", "2")
+    db = sqlite3.connect(source)
+    db.execute("UPDATE users SET password_hash = 'broken' WHERE email = ?", (broken,))
+    db.commit()
+    db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    db.execute("PRAGMA journal_mode = DELETE")
+    db.close()
+    # The server refuses a file of Go that was not backed up and migrated; Go goes on with it.
+    subprocess.run(["cargo", "run", "--quiet", "--locked", "-p", "nutreek-store", "--example", "roundtrip",
+                    "--", "adopt", str(source)], cwd=REPO / "rust", check=True)
+    bad = count = 0
+    for extras in ({}, EXTRAS):
+        servers = []
+        ips = iter(range(1, 1000))
+
+        def both(what, want, ask, cookies):
+            nonlocal bad, count
+            n = next(ips)
+            a, b = (ask(Visitor(s.base, f"198.51.{n // 250}.{n % 250 + 1}", cookies)) for s in servers)
+            what = f"{what}, {cookies}{', all sign-ins' if extras else ''}"
+            bad += differences(what, a, b, images)
+            if a[0] != want:
+                fail(f"{what}: Go answers {a[0]}, not {want}: nothing was compared")
+            count += 1
+
+        try:
+            for app in ("go", "rust"):
+                data = work / f"signed-out-{app}-{bool(extras)}"
+                data.mkdir()
+                shutil.copy(source, data / "nutreek.db")
+                if images:  # the containers do not run as this user
+                    data.chmod(0o777)
+                    (data / "nutreek.db").chmod(0o666)
+                target = getattr(args, f"{app}_image") or getattr(args, f"{app}_binary")
+                servers.append(Server(app, target, images, data, {
+                    "NUTREEK_ENV": "dev", "NUTREEK_SESSION_KEY": secrets.token_hex(32),
+                    "NUTREEK_OFF_SYNC_ENABLED": "false", "NUTREEK_RECONCILE_ENABLED": "false",
+                    "NUTREEK_UPDATE_CHECK": "false", **({"NUTREEK_TRUSTED_PROXIES": "172.16.0.0/12,192.168.0.0/16"} if images else {}),
+                    **extras}))
+            for path in ("/", "/login", "/login/", "/register", "/register/"):
+                for lang in ("it", "en"):
+                    for theme in THEMES:
+                        both(f"GET {path}", 200, lambda v: v.ask(path), {"lang": lang, **theme})
+                for wish in ("it-IT,it;q=0.9,en;q=0.5", "en-GB", "fr"):
+                    both(f"GET {path} for {wish}", 200, lambda v: v.ask(path, **{"Accept-Language": wish}), {})
+            if not extras:
+                for lang in ("it", "en"):
+                    for what, want, ask in signed_out_steps(login, broken):
+                        both(what, want, ask, {"lang": lang})
+        finally:
+            for server in servers:
+                server.stop()
+    print(f"signed out: {count} answers compared, {bad} differences")
+    return bad
+
+
 def the_day():
     """Today for both apps. Containers and Linux processes run in UTC."""
     return dt.date.today() if os.name == "nt" else dt.datetime.now(dt.timezone.utc).date()
@@ -366,6 +530,7 @@ def run(args, work):
     db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     db.close()
     bad = sum(compare_dataset(file.stem, file, users, today, work, args) for file, users in logins.items())
+    bad += compare_signed_out(today, work, args)
     return bad, today == the_day()
 
 
@@ -377,6 +542,9 @@ def main():
     if bool(args.go_image) != bool(args.rust_image):
         parser.error("give both images or none")
     sys.stdout.reconfigure(encoding="utf-8")
+    field = '<input name="csrf_token"{}>'
+    if Page(field.format(""), False).tokens == Page(field.format(' value="x"'), False).tokens:
+        fail("a form without its CSRF token would pass")
 
     with tempfile.TemporaryDirectory(prefix="nutreek-compare-", ignore_cleanup_errors=True) as tmp:
         tmp = Path(tmp)

@@ -7,7 +7,8 @@ Moved from CLAUDE.md. Read before adding or changing a NUTREEK_* setting.
 | `NUTREEK_ADDR` | `:8080` | |
 | `NUTREEK_DB_PATH` | `./data/nutreek.db` | |
 | `NUTREEK_ENV` | `dev` | `prod` enables secure cookies |
-| `NUTREEK_SESSION_KEY` | auto in dev | **required in prod** (hex ≥64 chars) |
+| `NUTREEK_SESSION_KEY` | auto in dev | **required in prod** (hex ≥64 chars). The Rust app signs the session cookie with it and hashes the session's token in the database: a new key signs everyone out. It also signs the cookie of the browsers that signed in before, which do not wait for the wrong passwords others typed. Without it (dev only) the session cookies are not signed, no browser is known, and the log warns; the sessions are in the database and outlive a restart all the same. The Go app checks it, makes one for itself in dev, and uses it for nothing: its sessions are in the database too |
+| `NUTREEK_REGISTRATION_OPEN` | `true` | Rust app only (the Go app ignores it). `false` closes registration: `/register` answers 404 and the links to it disappear. Read at start; the log says so when registration is closed and there is no account yet |
 | `NUTREEK_OFF_BASE_URL` | `https://world.openfoodfacts.org` | live product lookup host (barcode) |
 | `NUTREEK_OFF_CSV_URL` | `https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz` | CSV export the Syncer bootstraps from |
 | `NUTREEK_OFF_DELTA_URL` | `https://static.openfoodfacts.org/data/delta/` | folder of `index.txt` and of the daily deltas |

@@ -1,19 +1,25 @@
 //! The HTTP server: routes and their guards, what surrounds every request, the API for programs and
-//! `/static`. The pages come with later phases; until then their routes answer 501 behind the
-//! guards, and [`skeleton`] shows the one of the walking skeleton (P04a).
+//! `/static`. Of the pages there are those before the sign-in; the others come with later phases.
+//! Until then their routes answer 501 behind the guards, and [`skeleton`] shows the week of the
+//! walking skeleton (P04a).
 #![forbid(unsafe_code)]
 
 mod api;
 mod assets;
+mod auth;
 mod client;
 mod cookies;
+mod csrf;
+mod devices;
 pub mod escape;
 mod layers;
 pub mod log;
 mod page;
+mod passwords;
 mod pwa;
 mod routes;
 mod server;
+mod session;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -46,6 +52,12 @@ pub struct Settings {
     pub mail: bool,
     /// There is a sign-in provider.
     pub oidc: bool,
+    /// The label of its button.
+    pub oidc_name: String,
+    /// `NUTREEK_REGISTRATION_OPEN` is false: there is no `/register`.
+    pub registration_closed: bool,
+    /// `NUTREEK_SESSION_KEY`: missing only in dev.
+    pub session_key: Option<Vec<u8>>,
     pub premium: bool,
     /// Nobody is the owner when it is empty.
     pub owner_email: String,
@@ -58,28 +70,40 @@ struct App {
     db: Db,
     settings: Settings,
     limits: Limiters,
+    keys: session::Keys,
+    passwords: passwords::Passwords,
 }
 
 /// Tries of an address in a minute.
 struct Limiters {
+    login: Limiter,
     register: Limiter,
     search: Limiter,
     admin: Limiter,
     oidc: Limiter,
 }
 
+impl App {
+    fn new(db: Db, settings: Settings) -> Self {
+        let limiter = |max| Limiter::new(max, Duration::from_secs(60));
+        Self {
+            db,
+            limits: Limiters {
+                login: limiter(5),
+                register: limiter(5),
+                search: limiter(60),
+                admin: limiter(30),
+                oidc: limiter(20),
+            },
+            keys: session::Keys::new(settings.session_key.as_deref()),
+            passwords: passwords::Passwords::new(),
+            settings,
+        }
+    }
+}
+
 pub fn router(db: Db, settings: Settings) -> Router {
-    let limiter = |max| Limiter::new(max, Duration::from_secs(60));
-    let app = Arc::new(App {
-        db,
-        settings,
-        limits: Limiters {
-            register: limiter(5),
-            search: limiter(60),
-            admin: limiter(30),
-            oidc: limiter(20),
-        },
-    });
+    let app = Arc::new(App::new(db, settings));
     layers::wrap(routes::router(&app), &app.settings.proxies)
 }
 

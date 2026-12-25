@@ -1,40 +1,22 @@
 //! What makes the app installable. Both files are at the root: a service worker controls only the
 //! paths under its own.
 
+use axum::Extension;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, VARY};
 use axum::http::{HeaderMap, HeaderName};
 use nutreek_domain::i18n::t;
 use serde_json::json;
 
+use crate::api::CurrentUser;
 use crate::{api, assets, cookies};
 
 type Answer = ([(HeaderName, &'static str); 3], String);
 
-/// The accents with their colour, as in web/tailwind/input.css.
-const ACCENTS: [(&str, &str); 4] = [
-    ("bosco", "#2F7A55"),
-    ("mare", "#1D6FA5"),
-    ("tramonto", "#B4511A"),
-    ("grafite", "#3A4150"),
-];
-
 /// The colours and the icons follow the theme of the user, which is in cookies.
-pub(crate) async fn manifest(headers: HeaderMap) -> Answer {
-    // The cookie of the old theme picker, then the two of the present one.
-    let (old_dark, old_accent) = match cookies::get(&headers, "theme") {
-        Some("ocean") => (false, "mare"),
-        Some("sunset") => (false, "tramonto"),
-        Some("mono") => (true, "grafite"),
-        _ => (false, "bosco"),
-    };
-    let dark = match cookies::get(&headers, "tema_modo") {
-        Some("scuro") => true,
-        Some("chiaro" | "sistema") => false,
-        _ => old_dark,
-    };
-    let accent = cookies::get(&headers, "tema_colore").unwrap_or_default();
-    let find = |name| ACCENTS.iter().find(|(n, _)| *n == name);
-    let (accent, colour) = find(accent).or(find(old_accent)).unwrap_or(&ACCENTS[0]);
+pub(crate) async fn manifest(user: Option<Extension<CurrentUser>>, headers: HeaderMap) -> Answer {
+    let user = user.map(|Extension(CurrentUser(user))| user);
+    let look = cookies::Appearance::of(&headers);
+    let accent = look.accent;
     let icon = |kind, size, purpose| {
         json!({
             "src": format!("/static/icons/{kind}-{accent}-{size}.png"),
@@ -43,7 +25,7 @@ pub(crate) async fn manifest(headers: HeaderMap) -> Answer {
             "purpose": purpose,
         })
     };
-    let lang = cookies::lang(&headers);
+    let lang = cookies::lang(user.as_deref(), &headers);
     let manifest = json!({
         "id": "/",
         "name": "Nutreek",
@@ -54,8 +36,8 @@ pub(crate) async fn manifest(headers: HeaderMap) -> Answer {
         "start_url": "/",
         "scope": "/",
         "display": "standalone",
-        "theme_color": colour,
-        "background_color": if dark { "#16181C" } else { "#F7F8FA" },
+        "theme_color": look.colour,
+        "background_color": if look.mode == "scuro" { "#16181C" } else { "#F7F8FA" },
         "icons": [
             icon("icon", 192, "any"),
             icon("icon", 512, "any"),
@@ -103,7 +85,7 @@ mod tests {
         ] {
             let mut headers = HeaderMap::new();
             headers.insert("cookie", cookie.parse().unwrap());
-            let (_, body) = manifest(headers).await;
+            let (_, body) = manifest(None, headers).await;
             let m: serde_json::Value = serde_json::from_str(&body).unwrap();
             assert_eq!(
                 m["icons"][0]["src"],

@@ -20,6 +20,7 @@ fn far() -> Limits {
     Limits {
         header: LONG,
         body: LONG,
+        whole_body: LONG,
         write: LONG,
         idle: LONG,
         drain: LIMIT * 10,
@@ -130,6 +131,34 @@ async fn half_a_body() {
     released(Limits { body, ..header() }, head, "HTTP/1.1 4").await;
 }
 
+/// Every piece is in time, and the whole would take for ever.
+#[tokio::test]
+async fn a_body_in_drops() {
+    let limits = Limits {
+        body: LIMIT * 2,
+        whole_body: LIMIT * 4,
+        ..far()
+    };
+    let server = start(limits, "none").await;
+    let client = TcpStream::connect(server.addr).await.unwrap();
+    let (mut from, mut to) = client.into_split();
+    let head = "POST /upload HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\n";
+    to.write_all(head.as_bytes()).await.unwrap();
+    let started = Instant::now();
+    let drops = tokio::spawn(async move {
+        while to.write_all(b"x").await.is_ok() {
+            sleep(LIMIT / 3).await;
+        }
+    });
+    let mut buf = [0; 10];
+    let n = timeout(LONG / 3, from.read(&mut buf)).await;
+    let n = n.expect("no answer").unwrap();
+    assert_eq!(&buf[..n], b"HTTP/1.1 4");
+    let took = started.elapsed();
+    assert!(took >= LIMIT * 3 && took < LIMIT * 12, "{took:?}");
+    drops.abort();
+}
+
 #[tokio::test]
 async fn an_answer_nobody_reads() {
     let write = LIMIT;
@@ -156,6 +185,7 @@ async fn a_slow_handler_answers() {
     let all = Limits {
         header: LIMIT,
         body: LIMIT,
+        whole_body: LIMIT,
         write: LIMIT,
         idle: LIMIT,
         ..far()

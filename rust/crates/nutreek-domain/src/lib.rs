@@ -29,6 +29,7 @@ pub mod number;
 pub mod nutrition;
 pub mod off;
 pub mod off_sync;
+pub mod password;
 pub mod photo;
 pub mod planner;
 pub mod premium;

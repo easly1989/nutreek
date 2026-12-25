@@ -8,8 +8,13 @@ publish.workspace = true
 
 [dependencies]
 askama = "0.16.1"
-axum = { version = "0.8.9", default-features = false, features = ["form", "http1", "query", "tokio"] }
+axum = { version = "0.8.9", default-features = false, features = ["form", "http1", "matched-path", "multipart", "original-uri", "query", "tokio"] }
+base64 = { version = "0.23.1", default-features = false, features = ["std"] }
+# The one `axum` reads forms with, to read one pair at a time.
+form_urlencoded = "1.2.3"
 getrandom = "0.4.4"
+# Signs the cookie of the session; of the family of `sha2`.
+hmac = "=0.13.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["service", "tokio"] }
@@ -28,4 +33,4 @@ tower-http = { version = "0.7.1", features = ["catch-panic", "compression-gzip",
 [dev-dependencies]
 flate2 = "1.1.11"
 tempfile = "3"
-tokio = { version = "1.55.0", features = ["io-util"] }
+tokio = { version = "1.55.0", features = ["io-util", "rt-multi-thread"] }

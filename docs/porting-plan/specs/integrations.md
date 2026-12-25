@@ -162,7 +162,7 @@ The page form uses servings only when > 0, else `1` (`app/recipes_handlers.go:27
 
 EXIF orientation is dropped today; OQ-24 recommends applying it (open, not decided). If the owner accepts, the order must be decode, rotate, fit. Metadata is always removed.
 
-HTTP: body limit 10 MiB + 64 KiB applied before the CSRF check; too large 413, bad picture 422; script calls get text and 204. The tag is the first 8 bytes of the photo's SHA-256 in hex (`db/recipe_photos.go:21-27`), shared by the thumbnail; `?v=<tag>` -> cached 1 year, immutable; else private, no-cache.
+HTTP: body limit 10 MiB + 64 KiB applied before the CSRF check (the rewrite: only with a session, else 1 MiB, DV-44); too large 413, bad picture 422; script calls get text and 204. The tag is the first 8 bytes of the photo's SHA-256 in hex (`db/recipe_photos.go:21-27`), shared by the thumbnail; `?v=<tag>` -> cached 1 year, immutable; else private, no-cache.
 
 ## R-35 Update check (`internal/updates/updates.go`)
 

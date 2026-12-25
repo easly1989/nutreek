@@ -1,0 +1,115 @@
+{# The layout of internal/web/templates/layouts/base.html for who is not signed in. #}
+{% import "ui.html" as ui %}
+<!doctype html>
+<html lang="{{ f.lang.code() }}" data-mode="{{ f.look.mode }}" data-accent="{{ f.look.accent }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script>try{if(localStorage.getItem('nutreek.sidebar')==='hidden')document.documentElement.setAttribute('data-side','hidden')}catch(e){}</script>
+  <title>{% block title %}Nutreek{% endblock %}</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="{{ f.look.colour }}">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-{{ f.look.accent }}-32.png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-{{ f.look.accent }}-180.png">
+  <meta name="apple-mobile-web-app-title" content="Nutreek">
+  <link rel="preload" href="/static/fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ f.asset("css/tailwind.css") }}">
+  <script src="{{ f.asset("js/htmx.min.js") }}" defer></script>
+  <script src="{{ f.asset("js/sortable.min.js") }}" defer></script>
+  <script src="{{ f.asset("js/theme.js") }}" defer></script>
+  <script src="{{ f.asset("js/sidebar.js") }}" defer></script>
+  <script src="{{ f.asset("js/dnd.js") }}" defer></script>
+  <script src="{{ f.asset("js/modal.js") }}" defer></script>
+  <script src="{{ f.asset("js/ingredient_search.js") }}" defer></script>
+  <script src="{{ f.asset("js/workout_form.js") }}" defer></script>
+  <script src="{{ f.asset("js/picker.js") }}" defer></script>
+  <script src="{{ f.asset("js/household.js") }}" defer></script>
+  <script src="{{ f.asset("js/confirm.js") }}" defer></script>
+  <script src="{{ f.asset("js/reset.js") }}" defer></script>
+  <script src="{{ f.asset("js/sheet.js") }}" defer></script>
+  <script src="{{ f.asset("js/manual.js") }}" defer></script>
+  <script src="{{ f.asset("js/precheck.js") }}" defer></script>
+  <script src="{{ f.asset("js/shop_progress.js") }}" defer></script>
+  <script src="{{ f.asset("js/shop_sections.js") }}" defer></script>
+  <script src="{{ f.asset("js/shop_queue.js") }}" defer></script>
+  <script src="{{ f.asset("js/busy_bar.js") }}" defer></script>
+  <script src="{{ f.asset("js/week_queue.js") }}" defer></script>
+  <script src="{{ f.asset("js/replace.js") }}" defer></script>
+  <script src="{{ f.asset("js/notifications.js") }}" defer></script>
+  <script src="{{ f.asset("js/awake.js") }}" defer></script>
+  <script src="{{ f.asset("js/zoom.js") }}" defer></script>
+  <script src="{{ f.asset("js/reorder.js") }}" defer></script>
+  <script src="{{ f.asset("js/marquee.js") }}" defer></script>
+  <script src="{{ f.asset("js/swipe.js") }}" defer></script>
+  <script src="{{ f.asset("js/pwa.js") }}" defer></script>
+  
+  </head>
+<body class="bg-bg text-text min-h-screen" data-build="{{ f.build() }}"
+      data-confirm-ok="{{ f.t("common.confirm") }}" data-confirm-cancel="{{ f.t("common.cancel") }}">
+  {% include "icon_sprite.html" %}
+
+  <header class="h-[60px] flex items-center gap-3 px-4 lg:px-6 bg-surface border-b border-border">
+    {% call ui::brand() %}{% endcall %}
+    <div class="ml-auto flex items-center gap-2">
+      {% if f.path == "/login" %}{% if f.registration %}<a href="/register" class="btn-ghost">{{ f.t("layout.register") }}</a>{% endif %}
+      {% else if f.path == "/register" %}<a href="/login" class="btn-ghost">{{ f.t("layout.login") }}</a>
+      {% else %}<a href="/login" class="btn-ghost">{{ f.t("layout.login") }}</a>{% if f.registration %}<a href="/register" class="btn-primary">{{ f.t("layout.register") }}</a>{% endif %}{% endif %}
+    </div>
+  </header>
+
+  <main id="main-content" class="min-h-[calc(100vh-60px)]">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 lg:py-6">
+      {% if !f.flash.is_empty() %}
+        <div id="flash-msg" role="status" class="mb-4 rounded-xl bg-warn-bg text-warn-fg px-4 py-2.5 flex items-center justify-between gap-3">
+          <span>{{ f.flash }}</span>
+          <button type="button" onclick="document.getElementById('flash-msg').remove()"
+                  class="shrink-0 opacity-70 hover:opacity-100 text-xl leading-none" aria-label="{{ f.t("common.close") }}">&times;</button>
+        </div>
+        <script>
+          (function(){
+            var el=document.getElementById('flash-msg');
+            if(el) setTimeout(function(){ el.style.transition='opacity 0.5s'; el.style.opacity='0'; setTimeout(function(){ if(el.parentNode) el.remove(); },500); }, Math.max(4000, el.querySelector('span').textContent.length*60)); {# a long message stays longer #}
+          })();
+        </script>
+      {% endif %}
+      {% block content %}{% endblock %}
+      <form method="post" action="/language" class="mt-8 flex flex-wrap items-center justify-center gap-1 text-[13px] text-muted" aria-label="{{ f.t("layout.language") }}">
+        <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+        <input type="hidden" name="next" value="{{ f.path }}">
+        {% for l in Lang::ALL %}<button name="lang" value="{{ l.code() }}" lang="{{ l.code() }}" class="h-[36px] px-2.5 rounded-lg hover:bg-surface-2 {% if f.lang == l %}font-semibold text-text{% endif %}"{% if f.lang == l %} aria-current="true"{% endif %}>{{ l.name() }}</button>{% endfor %}
+      </form>
+    </div>
+  </main>
+
+  <div id="modal-host" data-modal-host></div>
+  <div id="modal-host-2" data-modal-host></div>
+  {% block scripts %}{% endblock %}
+
+  <div id="htmx-error-toast"
+       class="hidden fixed bottom-20 lg:bottom-4 right-4 left-4 sm:left-auto z-50 rounded-xl bg-danger-soft text-danger px-4 py-3 text-sm sm:max-w-xs"
+       style="box-shadow: var(--shadow)" role="alert" aria-live="polite">
+    <span id="htmx-error-msg">{{ f.t("layout.toast.network") }}</span>
+    <button onclick="this.parentElement.classList.add('hidden')"
+            class="ml-3 opacity-70 hover:opacity-100" aria-label="{{ f.t("common.close") }}">×</button>
+  </div>
+  <script>
+  (function () {
+    var toast = document.getElementById('htmx-error-toast');
+    var msg   = document.getElementById('htmx-error-msg');
+    function showToast(text) {
+      msg.textContent = text;
+      toast.classList.remove('hidden');
+      setTimeout(function () { toast.classList.add('hidden'); }, 5000);
+    }
+    document.body.addEventListener('htmx:responseError', function (e) {
+      var code = e.detail.xhr ? e.detail.xhr.status : '';
+      if (code === 429) { showToast({{ f.t("layout.toast.too_many")|js|safe }}); }
+      else { showToast({{ f.t1("layout.toast.server", "Code", "%CODE%")|js|safe }}.replace("%CODE%", code)); }
+    });
+    document.body.addEventListener('htmx:sendError', function () {
+      showToast({{ f.t("layout.toast.offline")|js|safe }});
+    });
+  })();
+  </script>
+</body>
+</html>

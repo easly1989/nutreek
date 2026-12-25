@@ -90,12 +90,12 @@ jobs:
           load: true
           tags: nutreek-rust:ci
 
-      - run: docker pull --platform linux/amd64 "$ORACLE"
-      - run: python3 rust/compare.py --go-image "$ORACLE" --rust-image nutreek-rust:ci
-
       - name: Install the toolchain of rust-toolchain.toml
         run: rustup toolchain install
         working-directory: rust
+
+      - run: docker pull --platform linux/amd64 "$ORACLE"
+      - run: python3 rust/compare.py --go-image "$ORACLE" --rust-image nutreek-rust:ci
 
       - name: A database from Go to Rust and back
         run: python3 rust/roundtrip.py --go-image "$ORACLE"

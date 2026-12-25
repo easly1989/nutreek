@@ -10,7 +10,7 @@ use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::header::{ACCEPT, HeaderValue};
 use axum::http::{HeaderMap, StatusCode};
-use axum::middleware::{Next, from_fn, from_fn_with_state};
+use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodFilter, MethodRouter, on};
 use jiff::Timestamp;
@@ -22,9 +22,9 @@ use nutreek_store::{Error, Result, What, api_tokens, instance, subscriptions, us
 use sha2::{Digest, Sha256};
 
 use crate::api::{self, CurrentUser};
-use crate::layers::{bearer, csrf, not_found, see_other, text};
+use crate::layers::{bearer, not_found, see_other, text};
 use crate::log::{Level, log};
-use crate::{App, Client, Settings, cookies};
+use crate::{App, Client, Settings, cookies, csrf, session};
 use table::{API, ROUTES};
 
 /// What a request must pass before a handler runs. The names are those of `contract/routes.tsv`.
@@ -57,6 +57,7 @@ enum Needs {
     BaseUrl,
     Mail,
     Oidc,
+    Registration,
 }
 
 impl Needs {
@@ -66,6 +67,7 @@ impl Needs {
             Self::BaseUrl => settings.base_url,
             Self::Mail => settings.mail,
             Self::Oidc => settings.oidc,
+            Self::Registration => !settings.registration_closed,
         }
     }
 }
@@ -103,7 +105,9 @@ pub(crate) fn router(app: &Shared) -> Router {
     let routes = routes.map(|r| (r.0, r.1));
     assemble(routes, build, |api| api.layer(guards(API)))
         .fallback(async || not_found())
-        .layer(from_fn(csrf))
+        // Inside the session: who is signed in may send a file.
+        .layer(from_fn_with_state(app.clone(), csrf::check))
+        .layer(from_fn_with_state(app.clone(), session::load))
         .with_state(app.clone())
 }
 
@@ -214,7 +218,10 @@ async fn check(guard: Guard, app: &App, req: &mut Request) -> Result<(), Respons
             if client.is_some_and(|c| limiter.allow(c.ip, Instant::now())) {
                 return Ok(());
             }
-            let message = t(cookies::lang(req.headers()), "auth.error.too_many_requests");
+            let message = t(
+                cookies::lang(user.as_deref(), req.headers()),
+                "auth.error.too_many_requests",
+            );
             Err(text(StatusCode::TOO_MANY_REQUESTS, &message))
         }
         Guard::Feature(key) => {

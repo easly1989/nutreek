@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::time::Duration;
 
 use axum::body::{Body, to_bytes};
 use nutreek_domain::format::Lang;
@@ -8,7 +7,6 @@ use tempfile::TempDir;
 use tower::ServiceExt as _;
 
 use super::*;
-use crate::{Limiter, Limiters};
 
 const TOKEN: &str = "a made-up admin token";
 
@@ -48,19 +46,7 @@ fn settings(base_url: bool, mail: bool, oidc: bool) -> Settings {
 fn app(settings: Settings) -> (TempDir, Shared) {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::open(&dir.path().join("a.db"), &Options::new(dir.path())).unwrap();
-    let limiter = |max| Limiter::new(max, Duration::from_secs(60));
-    let limits = Limiters {
-        register: limiter(5),
-        search: limiter(60),
-        admin: limiter(30),
-        oidc: limiter(20),
-    };
-    let app = App {
-        db,
-        settings,
-        limits,
-    };
-    (dir, Arc::new(app))
+    (dir, Arc::new(App::new(db, settings)))
 }
 
 fn user(app: &App, email: &'static str, coach: bool) -> CurrentUser {
@@ -182,8 +168,8 @@ async fn a_stranger_reaches_nothing() {
     }
 }
 
-/// The guards look at the user the request carries, which the sign-in of P10 will set. 501 is a
-/// handler that is not built yet, behind them.
+/// The guards look at the user the request carries, which the session sets. 501 is a handler that is
+/// not built yet, behind them.
 #[tokio::test]
 async fn who_may_go_where() {
     let (_dir, app) = app(settings(false, false, false));

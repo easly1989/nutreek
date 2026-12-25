@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"] }
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
+# Reads and writes the hashes of Go (tests/password.rs). The salts come from outside.
+bcrypt = { version = "=0.19.3", default-features = false, features = ["alloc"] }
 include_dir = "0.7.4"
 jiff.workspace = true
 regex = { version = "1", default-features = false, features = ["std", "unicode-case", "unicode-gencat"] }

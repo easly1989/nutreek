@@ -8,6 +8,7 @@ use nutreek_domain::progress::Targets;
 use rusqlite::{Connection, Row, params};
 
 use crate::error::found;
+use crate::login_failures::{self, Counter};
 use crate::row::{all, exec, first, insert, lower, opt_number, opt_time, time, value};
 use crate::{Error, Result, What, Write, ingredients, recipes};
 
@@ -113,7 +114,7 @@ fn user(r: &Row<'_>) -> rusqlite::Result<User> {
 const NOT_FOUND: Error = Error::NotFound(What::User);
 
 /// The form an address is saved and looked for in.
-fn address(email: &str) -> String {
+pub fn address(email: &str) -> String {
     lower(email.trim())
 }
 
@@ -193,9 +194,11 @@ pub fn set_coach(tx: &Write<'_>, id: UserId, coach: bool) -> Result<()> {
     set(tx, id, "UPDATE users SET role = ? WHERE id = ?", role)
 }
 
+/// The wrong tries with the old one are forgotten.
 pub fn set_password(tx: &Write<'_>, id: UserId, hash: &str) -> Result<()> {
     let sql = "UPDATE users SET password_hash = ? WHERE id = ?";
-    set(tx, id, sql, hash)
+    set(tx, id, sql, hash)?;
+    login_failures::clear(tx, &Counter::email(&get(tx, id)?.email))
 }
 
 /// "" follows the browser.
@@ -238,6 +241,16 @@ pub(crate) fn set(
 /// Deletes an account with all its data. What other accounts have is kept: each gets a copy of the
 /// recipes its meals and plans use, and the ingredients they use stay in the catalog with no author.
 pub fn delete(tx: &Write<'_>, id: UserId) -> Result<()> {
+    if let Some(email) = first(
+        tx,
+        "SELECT email FROM users WHERE id = ?",
+        [id.get()],
+        |r| r.get::<_, String>(0),
+    )? {
+        login_failures::clear(tx, &Counter::email(&email))?;
+    }
+    let sql = "DELETE FROM user_sessions WHERE user_id = ?";
+    exec(tx, sql, [id.get()])?;
     hand_over_recipes(tx, id.get())?;
     let made: Vec<(i64, bool)> = all(
         tx,
