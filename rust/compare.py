@@ -515,6 +515,7 @@ def account_steps(lang, premium):
     yield step("wrong current password", 422, lambda v, _: change(v, "wrong", "short"))
     yield step("new password too short", 422, lambda v, _: change(v, password, "1234567", "x"))
     yield step("new password not repeated", 422, lambda v, _: change(v, password, new, new + "x"))
+    yield step("new password too long and not repeated", 422, lambda v, _: change(v, password, "è" * 37, new))
     yield step("password changed", 303, lambda v, _: change(v))
     yield step("page after the change", 200, after(change, lambda v, _: v.ask(page + "?ok=password")))
     yield step("another session after the change", 303, another_session)

@@ -77,7 +77,8 @@ async fn confirm(app: &App, user: &User, given: String) -> Result<(), Refused> {
     }
 }
 
-/// Whether the password is still the one that was verified, before the transaction.
+/// Whether the account is still the one that the request was let in for, with the same password. Every
+/// write asks: the request may have waited.
 fn unchanged(tx: &Write<'_>, id: UserId, hash: &str) -> Stored<bool> {
     match users::get(tx, id) {
         Err(Error::NotFound(What::User)) => Ok(false),
@@ -88,11 +89,17 @@ fn unchanged(tx: &Write<'_>, id: UserId, hash: &str) -> Stored<bool> {
 impl Visit {
     async fn account(&self, app: &App, user: &User, status: StatusCode, say: Say) -> Response {
         let list = async {
-            let id = id(user)?;
-            app.db.read(move |c| api_tokens::list(c, id)).await
+            let (id, email) = (id(user)?, user.email.clone());
+            let list = app.db.read(move |c| {
+                let tokens = api_tokens::list(c, id)?;
+                // Only those of the account that was let in.
+                Ok((users::get(c, id)?.email == email).then_some(tokens))
+            });
+            list.await
         };
         let tokens = match list.await {
-            Ok(tokens) => tokens,
+            Ok(Some(tokens)) => tokens,
+            Ok(None) | Err(Error::NotFound(What::User)) => return see_other("/login"),
             Err(e) => return self.failed(app, &e).await,
         };
         let page = Account {
@@ -153,8 +160,8 @@ pub(crate) async fn change_password(
     }
     let error = match password::check(&new) {
         Err(BadLength::Short) => "settings.password.err_short",
+        _ if new != again => "settings.password.err_mismatch",
         Err(BadLength::Long) => "auth.error.password_long",
-        Ok(()) if new != again => "settings.password.err_mismatch",
         Ok(()) => "",
     };
     if !error.is_empty() {
@@ -167,33 +174,35 @@ pub(crate) async fn change_password(
     };
     let hash = app.passwords.hash(turn, new).await;
     let stamp = password::stamp(&hash);
-    let (stamped, session) = (stamp.clone(), visit.session.clone());
+    // A copy of the old cookie ends with the other sessions (DV-79).
+    let fresh = app.keys.fresh();
+    let (old, session) = (visit.session.clone(), fresh.hash.clone());
+    let stamped = stamp.clone();
     let done = async {
         let (id, verified) = (id(&user)?, user.password_hash.clone());
         let change = app.db.write(move |tx| {
             if !unchanged(tx, id, &verified)? {
-                return Ok(false);
+                return Ok(None);
             }
             users::set_password(tx, id, &hash)?;
-            if let Some(session) = session {
-                sessions::restamp(tx, &session, id, &stamped)?;
-            }
-            Ok(true)
+            let now = Timestamp::now();
+            sessions::sign_in(tx, old.as_deref(), &session, id, &stamped, now).map(Some)
         });
         change.await
     };
     match done.await {
-        Ok(true) => {
+        Ok(Some(seconds)) => {
             log(
                 Level::Info,
                 "password changed",
                 &[("user_id", user.id.into())],
             );
             let mut res = see_other("/settings/account?ok=password");
+            fresh.set(&app, &mut res, seconds);
             visit.devices.remember(&app, &mut res, &user.email, &stamp);
             res
         }
-        Ok(false) => refuse(unprocessable, WRONG).await,
+        Ok(None) => refuse(unprocessable, WRONG).await,
         Err(e) => visit.failed(&app, &e).await,
     }
 }
@@ -265,12 +274,18 @@ pub(crate) async fn create_token(
         return see_other("/settings/account");
     }
     let made = async {
-        let id = id(&user)?;
-        let create = move |tx: &Write<'_>| api_tokens::create(tx, id, &name, random());
-        app.db.write(create).await
+        let (id, hash) = (id(&user)?, user.password_hash.clone());
+        let create = app.db.write(move |tx| {
+            if !unchanged(tx, id, &hash)? {
+                return Ok(None);
+            }
+            api_tokens::create(tx, id, &name, random()).map(Some)
+        });
+        create.await
     };
     let new_token = match made.await {
-        Ok(token) => token,
+        Ok(Some(token)) => token,
+        Ok(None) => return see_other("/login"),
         Err(e) => return visit.failed(&app, &e).await,
     };
     let say = Say {
@@ -293,14 +308,20 @@ pub(crate) async fn revoke_token(
         return not_found();
     };
     let done = async {
-        let id = id(&user)?;
-        app.db
-            .write(move |tx| api_tokens::revoke(tx, id, token))
-            .await
+        let (id, hash) = (id(&user)?, user.password_hash.clone());
+        let revoke = app.db.write(move |tx| {
+            let same = unchanged(tx, id, &hash)?;
+            if same {
+                api_tokens::revoke(tx, id, token)?;
+            }
+            Ok(same)
+        });
+        revoke.await
     };
     match done.await {
+        Ok(false) => see_other("/login"),
         // Not there, or of somebody else: nothing says which.
-        Ok(()) | Err(Error::NotFound(What::ApiToken)) => see_other("/settings/account"),
+        Ok(true) | Err(Error::NotFound(What::ApiToken)) => see_other("/settings/account"),
         Err(e) => visit.failed(&app, &e).await,
     }
 }

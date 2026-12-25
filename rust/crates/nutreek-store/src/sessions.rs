@@ -55,7 +55,7 @@ pub fn get(c: &Connection, hash: &str, now: Timestamp) -> Result<Option<Session>
 
 /// Starts the session `hash` of an account and gives the seconds it lasts. The one the browser had,
 /// `old`, ends: a token known before the sign-in is worth nothing after it. Its data goes on in the
-/// new one, but not that of another account (DV-75).
+/// new one, but not that of another account (DV-75). A change of the password does the same (DV-79).
 pub fn sign_in(
     tx: &Write<'_>,
     old: Option<&str>,
@@ -88,13 +88,6 @@ pub fn refresh(tx: &Write<'_>, hash: &str, now: Timestamp) -> Result<Option<i64>
     let (idle, now) = ((now + IDLE).as_second(), now.as_second());
     let end: Option<i64> = first(tx, sql, params![idle, hash, now], |r| r.get(0))?;
     Ok(end.map(|end| end - now))
-}
-
-/// The session goes on after its account changed the password; the others end with the old stamp.
-pub fn restamp(tx: &Write<'_>, hash: &str, user: UserId, stamp: &str) -> Result<()> {
-    let sql = "UPDATE user_sessions SET password_stamp = ? WHERE token_hash = ? AND user_id = ?";
-    exec(tx, sql, params![stamp, hash, user.get()])?;
-    Ok(())
 }
 
 /// Keeps `value` in a session under `key`, a plain word.

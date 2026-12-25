@@ -111,8 +111,8 @@ async fn a_refused_password() {
     for (current, new, again, want) in [
         ("wrong", "short", "", "settings.password.err_current"),
         (PASSWORD, "1234567", "", "settings.password.err_short"),
-        (PASSWORD, &long, "", "auth.error.password_long"),
-        (PASSWORD, NEW, PASSWORD, "settings.password.err_mismatch"),
+        (PASSWORD, &long, NEW, "settings.password.err_mismatch"),
+        (PASSWORD, &long, &long, "auth.error.password_long"),
     ] {
         let form = change(current, new, again);
         let page = browser.post("/settings/password", &form).await;
@@ -154,6 +154,11 @@ async fn a_refused_password() {
     ];
     eve.post("/register", &form).await;
     let page = eve
+        .post("/settings/password", &change(PASSWORD, NEW, PASSWORD))
+        .await;
+    let want = say("settings.password.err_mismatch");
+    assert_eq!((page.status, alert(&page).1), (422, &*want));
+    let page = eve
         .post("/settings/password", &change(PASSWORD, NEW, NEW))
         .await;
     assert_eq!(page.status, 303);
@@ -165,6 +170,9 @@ async fn a_changed_password() {
     let api = token(&app, ada, "Home Assistant");
     let mut phone = signed_in(&app).await;
     let mut desk = signed_in(&app).await;
+    let mut copy = Browser::new(&app);
+    copy.cookies = phone.cookies.clone();
+    assert!(copy.is_in().await);
     lock(&app, "ada@example.com").await;
     let page = phone
         .post("/settings/password", &change(PASSWORD, NEW, NEW))
@@ -174,7 +182,9 @@ async fn a_changed_password() {
     assert!(page.sets("nutreek_device").is_some());
     assert_eq!(wrong(&app, "ada@example.com"), 0);
 
+    assert!(page.sets("nutreek_session").is_some());
     assert!(phone.is_in().await && !desk.is_in().await);
+    assert!(!copy.is_in().await, "the old cookie of this browser");
     let used = app
         .db
         .read_blocking(|c| api_tokens::authenticate(c, &api))
@@ -220,6 +230,59 @@ async fn the_password_changes_meanwhile() {
         assert_eq!(alert(&page), (path, &*say(want)));
         assert_eq!(hash(&app, ada), other);
     }
+}
+
+/// The account ends or its password changes while a request that was let in waits for the database.
+#[tokio::test]
+async fn the_account_changes_meanwhile() {
+    for (revoke, gone) in [(false, false), (false, true), (true, false), (true, true)] {
+        let (_dir, app, ada) = site(Settings::default());
+        token(&app, ada, "Old");
+        let id = write(&app, |tx| api_tokens::list(tx, ada))[0].id;
+        let path = match revoke {
+            true => format!("/settings/api-tokens/{id}/revoke"),
+            false => "/settings/api-tokens".to_owned(),
+        };
+        let mut browser = signed_in(&app).await;
+        let other = password::hash(NEW, [2; 16]);
+        let meanwhile = app.db.write(move |tx| {
+            std::thread::sleep(BUSY); // the request waits for this transaction by now
+            if !gone {
+                return users::set_password(tx, ada, &other);
+            }
+            users::delete(tx, ada)?;
+            let eve = users::create(tx, "eve@example.com", &other, "Eve")?;
+            assert_eq!(eve, ada, "the same id");
+            api_tokens::create(tx, eve, "Old", [8; 32])?;
+            Ok(())
+        });
+        let (page, done) = tokio::join!(browser.post(&path, &[("name", "New")]), meanwhile);
+        done.unwrap();
+        let case = format!("revoke {revoke}, gone {gone}");
+        assert_eq!((page.status, &*page.location), (303, "/login"), "{case}");
+        assert_eq!(names(&app, ada), ["Old"], "{case}");
+    }
+}
+
+/// Nor does the page of an error show the tokens of another account.
+#[tokio::test]
+async fn the_page_of_another_account() {
+    let (_dir, app, ada) = site(Settings::default());
+    let mut browser = signed_in(&app).await;
+    let turns = all_turns(&app).await;
+    let form = change("wrong", NEW, NEW);
+    let (page, ()) = tokio::join!(browser.post("/settings/password", &form), async {
+        sleep(BUSY).await; // it waits for its turn by now
+        write(&app, |tx| {
+            users::delete(tx, ada)?;
+            let eve = users::create(tx, "eve@example.com", "", "Eve")?;
+            assert_eq!(eve, ada, "the same id");
+            api_tokens::create(tx, eve, "Of Eve", [8; 32])
+        });
+        drop(turns);
+    });
+    assert_eq!((page.status, &*page.location), (303, "/login"));
+    assert!(!page.body.contains("Of Eve"));
 }
 
 #[tokio::test]
