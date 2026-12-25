@@ -9,7 +9,6 @@ use jiff::tz::TimeZone;
 use nutreek_domain::date;
 use nutreek_domain::id::UserId;
 use nutreek_store::api_tokens::{self, ApiToken};
-use nutreek_store::{Result as Stored, Write};
 
 use super::*;
 use crate::layers::not_found;
@@ -77,29 +76,22 @@ async fn confirm(app: &App, user: &User, given: String) -> Result<(), Refused> {
     }
 }
 
-/// Whether the account is still the one that the request was let in for, with the same password. Every
-/// write asks: the request may have waited.
-fn unchanged(tx: &Write<'_>, id: UserId, hash: &str) -> Stored<bool> {
-    match users::get(tx, id) {
-        Err(Error::NotFound(What::User)) => Ok(false),
-        user => Ok(user?.password_hash == hash),
-    }
-}
-
 impl Visit {
     async fn account(&self, app: &App, user: &User, status: StatusCode, say: Say) -> Response {
+        let Some(session) = self.session.clone() else {
+            return see_other("/login");
+        };
         let list = async {
-            let (id, email) = (id(user)?, user.email.clone());
+            let (id, hash) = (id(user)?, user.password_hash.clone());
             let list = app.db.read(move |c| {
-                let tokens = api_tokens::list(c, id)?;
-                // Only those of the account that was let in.
-                Ok((users::get(c, id)?.email == email).then_some(tokens))
+                let still = sessions::still_in(c, &session, id, &hash, Timestamp::now())?;
+                still.then(|| api_tokens::list(c, id)).transpose()
             });
             list.await
         };
         let tokens = match list.await {
             Ok(Some(tokens)) => tokens,
-            Ok(None) | Err(Error::NotFound(What::User)) => return see_other("/login"),
+            Ok(None) => return see_other("/login"),
             Err(e) => return self.failed(app, &e).await,
         };
         let page = Account {
@@ -176,17 +168,20 @@ pub(crate) async fn change_password(
     let stamp = password::stamp(&hash);
     // A copy of the old cookie ends with the other sessions (DV-79).
     let fresh = app.keys.fresh();
-    let (old, session) = (visit.session.clone(), fresh.hash.clone());
+    let Some(old) = visit.session.clone() else {
+        return see_other("/login");
+    };
+    let session = fresh.hash.clone();
     let stamped = stamp.clone();
     let done = async {
         let (id, verified) = (id(&user)?, user.password_hash.clone());
         let change = app.db.write(move |tx| {
-            if !unchanged(tx, id, &verified)? {
+            let now = Timestamp::now();
+            if !sessions::still_in(tx, &old, id, &verified, now)? {
                 return Ok(None);
             }
             users::set_password(tx, id, &hash)?;
-            let now = Timestamp::now();
-            sessions::sign_in(tx, old.as_deref(), &session, id, &stamped, now).map(Some)
+            sessions::sign_in(tx, Some(&old), &session, id, &stamped, now).map(Some)
         });
         change.await
     };
@@ -202,7 +197,7 @@ pub(crate) async fn change_password(
             visit.devices.remember(&app, &mut res, &user.email, &stamp);
             res
         }
-        Ok(None) => refuse(unprocessable, WRONG).await,
+        Ok(None) => see_other("/login"),
         Err(e) => visit.failed(&app, &e).await,
     }
 }
@@ -234,14 +229,18 @@ pub(crate) async fn delete(
         }
         Err(Refused::Failed(e)) => return visit.failed(&app, &e).await,
     }
+    let Some(session) = visit.session.clone() else {
+        return see_other("/login");
+    };
     let done = async {
         let (id, verified) = (id(&user)?, user.password_hash.clone());
         let delete = app.db.write(move |tx| {
-            let same = unchanged(tx, id, &verified)?;
-            if same {
+            let now = Timestamp::now();
+            let still = sessions::still_in(tx, &session, id, &verified, now)?;
+            if still {
                 users::delete(tx, id)?; // with its sessions
             }
-            Ok(same)
+            Ok(still)
         });
         delete.await
     };
@@ -256,7 +255,7 @@ pub(crate) async fn delete(
             session::forget(&app, &mut res);
             res
         }
-        Ok(false) => refuse(unprocessable, WRONG).await,
+        Ok(false) => see_other("/login"),
         Err(e) => visit.failed(&app, &e).await,
     }
 }
@@ -273,10 +272,13 @@ pub(crate) async fn create_token(
     if name.is_empty() || name.chars().count() > 100 {
         return see_other("/settings/account");
     }
+    let Some(session) = visit.session.clone() else {
+        return see_other("/login");
+    };
     let made = async {
         let (id, hash) = (id(&user)?, user.password_hash.clone());
         let create = app.db.write(move |tx| {
-            if !unchanged(tx, id, &hash)? {
+            if !sessions::still_in(tx, &session, id, &hash, Timestamp::now())? {
                 return Ok(None);
             }
             api_tokens::create(tx, id, &name, random()).map(Some)
@@ -307,14 +309,17 @@ pub(crate) async fn revoke_token(
     let Ok(Path(token)) = token else {
         return not_found();
     };
+    let Some(session) = visit.session.clone() else {
+        return see_other("/login");
+    };
     let done = async {
         let (id, hash) = (id(&user)?, user.password_hash.clone());
         let revoke = app.db.write(move |tx| {
-            let same = unchanged(tx, id, &hash)?;
-            if same {
+            let still = sessions::still_in(tx, &session, id, &hash, Timestamp::now())?;
+            if still {
                 api_tokens::revoke(tx, id, token)?;
             }
-            Ok(same)
+            Ok(still)
         });
         revoke.await
     };

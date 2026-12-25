@@ -200,42 +200,50 @@ async fn a_changed_password() {
     assert_eq!(phone.login("ada@example.com", NEW).await.status, 303);
 }
 
-/// Another request changes the password between the check and the write.
+/// Between the check of the password and the write, another request changes it or ends the session.
 #[tokio::test]
 async fn the_password_changes_meanwhile() {
     let (_dir, app, ada) = site(Settings::default());
+    let first = password::hash(PASSWORD, [1; 16]);
     let other = password::hash(NEW, [2; 16]);
-    for (path, form, want) in [
-        (
-            "/settings/password",
-            &change(PASSWORD, "a third one", "a third one")[..],
-            "settings.password.err_current",
-        ),
-        (
-            "/settings/delete-account",
-            &[("password", PASSWORD)],
-            "settings.delete.err_password",
-        ),
+    let new = change(PASSWORD, "a third one", "a third one");
+    for (path, form) in [
+        ("/settings/password", &new[..]),
+        ("/settings/delete-account", &[("password", PASSWORD)]),
     ] {
-        let first = password::hash(PASSWORD, [1; 16]);
-        write(&app, |tx| users::set_password(tx, ada, &first));
-        let mut browser = signed_in(&app).await;
-        let turns = all_turns(&app).await;
-        let (page, ()) = tokio::join!(browser.post(path, form), async {
-            sleep(BUSY).await; // it waits for its turn by now
-            write(&app, |tx| users::set_password(tx, ada, &other));
-            drop(turns);
-        });
-        assert_eq!(page.status, 422, "{path}");
-        assert_eq!(alert(&page), (path, &*say(want)));
-        assert_eq!(hash(&app, ada), other);
+        for signed_out in [false, true] {
+            write(&app, |tx| users::set_password(tx, ada, &first));
+            let mut browser = signed_in(&app).await;
+            let turns = all_turns(&app).await;
+            let (page, ()) = tokio::join!(browser.post(path, form), async {
+                sleep(BUSY).await; // it waits for its turn by now
+                write(&app, |tx| match signed_out {
+                    true => Ok(tx.execute("DELETE FROM user_sessions", []).map(drop)?),
+                    false => users::set_password(tx, ada, &other),
+                });
+                drop(turns);
+            });
+            let case = format!("{path}, signed out {signed_out}");
+            assert_eq!((page.status, &*page.location), (303, "/login"), "{case}");
+            let kept = if signed_out { &first } else { &other };
+            assert_eq!(&hash(&app, ada), kept, "{case}");
+            assert!(!browser.is_in().await, "{case}");
+        }
     }
 }
 
-/// The account ends or its password changes while a request that was let in waits for the database.
+/// The account ends, its password changes or the session ends while a request that was let in waits
+/// for the database.
 #[tokio::test]
 async fn the_account_changes_meanwhile() {
-    for (revoke, gone) in [(false, false), (false, true), (true, false), (true, true)] {
+    for (revoke, change) in [
+        (false, "password"),
+        (false, "account"),
+        (false, "session"),
+        (true, "password"),
+        (true, "account"),
+        (true, "session"),
+    ] {
         let (_dir, app, ada) = site(Settings::default());
         token(&app, ada, "Old");
         let id = write(&app, |tx| api_tokens::list(tx, ada))[0].id;
@@ -245,20 +253,30 @@ async fn the_account_changes_meanwhile() {
         };
         let mut browser = signed_in(&app).await;
         let other = password::hash(NEW, [2; 16]);
-        let meanwhile = app.db.write(move |tx| {
-            std::thread::sleep(BUSY); // the request waits for this transaction by now
-            if !gone {
-                return users::set_password(tx, ada, &other);
-            }
-            users::delete(tx, ada)?;
-            let eve = users::create(tx, "eve@example.com", &other, "Eve")?;
-            assert_eq!(eve, ada, "the same id");
-            api_tokens::create(tx, eve, "Old", [8; 32])?;
-            Ok(())
+        let db = app.db.clone();
+        let (held, holding) = tokio::sync::oneshot::channel();
+        let meanwhile = tokio::spawn(async move {
+            db.write(move |tx| {
+                let _ = held.send(()); // the writer is taken: the request can only wait for it
+                std::thread::sleep(BUSY);
+                match change {
+                    "password" => users::set_password(tx, ada, &other),
+                    "session" => Ok(tx.execute("DELETE FROM user_sessions", []).map(drop)?),
+                    _ => {
+                        users::delete(tx, ada)?;
+                        let eve = users::create(tx, "eve@example.com", &other, "Eve")?;
+                        assert_eq!(eve, ada, "the same id");
+                        api_tokens::create(tx, eve, "Old", [8; 32])?;
+                        Ok(())
+                    }
+                }
+            })
+            .await
         });
-        let (page, done) = tokio::join!(browser.post(&path, &[("name", "New")]), meanwhile);
-        done.unwrap();
-        let case = format!("revoke {revoke}, gone {gone}");
+        holding.await.unwrap();
+        let page = browser.post(&path, &[("name", "New")]).await;
+        meanwhile.await.unwrap().unwrap();
+        let case = format!("revoke {revoke}, {change}");
         assert_eq!((page.status, &*page.location), (303, "/login"), "{case}");
         assert_eq!(names(&app, ada), ["Old"], "{case}");
     }

@@ -53,6 +53,21 @@ pub fn get(c: &Connection, hash: &str, now: Timestamp) -> Result<Option<Session>
     })
 }
 
+/// Whether the session `hash` of `user` still stands and the password is the one with
+/// `password_hash`: what a request was let in for may be gone by the time it acts.
+pub fn still_in(
+    c: &Connection,
+    hash: &str,
+    user: UserId,
+    password_hash: &str,
+    now: Timestamp,
+) -> Result<bool> {
+    let sql = "SELECT 1 FROM user_sessions s JOIN users u ON u.id = s.user_id
+               WHERE s.token_hash = ? AND s.expires_at > ? AND u.id = ? AND u.password_hash = ?";
+    let of = params![hash, now.as_second(), user.get(), password_hash];
+    Ok(first(c, sql, of, |_| Ok(()))?.is_some())
+}
+
 /// Starts the session `hash` of an account and gives the seconds it lasts. The one the browser had,
 /// `old`, ends: a token known before the sign-in is worth nothing after it. Its data goes on in the
 /// new one, but not that of another account (DV-75). A change of the password does the same (DV-79).
