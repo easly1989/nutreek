@@ -78,6 +78,26 @@ fn accounts_have_one_address() {
     });
 }
 
+/// DV-80.
+#[test]
+fn the_id_of_a_deleted_account_is_not_given_again() {
+    run(|tx, _, bob| {
+        users::delete(tx, bob)?;
+        let carol = users::create(tx, "carol@x.example", "h", "Carol")?;
+        assert_eq!(carol.get(), bob.get() + 1);
+
+        // As Go may give it: the account can be deleted like any other.
+        let sql =
+            "INSERT INTO users (id, email, password_hash, display_name) VALUES (?, 'b', 'h', 'B')";
+        tx.execute(sql, [bob.get()])?;
+        users::delete(tx, bob)?;
+        users::delete(tx, carol)?;
+        let dora = users::create(tx, "dora@x.example", "h", "Dora")?;
+        assert_eq!(dora.get(), carol.get() + 1);
+        Ok(())
+    });
+}
+
 /// DV-04: what other accounts use stays, and is theirs.
 #[test]
 fn deleting_an_account_keeps_what_others_use() {

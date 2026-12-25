@@ -1,4 +1,5 @@
-//! The settings of the account. Every password asked again counts for its limit of five a minute.
+//! The settings of the account. Every password asked again counts for the limit of its session, five a
+//! minute.
 
 use nutreek_store::api_tokens;
 use tokio::time::sleep;
@@ -128,11 +129,10 @@ async fn a_refused_password() {
     assert_eq!(page.status, 422);
     assert_eq!(alert(&page), ("/settings/delete-account", &*want));
 
-    // The sixth try, also of another session and with the right password: no work, no change.
+    // The sixth try, also with the right password: no work, no change.
     let runs = app.passwords.runs.load(Relaxed);
-    let mut other = signed_in(&app).await;
     let too_many = error("too_many_attempts");
-    let page = other
+    let page = browser
         .post("/settings/password", &change(PASSWORD, NEW, NEW))
         .await;
     assert_eq!(page.status, 429);
@@ -142,7 +142,20 @@ async fn a_refused_password() {
         .await;
     assert_eq!(page.status, 429);
     assert_eq!(alert(&page), ("/settings/delete-account", &*too_many));
-    assert_eq!(app.passwords.runs.load(Relaxed), runs + 1, "the sign-in");
+    assert_eq!(app.passwords.runs.load(Relaxed), runs);
+
+    // Another session goes on, up to the twenty tries of the account: five are made, and those that
+    // were refused above do not count.
+    for _ in 5..19 {
+        assert!(app.limits.account_password.count(ada.get(), Instant::now()));
+    }
+    let mut other = signed_in(&app).await;
+    for status in [422, 429] {
+        let page = other
+            .post("/settings/delete-account", &[("password", "wrong")])
+            .await;
+        assert_eq!(page.status, status);
+    }
     assert_eq!(hash(&app, ada), before);
 
     // Of this account only.
@@ -264,10 +277,7 @@ async fn the_account_changes_meanwhile() {
                     "session" => Ok(tx.execute("DELETE FROM user_sessions", []).map(drop)?),
                     _ => {
                         users::delete(tx, ada)?;
-                        let eve = users::create(tx, "eve@example.com", &other, "Eve")?;
-                        assert_eq!(eve, ada, "the same id");
-                        api_tokens::create(tx, eve, "Old", [8; 32])?;
-                        Ok(())
+                        users::create(tx, "eve@example.com", &other, "Eve").map(drop)
                     }
                 }
             })
@@ -278,29 +288,24 @@ async fn the_account_changes_meanwhile() {
         meanwhile.await.unwrap().unwrap();
         let case = format!("revoke {revoke}, {change}");
         assert_eq!((page.status, &*page.location), (303, "/login"), "{case}");
-        assert_eq!(names(&app, ada), ["Old"], "{case}");
+        let left: &[&str] = if change == "account" { &[] } else { &["Old"] };
+        assert_eq!(names(&app, ada), left, "{case}");
     }
 }
 
-/// Nor does the page of an error show the tokens of another account.
+/// Nor is there a page with an error when the account is gone.
 #[tokio::test]
-async fn the_page_of_another_account() {
+async fn no_page_of_an_account_that_is_gone() {
     let (_dir, app, ada) = site(Settings::default());
     let mut browser = signed_in(&app).await;
     let turns = all_turns(&app).await;
     let form = change("wrong", NEW, NEW);
     let (page, ()) = tokio::join!(browser.post("/settings/password", &form), async {
         sleep(BUSY).await; // it waits for its turn by now
-        write(&app, |tx| {
-            users::delete(tx, ada)?;
-            let eve = users::create(tx, "eve@example.com", "", "Eve")?;
-            assert_eq!(eve, ada, "the same id");
-            api_tokens::create(tx, eve, "Of Eve", [8; 32])
-        });
+        write(&app, |tx| users::delete(tx, ada));
         drop(turns);
     });
     assert_eq!((page.status, &*page.location), (303, "/login"));
-    assert!(!page.body.contains("Of Eve"));
 }
 
 #[tokio::test]
@@ -427,6 +432,42 @@ async fn tokens_for_the_api() {
     }
     assert_eq!(names(&app, eve), ["Of Eve"]);
     assert_eq!(names(&app, ada), [&*long, " "]);
+}
+
+/// DV-82.
+#[tokio::test]
+async fn at_most_twenty_tokens() {
+    let (_dir, app, ada) = site(Settings::default());
+    let last = write(&app, |tx| {
+        for i in 1..20 {
+            api_tokens::create(tx, ada, "One", [i; 32])?;
+        }
+        api_tokens::create(tx, ada, "Last", [20; 32])
+    });
+    let mut browser = signed_in(&app).await;
+    let form = [("name", "New")];
+    let page = browser.post("/settings/api-tokens", &form).await;
+    assert_eq!(page.status, 422);
+    let (section, rest) = page.body.split_once("text-danger px-3 py-2\">").unwrap();
+    assert!(section.contains("id=\"token\"") && !section.contains("select-all"));
+    assert!(rest.starts_with(&say("settings.tokens.limit")));
+    assert!(rest.contains("Last"), "the list is there");
+    assert_eq!(names(&app, ada).len(), 20);
+
+    // One more from before the limit: all of them work.
+    write(&app, |tx| {
+        let sql = "INSERT INTO api_tokens (user_id, name, token_hash) VALUES (?, 'Old', 'x')";
+        Ok(tx.execute(sql, [ada.get()])?)
+    });
+    let used = app.db.read_blocking(|c| api_tokens::authenticate(c, &last));
+    assert_eq!(used.unwrap(), ada);
+    let ids = write(&app, |tx| api_tokens::list(tx, ada));
+    for (token, status) in [(&ids[0], 422), (&ids[1], 200)] {
+        let path = format!("/settings/api-tokens/{}/revoke", token.id);
+        browser.post(&path, &[]).await;
+        let page = browser.post("/settings/api-tokens", &form).await;
+        assert_eq!(page.status, status);
+    }
 }
 
 /// The page and the guard of the route agree.

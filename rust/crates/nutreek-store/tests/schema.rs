@@ -122,6 +122,7 @@ fn a_new_database_has_the_schema_of_go() {
             "secret_check",
             "user_sessions",
             "login_failures",
+            "retired_user_ids",
             "idx_user_sessions_user",
             "idx_user_sessions_expires",
             "idx_login_failures_last",

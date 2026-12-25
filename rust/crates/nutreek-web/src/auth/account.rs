@@ -23,6 +23,7 @@ struct Say {
     password_changed: bool,
     password_error: &'static str,
     delete_error: &'static str,
+    token_error: &'static str,
     /// Shown this once.
     new_token: String,
 }
@@ -60,11 +61,14 @@ fn id(user: &User) -> Result<UserId, Error> {
 }
 
 /// Asks who is signed in for the password again: a stolen session must not guess it freely. Right and
-/// wrong tries count.
-async fn confirm(app: &App, user: &User, given: String) -> Result<(), Refused> {
-    if !app.limits.password.count(user.id, Instant::now()) {
+/// wrong tries count, and those that the session may not make do not count for the account.
+async fn confirm(app: &App, visit: &Visit, user: &User, given: String) -> Result<(), Refused> {
+    let (limits, now) = (&app.limits, Instant::now());
+    if !limits.session_password.count(visit.session.clone(), now)
+        || !limits.account_password.count(user.id, now)
+    {
         let fields = [("user_id", user.id.into())];
-        log(Level::Warn, "too many passwords for the account", &fields);
+        log(Level::Warn, "too many passwords asked again", &fields);
         return Err(Refused::TooMany);
     }
     let turn = app.passwords.turn().await.map_err(Refused::Failed)?;
@@ -144,7 +148,7 @@ pub(crate) async fn change_password(
     };
     const WRONG: &str = "settings.password.err_current";
     let unprocessable = StatusCode::UNPROCESSABLE_ENTITY;
-    match confirm(&app, &user, current).await {
+    match confirm(&app, &visit, &user, current).await {
         Ok(()) => {}
         Err(Refused::TooMany) => return refuse(StatusCode::TOO_MANY_REQUESTS, TOO_MANY).await,
         Err(Refused::Wrong) => return refuse(unprocessable, WRONG).await,
@@ -220,7 +224,7 @@ pub(crate) async fn delete(
     };
     const WRONG: &str = "settings.delete.err_password";
     let unprocessable = StatusCode::UNPROCESSABLE_ENTITY;
-    match confirm(&app, &user, given).await {
+    match confirm(&app, &visit, &user, given).await {
         Ok(()) => {}
         Err(Refused::TooMany) => return refuse(StatusCode::TOO_MANY_REQUESTS, TOO_MANY).await,
         // A stored text that is no hash too, as in Go.
@@ -288,6 +292,14 @@ pub(crate) async fn create_token(
     let new_token = match made.await {
         Ok(Some(token)) => token,
         Ok(None) => return see_other("/login"),
+        Err(Error::TooMany(_)) => {
+            let say = Say {
+                token_error: "settings.tokens.limit",
+                ..Say::default()
+            };
+            let status = StatusCode::UNPROCESSABLE_ENTITY;
+            return visit.account(&app, &user, status, say).await;
+        }
         Err(e) => return visit.failed(&app, &e).await,
     };
     let say = Say {

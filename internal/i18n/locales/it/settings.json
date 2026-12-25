@@ -64,6 +64,7 @@
   "settings.tokens.name_placeholder": "Nome del nuovo token",
   "settings.tokens.create": "Crea token",
   "settings.tokens.once": "Il valore si vede una volta sola, appena creato.",
+  "settings.tokens.limit": "Un account può avere al massimo 20 token. Revocane uno per crearne un altro.",
   "settings.tokens.premium_note": "Creare token fa parte di Premium.",
   "settings.tokens.see_includes": "Scopri cosa include",
   "settings.delete.title": "Elimina account",

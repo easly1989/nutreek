@@ -74,15 +74,17 @@ struct App {
     passwords: passwords::Passwords,
 }
 
-/// Tries in a minute, of an address but for the last.
+/// Tries in a minute, of an address but for the last two.
 struct Limiters {
     login: Limiter,
     register: Limiter,
     search: Limiter,
     admin: Limiter,
     oidc: Limiter,
-    /// Passwords asked again from who is signed in, right or wrong, by the id of the account.
-    password: Limiter<i64>,
+    /// Passwords asked again from who is signed in, right or wrong (DV-81): by session and by the id
+    /// of the account.
+    session_password: Limiter<Option<Arc<str>>>,
+    account_password: Limiter<i64>,
 }
 
 impl App {
@@ -97,7 +99,8 @@ impl App {
                 search: limiter(60),
                 admin: limiter(30),
                 oidc: limiter(20),
-                password: Limiter::new(5, MINUTE),
+                session_password: Limiter::new(5, MINUTE),
+                account_password: Limiter::new(20, MINUTE),
             },
             keys: session::Keys::new(settings.session_key.as_deref()),
             passwords: passwords::Passwords::new(),

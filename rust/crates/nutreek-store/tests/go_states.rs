@@ -36,7 +36,9 @@ fn is_left_out(table: &str, column: &str) -> bool {
 }
 
 /// The rows that differ on purpose: the scenario, those of Go and those here.
-const DIFFERENT: [(&str, &[&str], &[&str]); 2] = [
+const DIFFERENT: [(&str, &[&str], &[&str]); 3] = [
+    // DV-80: the id is not given again.
+    ("account delete", &[], &["+ retired_user_ids id=1"]),
     // DV-49: a piece of 50 g that the Kid eats is 50 g of rice, not 1.
     (
         "shopping merge pieces weight",

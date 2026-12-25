@@ -119,7 +119,10 @@ pub fn address(email: &str) -> String {
 }
 
 pub fn create(tx: &Write<'_>, email: &str, password_hash: &str, name: &str) -> Result<UserId> {
-    let sql = "INSERT INTO users (email, password_hash, display_name) VALUES (?, ?, ?)";
+    // Not the id of an account that `delete` deleted (DV-80).
+    let sql = "INSERT INTO users (id, email, password_hash, display_name)
+               SELECT max(ifnull((SELECT max(id) FROM users), 0),
+                          ifnull((SELECT max(id) FROM retired_user_ids), 0)) + 1, ?, ?, ?";
     let id = insert(tx, sql, [&address(email), password_hash, name])
         .map_err(|e| e.taken(What::Email))?;
     UserId::new(id).ok_or(NOT_FOUND)
@@ -261,6 +264,9 @@ pub fn delete(tx: &Write<'_>, id: UserId) -> Result<()> {
     // Before the user: were the recipes deleted first, the items of the plans would lose theirs,
     // which their CHECK refuses.
     let sql = "DELETE FROM nutritionist_plans WHERE user_id = ?";
+    exec(tx, sql, [id.get()])?;
+    // Go may have given an id again: it can be there already.
+    let sql = "INSERT OR IGNORE INTO retired_user_ids (id) SELECT id FROM users WHERE id = ?";
     exec(tx, sql, [id.get()])?;
     exec(tx, "DELETE FROM users WHERE id = ?", [id.get()])?;
     // Now what still refers to the ingredients is of other accounts. The imported ones stay: they
