@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ f.t("security.codes.title") }} — Nutreek{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-4 max-w-[460px] mx-auto">
+  <header class="text-center">
+    <p class="text-muted text-sm" aria-hidden="true">3 / 3</p>
+    <h1 class="h1">{{ f.t("security.codes.title") }}</h1>
+    <p class="text-muted mt-1">{{ f.t("security.codes.text") }}</p>
+  </header>
+  <ul class="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border border-border bg-surface-2 p-3 font-mono text-[15px] select-all" id="recovery-codes">
+    {% for (_, code) in codes %}<li>{{ code }}</li>{% endfor %}
+  </ul>
+  <button type="button" class="btn-secondary btn-block" data-copy-codes>{{ f.t("security.codes.copy") }}</button>
+  <a href="/settings/sicurezza" class="btn-primary btn-block">{{ f.t("security.codes.done") }}</a>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var b = document.querySelector("[data-copy-codes]"), l = document.getElementById("recovery-codes");
+  if (!b || !l) return;
+  b.addEventListener("click", function () {
+    var t = Array.prototype.map.call(l.children, function (x) { return x.textContent; }).join("\n");
+    if (navigator.clipboard) navigator.clipboard.writeText(t).catch(function () {});
+  });
+})();
+</script>
+{% endblock %}

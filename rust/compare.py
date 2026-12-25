@@ -14,7 +14,8 @@ names with HTML in them, a week across two years).
 Then both apps run as they are, without the skeleton: home, sign-in and registration in both languages
 and in several themes, with and without a mail server, a provider and passkeys, and each form with
 everything that can be wrong in it: page, status and address must be the same. So must the settings of
-the account, with the change of its password, its tokens for the API and its end. /healthz and /static must answer the same, and the file the Rust app
+the account, with the change of its password, its tokens for the API and its end, and the second step of
+the sign-in with its settings. /healthz and /static must answer the same, and the file the Rust app
 read must not change. Exit status 1 on any difference.
 
 Response headers are not compared, except Content-Type; for /static not even that one when Go runs
@@ -25,11 +26,14 @@ directory outside the repository; passwords and keys are random and never printe
 """
 
 import argparse
+import base64
 import datetime as dt
 import hashlib
+import hmac
 import html.parser
 import http.cookiejar
 import http.cookies
+import json
 import os
 import re
 import secrets
@@ -256,6 +260,54 @@ class Visitor:
         return self.ask(path, {"csrf_token": token, **form}, **headers)
 
 
+APP_KEY = r"\b[A-Z2-7]{4}(?: [A-Z2-7]{4}){7}\b"
+RECOVERY_CODE = r"<li>([a-z2-9]{5}-[a-z2-9]{5})</li>"
+SECURITY = "/settings/security"
+
+
+def app_code(key, step):
+    """What an authenticator app shows in a time step (RFC 6238)."""
+    key = base64.b32decode(key.replace(" ", ""))
+    sum = hmac.new(key, step.to_bytes(8, "big"), hashlib.sha1).digest()
+    at = sum[19] & 15
+    return f"{(int.from_bytes(sum[at:at + 4], 'big') & 0x7fffffff) % 1_000_000:06}"
+
+
+def next_code(key, last):
+    """A right code after that of the step `last`, with its step: each works once."""
+    step = max(last + 1, int(time.time()) // 30)
+    return app_code(key, step), step
+
+
+def scan(v):
+    """The key that the page shows to who cannot scan."""
+    return re.search(APP_KEY, v.ask(SECURITY + "/totp")[2].decode())[0]
+
+
+def turn_on(v, password):
+    """Sets up an authenticator app: its key, the step of the code used, and the answer."""
+    key, step = scan(v), int(time.time()) // 30
+    return key, step, v.post(SECURITY + "/totp/confirm", {"code": app_code(key, step), "password": password})
+
+
+def without_unbuilt(text, lang):
+    """The security page of Go with mail and passkeys, without what is not built yet (DV-91): each must be
+    there once."""
+    off = json.loads((REPO / f"internal/i18n/locales/{lang}/security.json").read_text("utf-8"))["security.off"]
+    for unbuilt, instead in (
+        (r'<form method="post" action="/settings/security/email/start">.*?</form>', f'<span class="chip">{off}</span>'),
+        (r'<li class="[^"]*">(?:(?!<li).)*href="/settings/security/passkeys/new"(?:(?!<li).)*</li>', ""),
+    ):
+        text, n = re.subn(unbuilt, lambda _: instead, text, flags=re.S)
+        if n != 1:
+            fail(f"{n} times on the security page of Go: {unbuilt}")
+    return text
+
+
+def recovery_codes(answer):
+    return re.findall(RECOVERY_CODE, answer[2].decode())
+
+
 def sign_in(base, email, password):
     """Signs in to the Go app as oracle/smoke/smoke.sh does."""
     jar = http.cookiejar.CookieJar()
@@ -276,8 +328,13 @@ def differences(path, go, rust, images, tokens=True):
     if go[:2] != rust[:2]:
         print(f"DIFFERENT {path}: Go {go[:2]}, Rust {rust[:2]} {rust[2][:200]!r}")
         return 1
-    # A new token of the API is random; that both pages show one is compared.
-    texts = (re.sub(r"nutreek_[0-9a-f]{64}", "nutreek_new", x[2].decode()) for x in (go, rust))
+    # What is new and random; that both pages show it is compared. The QR code has the key of the app.
+    def known(text):
+        text = re.sub(r"nutreek_[0-9a-f]{64}", "nutreek_new", text)
+        text = re.sub(APP_KEY, "app key", text)
+        text = re.sub(r' d="(M\d+ \d+h1v1h-1z){200,}"', ' d="modules"', text)
+        return re.sub(RECOVERY_CODE, "<li>code</li>", text)
+    texts = (known(x[2].decode()) for x in (go, rust))
     a, b = (Page(text, images, tokens).tokens for text in texts)
     if a == b:
         return 0
@@ -503,6 +560,7 @@ def account_steps(lang, premium):
         return v.post(re.search(r"/settings/api-tokens/\d+/revoke", text)[0], {})
 
     show = lambda v, _: v.ask(page)
+    yield from second_steps(step, lambda v, account: sign_in(v, account, password), password)
     yield step("the account", 200, show)
     if premium:
         yield step("a token without the feature, page", 303, lambda v, _: create(v, Accept="text/html"))
@@ -539,6 +597,92 @@ def account_steps(lang, premium):
     yield step("revoke none", 303, lambda v, _: v.post("/settings/api-tokens/999999/revoke", {}))
 
 
+def second_steps(step, sign_in, password):
+    """The second step of the sign-in and its settings. Not here: an account that is deleted or has another
+    password meanwhile (DV-85), a secret that cannot be read (DV-86, DV-88), a first account still signed in
+    (DV-87), another session (DV-89, DV-90) and an account that has only the code by email (DV-92)."""
+    page, second = "/settings/sicurezza", "/login/2fa"
+    settings = lambda path, form={}: lambda v: v.post(SECURITY + path, form)
+    right, wrong = {"password": password}, {"password": "wrong"}
+
+    def on(then):
+        """With the app turned on."""
+        def ask(v, _):
+            turn_on(v, password)
+            return then(v)
+        return ask
+
+    def asked(then):
+        """After the password: `then` gets another browser, a right code and a recovery code."""
+        def ask(v, account):
+            key, last, answer = turn_on(v, password)
+            other, to = sign_in(v, account)
+            if to[:2] != (303, second):
+                fail(f"no second step: {to[:2]}")
+            return then(other, next_code(key, last)[0], recovery_codes(answer)[0])
+        return ask
+
+    def give(v, code, method="totp"):
+        return v.post(second, {"code": code, "method": method})
+
+    def then(first, last):
+        def ask(*args):
+            first(*args)
+            return last(*args)
+        return ask
+
+    def confirm(code, given):
+        return lambda v, _: v.post(SECURITY + "/totp/confirm", {
+            "code": code or app_code(scan(v), int(time.time()) // 30), "password": given})
+
+    def replayed(v, account):
+        key, last, _ = turn_on(v, password)
+        return give(sign_in(v, account)[0], app_code(key, last))
+
+    def five(v, *_):
+        for _ in range(5):
+            answer = give(v, "12345")
+        return answer
+
+    yield step("security, off", 200, lambda v, _: v.ask(page))
+    yield step("security, slash", 200, lambda v, _: v.ask(page + "/"))
+    yield step("security, on", 200, on(then(lambda v: v.ask(page), lambda v: v.ask(page))))
+    yield step("the QR code", 200, lambda v, _: v.ask(SECURITY + "/totp"))
+    yield step("the code of the app before the QR code", 303, lambda v, _: v.ask(SECURITY + "/totp/confirm"))
+    yield step("the code of the app", 200, lambda v, _: scan(v) and v.ask(SECURITY + "/totp/confirm"))
+    yield step("turned on", 200, lambda v, _: turn_on(v, password)[2])
+    yield step("turned on, wrong code", 422, then(lambda v, _: scan(v), confirm("12345", password)))
+    yield step("turned on, wrong password", 422, confirm("", "wrong"))
+    for path in ("/totp", "/totp/confirm"):
+        yield step(f"{path} when on", 303, on(lambda v, p=path: v.ask(SECURITY + p)))
+    yield step("new codes when off", 303, lambda v, _: settings("/codes", right)(v))
+    yield step("new codes", 200, on(settings("/codes", right)))
+    for path in ("/codes", "/totp/disable"):
+        refused = settings(path, wrong)
+        yield step(f"{path}, wrong password", 303, on(refused))
+        yield step(f"page after {path}, wrong password", 200, on(then(refused, lambda v: v.ask(page))))
+    yield step("turned off", 303, on(settings("/totp/disable", right)))
+    yield step("page after it was turned off", 200, on(then(settings("/totp/disable", right), lambda v: v.ask(page))))
+
+    for path in (second, second + "?m=recovery", second + "?m=totp", second + "?m=x&m=recovery"):
+        yield step(f"{path}, nothing asked", 303, lambda v, _, p=path: v.ask(p))
+        yield step(path, 200, asked(lambda v, *_, p=path: v.ask(p)))
+    yield step("a code, nothing asked", 303, lambda v, _: give(v, "12345"))
+    yield step("wrong code", 401, asked(lambda v, *_: give(v, "12345")))
+    yield step("wrong recovery code", 401, asked(lambda v, *_: give(v, 'x"><b>', "recovery")))
+    yield step("no code", 401, asked(lambda v, *_: v.post(second, {})))
+    yield step("right code", 303, asked(lambda v, code, _: give(v, f" {code[:3]} {code[3:]} ")))
+    yield step("right code, page", 200, asked(then(lambda v, code, _: give(v, code), lambda v, *_: v.ask(page))))
+    yield step("right code, twice", 303, asked(then(lambda v, code, _: give(v, code), lambda v, code, _: give(v, code))))
+    yield step("the code that turned it on", 401, replayed)
+    yield step("recovery code", 303, asked(lambda v, _, code: give(v, code.upper().replace("-", " "), "recovery")))
+    yield step("recovery code, page", 200, asked(then(lambda v, _, code: give(v, code, "recovery"), lambda v, *_: v.ask(page))))
+    yield step("recovery code as one of the app", 401, asked(lambda v, _, code: give(v, code)))
+    yield step("fifth wrong code", 401, asked(five))
+    yield step("locked", 429, asked(then(five, lambda v, code, _: give(v, code))))
+    yield step("locked, recovery code", 429, asked(then(five, lambda v, _, code: give(v, code, "recovery"))))
+
+
 def compare_server(today, work, args):
     """The number of differences on the pages of the two apps as they are."""
     images = bool(args.go_image)
@@ -559,12 +703,15 @@ def compare_server(today, work, args):
     for extras in ({}, EXTRAS):
         servers = []
         ips = iter(range(1, 1000))
+        key = secrets.token_hex(32)
 
         def both(what, want, ask, cookies):
             nonlocal bad, count
             n = next(ips)
             a, b = (ask(Visitor(s.base, f"198.51.{n // 250}.{n % 250 + 1}", cookies)) for s in servers)
             what = f"{what}, {cookies}{', all sign-ins' if extras else ''}"
+            if extras and b'id="sicurezza"' in a[2]:
+                a = (*a[:2], without_unbuilt(a[2].decode(), cookies["lang"]).encode())
             bad += differences(what, a, b, images)
             if a[0] != want:
                 fail(f"{what}: Go answers {a[0]}, not {want}: nothing was compared")
@@ -580,7 +727,7 @@ def compare_server(today, work, args):
                     (data / "nutreek.db").chmod(0o666)
                 target = getattr(args, f"{app}_image") or getattr(args, f"{app}_binary")
                 servers.append(Server(app, target, images, data, {
-                    "NUTREEK_ENV": "dev", "NUTREEK_SESSION_KEY": secrets.token_hex(32),
+                    "NUTREEK_ENV": "dev", "NUTREEK_SESSION_KEY": secrets.token_hex(32), "NUTREEK_SECRET_KEY": key,
                     "NUTREEK_OFF_SYNC_ENABLED": "false", "NUTREEK_RECONCILE_ENABLED": "false",
                     "NUTREEK_UPDATE_CHECK": "false", **({"NUTREEK_TRUSTED_PROXIES": "172.16.0.0/12,192.168.0.0/16"} if images else {}),
                     **extras}))

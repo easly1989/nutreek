@@ -16,6 +16,8 @@ use crate::{Result, Write};
 const LIFETIME: SignedDuration = SignedDuration::from_hours(30 * 24);
 /// From the last use.
 const IDLE: SignedDuration = SignedDuration::from_hours(7 * 24);
+/// From the right password to the right code.
+const SECOND_STEP: SignedDuration = SignedDuration::from_mins(10);
 /// The last use is written down at most this often (DV-68).
 const REFRESH: SignedDuration = SignedDuration::from_mins(5);
 
@@ -70,7 +72,8 @@ pub fn still_in(
 
 /// Starts the session `hash` of an account and gives the seconds it lasts. The one the browser had,
 /// `old`, ends: a token known before the sign-in is worth nothing after it. Its data goes on in the
-/// new one, but not that of another account (DV-75). A change of the password does the same (DV-79).
+/// new one, but not that of another account (DV-75) nor a second step that waits for its code (DV-84).
+/// A change of the password does the same (DV-79).
 pub fn sign_in(
     tx: &Write<'_>,
     old: Option<&str>,
@@ -79,20 +82,63 @@ pub fn sign_in(
     stamp: &str,
     now: Timestamp,
 ) -> Result<i64> {
+    start(tx, old, hash, Some(user), stamp, now)
+}
+
+/// Starts the session `hash` of nobody yet, where `user`, whose password with `stamp` was right, has
+/// to give a code: see [`second_step`]. The old one ends as in [`sign_in`], whoever it was of.
+pub fn ask_second_step(
+    tx: &Write<'_>,
+    old: Option<&str>,
+    hash: &str,
+    user: UserId,
+    stamp: &str,
+    now: Timestamp,
+) -> Result<i64> {
+    let seconds = start(tx, old, hash, None, "", now)?;
+    let sql = "UPDATE user_sessions SET data = json_set(data, '$.second_step',
+                   json_object('user', ?, 'stamp', ?, 'at', ?)) WHERE token_hash = ?";
+    exec(tx, sql, params![user.get(), stamp, now.as_second(), hash])?;
+    Ok(seconds)
+}
+
+/// Who has to give a code in the session `hash`, and the stamp of the password they gave. `None` also
+/// when they took too long. [`crate::two_factor::waiting`] checks the two.
+pub(crate) fn second_step(
+    c: &Connection,
+    hash: &str,
+    now: Timestamp,
+) -> Result<Option<(UserId, String)>> {
+    let sql = "SELECT data ->> '$.second_step.user', data ->> '$.second_step.stamp'
+               FROM user_sessions WHERE token_hash = ? AND expires_at > ? AND user_id IS NULL
+                   AND data ->> '$.second_step.at' >= ?";
+    let since = (now - SECOND_STEP).as_second();
+    let found = first(c, sql, params![hash, now.as_second(), since], |r| {
+        Ok((r.get::<_, i64>(0)?, r.get(1)?))
+    })?;
+    Ok(found.and_then(|(user, stamp)| Some((UserId::new(user)?, stamp))))
+}
+
+fn start(
+    tx: &Write<'_>,
+    old: Option<&str>,
+    hash: &str,
+    user: Option<UserId>,
+    stamp: &str,
+    now: Timestamp,
+) -> Result<i64> {
+    let user = user.map(UserId::get);
     let sql = "DELETE FROM user_sessions WHERE token_hash = ?
-               RETURNING iif(expires_at > ? AND ifnull(user_id, ?3) = ?3, data, '{}')";
-    let found = params![old, now.as_second(), user.get()];
+               RETURNING iif(expires_at > ? AND (user_id IS NULL OR user_id = ?),
+                             json_remove(data, '$.second_step'), '{}')";
+    let found = params![old, now.as_second(), user];
     let data: Option<String> = first(tx, sql, found, |r| r.get(0))?;
     let deadline = (now + LIFETIME).as_second();
     let expires = expiry(deadline, now);
     let sql = "INSERT INTO user_sessions (token_hash, user_id, password_stamp, deadline, expires_at, data)
                VALUES (?, ?, ?, ?, ?, ?)";
     let data = data.as_deref().unwrap_or("{}");
-    exec(
-        tx,
-        sql,
-        params![hash, user.get(), stamp, deadline, expires, data],
-    )?;
+    exec(tx, sql, params![hash, user, stamp, deadline, expires, data])?;
     Ok(expires - now.as_second())
 }
 
@@ -127,6 +173,13 @@ pub fn take(tx: &Write<'_>, hash: &str, key: &str) -> Result<Option<String>> {
 pub fn delete(tx: &Write<'_>, hash: &str) -> Result<()> {
     let sql = "DELETE FROM user_sessions WHERE token_hash = ?";
     exec(tx, sql, [hash])?;
+    Ok(())
+}
+
+/// Ends every session of an account but `hash`.
+pub fn delete_others(tx: &Write<'_>, user: UserId, hash: &str) -> Result<()> {
+    let sql = "DELETE FROM user_sessions WHERE user_id = ? AND token_hash <> ?";
+    exec(tx, sql, params![user.get(), hash])?;
     Ok(())
 }
 

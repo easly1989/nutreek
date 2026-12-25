@@ -179,6 +179,7 @@ async fn run(allow_unreadable_sealed: bool) -> Result<(), Box<dyn Error>> {
             .map_or_else(String::new, |o| o.name.clone()),
         registration_closed: !config.registration_open,
         session_key: config.session_key.clone(),
+        secret: config.secret.clone(),
         premium: config.premium,
         owner_email: config.owner_email.clone(),
         admin_token: config.admin_token.clone(),

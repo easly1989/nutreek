@@ -4,8 +4,9 @@ mod common;
 
 use common::{accounts, fresh};
 use jiff::{SignedDuration, Timestamp};
+use nutreek_domain::password;
 use nutreek_store::login_failures::{self, Counter};
-use nutreek_store::{Db, Options, sessions, users};
+use nutreek_store::{Db, Options, sessions, two_factor, users};
 
 const DAY: i64 = 24 * 3600;
 
@@ -94,6 +95,53 @@ fn a_sign_in_changes_the_token_and_keeps_the_data() {
     undone.unwrap_err();
     let kept = db.write_blocking(|tx| sessions::take(tx, "third", "undo"));
     assert_eq!(kept.unwrap(), None);
+}
+
+#[test]
+fn a_second_step_waits_ten_minutes_for_one_account() {
+    let (_dir, db) = fresh();
+    let (alice, bob) = accounts(&db);
+    let done = db.write_blocking(|tx| {
+        for user in [alice, bob] {
+            two_factor::set_email_on(tx, user, true)?;
+        }
+        let stamp = |user| users::get(tx, user).map(|u| password::stamp(&u.password_hash));
+        let (a, b) = (stamp(alice)?, stamp(bob)?);
+        let who = |hash, now| {
+            let found = two_factor::waiting(tx, hash, at(now)).unwrap();
+            found.map(|(user, _)| user.id)
+        };
+        // The data of nobody yet goes on, and nobody is signed in.
+        sessions::ask_second_step(tx, None, "first", alice, &a, at(0))?;
+        sessions::put(tx, "first", "flash", "of nobody")?;
+        assert_eq!(sessions::get(tx, "first", at(1))?.unwrap().user, None);
+        assert_eq!(who("first", 600), Some(alice.get()));
+        assert_eq!(who("first", 601), None);
+        sessions::ask_second_step(tx, Some("first"), "second", bob, &b, at(900))?;
+        assert_eq!(
+            (who("first", 900), who("second", 901)),
+            (None, Some(bob.get()))
+        );
+        assert_eq!(who("second", 1501), None);
+        // With another stamp it is not the password they gave.
+        sessions::ask_second_step(tx, None, "stale", alice, "x", at(900))?;
+        assert_eq!(who("stale", 900), None);
+
+        // Any sign-in ends it, also of the same account.
+        sessions::sign_in(tx, Some("second"), "third", bob, &b, at(901))?;
+        assert_eq!(who("third", 901), None);
+        assert_eq!(sessions::take(tx, "third", "second_step")?, None);
+        assert_eq!(
+            sessions::take(tx, "third", "flash")?.as_deref(),
+            Some("of nobody")
+        );
+        // What is of somebody does not go on without them.
+        sessions::put(tx, "third", "flash", "of bob")?;
+        sessions::ask_second_step(tx, Some("third"), "fourth", bob, &b, at(902))?;
+        assert!(sessions::get(tx, "third", at(902))?.is_none());
+        sessions::take(tx, "fourth", "flash")
+    });
+    assert_eq!(done.unwrap(), None);
 }
 
 #[test]

@@ -23,6 +23,9 @@ pub(crate) struct Passwords {
     /// For the test that every sign-in costs the same.
     #[cfg(test)]
     pub runs: std::sync::atomic::AtomicUsize,
+    /// How many asked for a turn.
+    #[cfg(test)]
+    pub asked: std::sync::atomic::AtomicUsize,
 }
 
 impl Passwords {
@@ -33,12 +36,17 @@ impl Passwords {
             turns: Arc::new(Semaphore::new((cores / 2).clamp(1, 4))),
             #[cfg(test)]
             runs: Default::default(),
+            #[cfg(test)]
+            asked: Default::default(),
         }
     }
 
     /// Ask before anything is written for the password: [`Error::Busy`] refuses the request, and
     /// that must leave nothing behind.
     pub async fn turn(&self) -> Result<Turn, Error> {
+        #[cfg(test)]
+        self.asked
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let turn = timeout(WAIT, self.turns.clone().acquire_owned()).await;
         let turn = turn.map_err(|_| {
             log(Level::Warn, "too many passwords to check", &[]);

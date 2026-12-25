@@ -1,8 +1,10 @@
 //! The pages of who is not signed in: home, sign-in and registration (specs/auth.md), and in
-//! `account` the settings of the account. Their templates are those of the Go app, with its markup
-//! and classes.
+//! `account` and `security` the settings of the account. Their templates are those of the Go app, with
+//! its markup and classes.
 
 pub(crate) mod account;
+pub(crate) mod second_step;
+pub(crate) mod security;
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -18,11 +20,12 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::{Extension, Form};
 use jiff::Timestamp;
 use nutreek_domain::format::Lang;
+use nutreek_domain::id::UserId;
 use nutreek_domain::password::{self, BadLength};
 use nutreek_domain::{i18n, mail};
 use nutreek_store::login_failures::{self, Counter};
 use nutreek_store::users::User;
-use nutreek_store::{Error, What, sessions, two_factor, users};
+use nutreek_store::{Connection, Error, What, Write, sessions, two_factor, users};
 
 use crate::api::CurrentUser;
 use crate::cookies::{Appearance, Fields};
@@ -34,6 +37,8 @@ use crate::session::{self, Session};
 use crate::{App, Client, assets, cookies, csrf};
 
 type Shared = State<Arc<App>>;
+/// `Err` is an answer too: the sign-in for a session that ended, or the page of a failure.
+type Answer = Result<Response, Response>;
 type Posted = Result<Form<Vec<(String, String)>>, FormRejection>;
 
 /// What a page needs to know of a request.
@@ -168,7 +173,62 @@ struct ServerErrorSignedIn {
     f: Frame,
 }
 
+fn id(user: &User) -> Result<UserId, Error> {
+    UserId::new(user.id).ok_or(Error::NotFound(What::User))
+}
+
 impl Visit {
+    /// Runs `f`, which gets the row of the session too, only while the session stands and the password
+    /// is the one it was let in with (DV-78).
+    async fn act<T: Send + 'static>(
+        &self,
+        app: &App,
+        user: &User,
+        f: impl FnOnce(&Write<'_>, &str, UserId) -> Result<T, Error> + Send + 'static,
+    ) -> Result<T, Response> {
+        let Some(session) = self.session.clone() else {
+            return Err(see_other("/login"));
+        };
+        let done = async {
+            let (id, hash) = (id(user)?, user.password_hash.clone());
+            let act = app.db.write(move |tx| {
+                let still = sessions::still_in(tx, &session, id, &hash, Timestamp::now())?;
+                still.then(|| f(tx, &session, id)).transpose()
+            });
+            act.await
+        };
+        self.stood(app, done.await).await
+    }
+
+    /// The same for what only reads.
+    async fn look<T: Send + 'static>(
+        &self,
+        app: &App,
+        user: &User,
+        f: impl FnOnce(&Connection, UserId) -> Result<T, Error> + Send + 'static,
+    ) -> Result<T, Response> {
+        let Some(session) = self.session.clone() else {
+            return Err(see_other("/login"));
+        };
+        let done = async {
+            let (id, hash) = (id(user)?, user.password_hash.clone());
+            let look = app.db.read(move |c| {
+                let still = sessions::still_in(c, &session, id, &hash, Timestamp::now())?;
+                still.then(|| f(c, id)).transpose()
+            });
+            look.await
+        };
+        self.stood(app, done.await).await
+    }
+
+    async fn stood<T>(&self, app: &App, done: Result<Option<T>, Error>) -> Result<T, Response> {
+        match done {
+            Ok(Some(out)) => Ok(out),
+            Ok(None) => Err(see_other("/login")),
+            Err(e) => Err(self.failed(app, &e).await),
+        }
+    }
+
     async fn frame(&self, app: &App) -> Frame {
         let flash = match self.session.clone() {
             Some(row) => {
@@ -380,31 +440,29 @@ pub(crate) async fn login(
     let stamped = stamp.clone();
     let done = app.db.write(move |tx| {
         login_failures::clear(tx, &counter)?;
-        let id = nutreek_domain::id::UserId::new(user.id).ok_or(Error::NotFound(What::User))?;
+        let id = id(&user)?;
+        let (old, now) = (old.as_deref(), Timestamp::now());
         if two_factor::get(tx, id)?.is_on() {
-            return Ok(None);
+            let seconds = sessions::ask_second_step(tx, old, &new, id, &stamped, now)?;
+            return Ok((None, seconds));
         }
-        let seconds = sessions::sign_in(tx, old.as_deref(), &new, id, &stamped, Timestamp::now())?;
+        let seconds = sessions::sign_in(tx, old, &new, id, &stamped, now)?;
         sessions::put(tx, &new, "flash", "auth.flash.logged_in")?;
-        Ok(Some((id, seconds)))
+        Ok((Some(id), seconds))
     });
     match done.await {
-        Ok(Some((id, seconds))) => {
+        Ok((Some(id), seconds)) => {
             log(Level::Info, "signed in", &[("user_id", id.get().into())]);
             let mut res = see_other("/");
             fresh.set(&app, &mut res, seconds);
             visit.devices.remember(&app, &mut res, &email, &stamp);
             res
         }
-        // The second step is not built yet: nobody passes without it.
-        Ok(None) => {
-            event(
-                Level::Warn,
-                "sign-in refused",
-                client,
-                "second step not built yet",
-            );
-            not_built()
+        // Nobody is in yet, and the browser does not become a known one.
+        Ok((None, seconds)) => {
+            let mut res = see_other("/login/2fa");
+            fresh.set(&app, &mut res, seconds);
+            res
         }
         Err(e) => visit.failed(&app, &e).await,
     }

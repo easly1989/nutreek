@@ -48,6 +48,7 @@ pub mod workout;
 pub use error::{Constraint, Error, Result, What};
 pub use migrate::Manifest;
 pub use pool::{Db, Options, Synchronous, Write};
+pub use rusqlite::Connection;
 pub use skeleton::{Store, User, Week, Workout};
 
 /// What a row of a meal or of a nutrition plan holds.

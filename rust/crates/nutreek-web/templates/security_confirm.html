@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}{{ f.t("security.totp.step2_title") }} — Nutreek{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-4 max-w-[460px] mx-auto">
+  <header class="text-center">
+    <a href="/settings/sicurezza" class="crumb">{% call ui::icon_sm("i-chevron-left") %}{% endcall %}{{ f.t("security.title") }}</a>
+    <p class="text-muted text-sm" aria-hidden="true">2 / 3</p>
+    <h1 class="h1">{{ f.t("security.totp.step2_title") }}</h1>
+    <p class="text-muted mt-1">{{ f.t("security.totp.step2_text") }}</p>
+  </header>
+  {% if !error.is_empty() %}<p role="alert" class="rounded-xl bg-danger-soft text-danger px-4 py-2.5">{{ error }}</p>{% endif %}
+  <form method="post" action="/settings/security/totp/confirm" class="card">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <label class="lab">{{ f.t("security.mfa.code_label") }}<input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9 ]*" required autofocus autocomplete="one-time-code" maxlength="7" class="field field-lg text-center tabular-nums tracking-[0.3em]"></label>
+    <label class="lab">{{ f.t("security.password") }}<input name="password" type="password" required autocomplete="current-password" class="field field-lg"></label>
+    <button class="btn-primary btn-block">{{ f.t("security.totp.confirm") }}</button>
+  </form>
+  <p class="text-center"><a href="/settings/security/totp" class="text-accent font-semibold hover:underline">{{ f.t("security.back") }}</a></p>
+</div>
+{% endblock %}

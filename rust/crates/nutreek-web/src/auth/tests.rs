@@ -18,12 +18,16 @@ use crate::Settings;
 use crate::escape::url_query;
 
 mod account;
+mod second_step;
+mod security;
 
 const PASSWORD: &str = "a made-up password";
 const KEY: [u8; 32] = [3; 32];
 
 fn open(dir: &TempDir, settings: Settings) -> Arc<App> {
-    let db = Db::open(&dir.path().join("a.db"), &Options::new(dir.path())).unwrap();
+    let mut options = Options::new(dir.path());
+    options.secret = settings.secret.clone();
+    let db = Db::open(&dir.path().join("a.db"), &options).unwrap();
     let session_key = Some(KEY.to_vec());
     Arc::new(App::new(
         db,
@@ -562,21 +566,6 @@ async fn five_sign_ins_a_minute_from_an_address() {
         let page = browser.login("ada@example.com", PASSWORD).await;
         assert_eq!(page.status, if i < 5 { 303 } else { 429 });
     }
-}
-
-#[tokio::test]
-async fn a_second_factor_is_not_skipped() {
-    let (_dir, app, ada) = site(Settings::default());
-    write(&app, |tx| {
-        let sql = "INSERT INTO user_2fa (user_id, email_on) VALUES (?, 1)";
-        Ok(tx.execute(sql, [ada.get()])?)
-    });
-    let mut browser = Browser::new(&app);
-    assert_eq!(browser.login("ada@example.com", "wrong").await.status, 401);
-    let page = browser.login("ada@example.com", PASSWORD).await;
-    assert_eq!(page.status, 501);
-    assert!(page.sets("nutreek_session").is_none() && !browser.is_in().await);
-    assert!(page.sets("nutreek_device").is_none(), "nobody is in yet");
 }
 
 #[tokio::test]

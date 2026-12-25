@@ -25,6 +25,7 @@ pub mod ingredient;
 pub mod json;
 mod language_codes;
 pub mod mail;
+pub mod mfa;
 pub mod number;
 pub mod nutrition;
 pub mod off;

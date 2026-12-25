@@ -1,0 +1,41 @@
+{# The security section of internal/web/templates/pages/settings.html. The code by email cannot be turned
+   on or off yet, and there are no passkeys: they come with later slices (DV-91). #}
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}{{ f.t("settings.title") }} — Nutreek{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-4 max-w-3xl">
+  <header>
+    <a href="/settings" class="crumb">{% call ui::icon_sm("i-chevron-left") %}{% endcall %}{{ f.t("settings.title") }}</a>
+    <h1 class="h1">{{ f.t("security.title") }}</h1>
+  </header>
+  <div class="flex flex-col divide-y divide-border border-y border-border min-w-0">
+      <section id="sicurezza" class="scroll-mt-6">
+        <div class="settings-sec">
+          <div><h2 class="h2">{{ f.t("security.title") }}</h2><p class="settings-d">{{ f.t("security.sso_note") }}</p></div>
+          <ul class="flex flex-col divide-y divide-border border-y border-border">
+            <li class="flex items-center gap-3 min-h-14 py-2">
+              <span class="grow min-w-0"><b class="block">{{ f.t("security.row.totp") }}</b><span class="block settings-d">{% if has_key || methods.totp_on %}{{ f.t("security.row.totp_desc") }}{% else %}{{ f.t("security.need_key") }}{% endif %}</span></span>
+              {% if methods.totp_on %}<span class="chip">{{ f.t("security.on") }}</span>{% else if has_key %}<a href="/settings/security/totp" class="btn-secondary h-9">{{ f.t("security.activate") }}</a>{% else %}<span class="chip">{{ f.t("security.off") }}</span>{% endif %}
+            </li>
+            {% if methods.totp_on %}<li class="py-2"><details><summary class="cursor-pointer text-accent font-semibold min-h-9 inline-flex items-center">{{ f.t("security.turn_off") }}</summary>
+              <form method="post" action="/settings/security/totp/disable" class="flex flex-wrap items-end gap-2 pt-2"><input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+                <label class="lab flex-1 min-w-[200px] max-w-[280px]">{{ f.t("security.password") }}<input name="password" type="password" required autocomplete="current-password" class="field"></label>
+                <button class="btn-secondary">{{ f.t("security.turn_off") }}</button></form></details></li>{% endif %}
+            <li class="flex items-center gap-3 min-h-14 py-2">
+              <span class="grow min-w-0"><b class="block">{{ f.t("security.row.email") }}</b><span class="block settings-d">{% if has_mail || methods.email_on %}{{ f.t("security.row.email_desc") }}{% else %}{{ f.t("security.need_mail") }}{% endif %}</span></span>
+              {% if methods.email_on %}<span class="chip">{{ f.t("security.on") }}</span>{% else %}<span class="chip">{{ f.t("security.off") }}</span>{% endif %}
+            </li>
+            <li class="flex items-center gap-3 min-h-14 py-2">
+              <span class="grow min-w-0"><b class="block">{{ f.t("security.row.codes") }}</b><span class="block settings-d">{% if methods.is_on() %}{{ f.t1("security.row.codes_left", "Left", &codes_left.to_string()) }}{% else %}{{ f.t("security.row.codes_none") }}{% endif %}</span></span>
+            </li>
+            {% if methods.is_on() %}<li class="py-2"><details><summary class="cursor-pointer text-accent font-semibold min-h-9 inline-flex items-center">{{ f.t("security.regenerate") }}</summary>
+              <form method="post" action="/settings/security/codes" class="flex flex-wrap items-end gap-2 pt-2"><input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+                <label class="lab flex-1 min-w-[200px] max-w-[280px]">{{ f.t("security.password") }}<input name="password" type="password" required autocomplete="current-password" class="field"></label>
+                <button class="btn-secondary">{{ f.t("security.regenerate") }}</button></form></details></li>{% endif %}
+          </ul>
+        </div>
+      </section>
+  </div>
+</div>
+{% endblock %}
