@@ -162,7 +162,7 @@ fn holds(net: IpAddr, len: u32, ip: IpAddr) -> bool {
     }
 }
 
-/// The answers are those of `httpproxy` v0.61.0.
+/// The answers are those of the `httpproxy` inside Go 1.27.5, which `net/http` uses.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,6 +250,13 @@ mod tests {
                 "{name}={value} {url}"
             );
         }
+        // Both names: the upper-case one counts, as in `net/http`. `httpproxy` v0.61.0 by itself
+        // reads the other first.
+        let both = [("http_proxy", "b.test"), ("HTTP_PROXY", "a.test")];
+        assert_eq!(
+            of(&both, "http://t.test/").as_deref(),
+            Some("http://a.test")
+        );
         let unknown =
             EnvProxy::read(|n| (n == "HTTP_PROXY").then(|| "ftp://u:p@proxy.test".into()));
         let error = unknown

@@ -410,6 +410,32 @@ async fn through_the_proxy() {
     assert!(error.contains("not supported"), "{error}");
 }
 
+/// DV-106: the login of the proxy does not follow a redirect to another host.
+#[tokio::test]
+async fn the_login_of_the_proxy() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let logins = tokio::spawn(async move {
+        let mut logins = Vec::new();
+        for answer in ["302 Found\r\nLocation: http://other.test/", "200 OK"] {
+            let mut tcp = listener.accept().await.unwrap().0;
+            let mut head = [0; 1024];
+            let n = tcp.read(&mut head).await.unwrap();
+            let head = String::from_utf8_lossy(&head[..n]).to_lowercase();
+            logins.push(head.contains("proxy-authorization: basic "));
+            let answer =
+                format!("HTTP/1.1 {answer}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            tcp.write_all(answer.as_bytes()).await.unwrap();
+        }
+        logins
+    });
+    let http = proxied(&format!("http://u:p@{addr}"))
+        .http(LIMIT, 5)
+        .unwrap();
+    assert_eq!(get(&http, "http://target.test/").await, Ok(200));
+    assert_eq!(logins.await.unwrap(), [true, false]);
+}
+
 /// The variables of a real process: this test starts itself again with them.
 #[tokio::test]
 async fn the_proxy_of_the_environment() {
