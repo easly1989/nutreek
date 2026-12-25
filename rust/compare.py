@@ -31,6 +31,7 @@ import datetime as dt
 import hashlib
 import hmac
 import html.parser
+import http.client
 import http.cookiejar
 import http.cookies
 import json
@@ -229,12 +230,27 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class OneWrite(http.client.HTTPConnection):
+    """Head and body in one write. Go answers some requests without reading their body and then closes,
+    which resets the connection when the body is still on its way."""
+
+    def _send_output(self, message_body=None, encode_chunked=False):
+        head = b"\r\n".join([*self._buffer, b"", b""])
+        del self._buffer[:]
+        self.send(head + (message_body or b""))
+
+
+class OneWriteHandler(urllib.request.HTTPHandler):
+    def http_open(self, request):
+        return self.do_open(OneWrite, request)
+
+
 class Visitor:
     """A browser at an address of its own, which the limits of tries go by. Redirects are answers."""
 
     def __init__(self, base, ip, cookies=()):
         self.base, self.ip, self.cookies = base, ip, dict(cookies)
-        self.opener = urllib.request.build_opener(NoRedirect)
+        self.opener = urllib.request.build_opener(NoRedirect, OneWriteHandler)
 
     def ask(self, path, form=None, body=None, **headers):
         """Status, then content type or the address of a redirect (which has no body, DV-45), then the body."""
