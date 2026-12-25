@@ -101,7 +101,8 @@ pub fn prefix(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
-fn month(lang: Lang, day: Date) -> String {
+/// "ottobre".
+pub fn month(lang: Lang, day: Date) -> String {
     let i = usize::from(day.month().unsigned_abs()) - 1;
     MONTHS.get(i).map(|key| t(lang, key)).unwrap_or_default()
 }

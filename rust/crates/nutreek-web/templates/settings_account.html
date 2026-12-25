@@ -1,0 +1,92 @@
+{# The account section of internal/web/templates/pages/settings.html. #}
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}{{ f.t("settings.title") }} — Nutreek{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-4 max-w-3xl">
+  <header>
+    <a href="/settings" class="crumb">{% call ui::icon_sm("i-chevron-left") %}{% endcall %}{{ f.t("settings.title") }}</a>
+    <h1 class="h1">{{ f.t("settings.page.account") }}</h1>
+  </header>
+  <div class="flex flex-col divide-y divide-border border-y border-border min-w-0">
+      <section>
+        <div id="account" class="settings-sec scroll-mt-6">
+          <div><h2 class="h2">{{ f.t("settings.account.title") }}</h2><p class="settings-d break-all">{{ email }}</p></div>
+          <form method="post" action="/settings/password" class="flex flex-col gap-3 max-w-[420px]">
+            <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+            {% if say.password_changed %}<p role="status" class="rounded-xl bg-accent-soft text-accent px-3 py-2 font-semibold">{{ f.t("settings.password.changed") }}</p>{% endif %}
+            {% if !say.password_error.is_empty() %}<p role="alert" class="rounded-xl bg-danger-soft text-danger px-3 py-2">{{ f.t(say.password_error) }}</p>{% endif %}
+            <label class="lab">{{ f.t("settings.password.current") }}<input name="current_password" type="password" required autocomplete="current-password" class="field"></label>
+            <label class="lab">{{ f.t("settings.password.new") }}<input name="new_password" type="password" required minlength="8" autocomplete="new-password" class="field"><span class="font-medium">{{ f.t("settings.password.hint") }}</span></label>
+            <label class="lab">{{ f.t("settings.password.confirm") }}<input name="confirm_password" type="password" required autocomplete="new-password" class="field"></label>
+            <button class="btn-secondary self-start">{% call ui::icon_sm("i-lock") %}{% endcall %}{{ f.t("settings.password.submit") }}</button>
+          </form>
+        </div>
+        <div id="dati" class="settings-sec scroll-mt-6">
+          <div><h2 class="h2">{{ f.t("settings.data.title") }}</h2><p class="settings-d">{{ f.t("settings.data.desc") }}</p></div>
+          <div class="flex flex-wrap items-center gap-3">
+            <a href="/settings/export" class="btn-secondary">{% call ui::icon_sm("i-download") %}{% endcall %}{{ f.t("settings.data.export") }}</a>
+            <span class="text-[12.5px] text-muted">{{ f.t("settings.data.export_hint") }}</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="token" class="scroll-mt-6">
+        <div class="flex flex-wrap items-center gap-2 pt-4 pb-3">
+          <h2 class="h2">{{ f.t("settings.tokens.title") }}</h2>
+          {% if !api_access %}<span class="chip chip-warn">Premium</span>{% endif %}
+          <span class="ml-auto text-[12.5px] text-muted">{{ f.t("settings.tokens.for_apps") }}</span>
+        </div>
+
+        {% if !say.new_token.is_empty() %}
+        <div role="status" class="mb-3 rounded-xl bg-accent-soft p-3 flex flex-col gap-1.5">
+          <p class="font-semibold text-accent">{{ f.t("settings.tokens.created") }}</p>
+          <code class="block font-mono text-[12.5px] break-all bg-surface border border-border rounded-lg px-3 py-2 select-all">{{ say.new_token }}</code>
+        </div>
+        {% endif %}
+
+        {% if !tokens.is_empty() %}
+        <ul class="border-t border-border divide-y divide-border">
+          <li class="list-head-sm hidden sm:grid grid-cols-[minmax(0,1fr)_110px_110px_90px] gap-3 py-2 text-[12.5px] font-semibold text-muted"><span>{{ f.t("settings.tokens.col_name") }}</span><span>{{ f.t("settings.tokens.col_created") }}</span><span>{{ f.t("settings.tokens.col_last_used") }}</span><span></span></li>
+          {% for token in tokens %}
+          <li class="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_110px_110px_90px] gap-3 items-center py-2 min-h-12">
+            <span class="flex items-center gap-2.5 min-w-0"><span class="thumb w-[30px] h-[30px]">{% call ui::icon_sm("i-key") %}{% endcall %}</span><b class="truncate">{{ token.name }}</b></span>
+            <span class="hidden sm:block text-muted tabular-nums">{{ self.day(&token.created_at) }}</span>
+            <span class="hidden sm:block text-muted tabular-nums">{% if let Some(at) = &token.last_used_at %}{{ self.day(at) }}{% else %}{{ f.t("settings.tokens.never") }}{% endif %}</span>
+            <form method="post" action="/settings/api-tokens/{{ token.id }}/revoke" data-confirm="{{ f.t1("settings.tokens.revoke_confirm", "Name", &token.name) }}" class="justify-self-end">
+              <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+              <button class="btn-danger h-8">{{ f.t("settings.tokens.revoke") }}</button>
+            </form>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="border-t border-border py-4 text-muted">{{ f.t("settings.tokens.empty") }}</p>
+        {% endif %}
+
+        {% if api_access %}
+        <form method="post" action="/settings/api-tokens" class="flex gap-2 py-3 border-t border-border">
+          <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+          <input name="name" required maxlength="100" placeholder="{{ f.t("settings.tokens.name_placeholder") }}" aria-label="{{ f.t("settings.tokens.name_placeholder") }}" class="field max-w-[320px]">
+          <button class="btn-secondary shrink-0">{% call ui::icon_sm("i-plus") %}{% endcall %}{{ f.t("settings.tokens.create") }}</button>
+        </form>
+        <p class="py-3 border-t border-border text-[12.5px] text-muted">{{ f.t("settings.tokens.once") }}</p>
+        {% else %}
+        <p class="py-3 border-t border-border text-muted">{{ f.t("settings.tokens.premium_note") }} <a href="/upgrade" class="text-accent font-semibold hover:underline">{{ f.t("settings.tokens.see_includes") }}</a></p>
+        {% endif %}
+      </section>
+
+      <section id="elimina" class="scroll-mt-6">
+        <div class="settings-sec">
+          <div><h2 class="h2 text-danger">{{ f.t("settings.delete.title") }}</h2><p class="settings-d">{{ f.t("settings.delete.desc") }}</p></div>
+          <form method="post" action="/settings/delete-account" class="flex flex-wrap items-end gap-2" data-confirm="{{ f.t("settings.delete.confirm") }}">
+            <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+            {% if !say.delete_error.is_empty() %}<p role="alert" class="basis-full rounded-xl bg-danger-soft text-danger px-3 py-2">{{ f.t(say.delete_error) }}</p>{% endif %}
+            <label class="lab flex-1 min-w-[200px] max-w-[280px]">{{ f.t("settings.delete.password") }}<input name="password" type="password" required autocomplete="current-password" class="field"></label>
+            <button class="btn bg-danger text-surface hover:opacity-90">{{ f.t("settings.delete.submit") }}</button>
+          </form>
+        </div>
+      </section>
+  </div>
+</div>
+{% endblock %}

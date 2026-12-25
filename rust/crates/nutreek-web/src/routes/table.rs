@@ -7,6 +7,7 @@ use super::Guard::{self, *};
 use super::Limit::*;
 use super::Needs::{self, *};
 use super::{Build, healthz, pending};
+use crate::auth::account;
 use crate::cookies::language;
 use crate::{api, assets, auth, pwa};
 
@@ -167,9 +168,9 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("GET", "/reset/{token}", OPEN, Mail, pending),
     ("POST", "/reset/{token}", OPEN, Mail, pending),
     ("GET", "/settings", USER, Always, pending),
-    ("POST", "/settings/api-tokens", &[Auth, Feature("api_access")], Always, pending),
-    ("POST", "/settings/api-tokens/{id}/revoke", USER, Always, pending),
-    ("POST", "/settings/delete-account", USER, Always, pending),
+    ("POST", "/settings/api-tokens", &[Auth, Feature("api_access")], Always, |m| on(m, account::create_token)),
+    ("POST", "/settings/api-tokens/{id}/revoke", USER, Always, |m| on(m, account::revoke_token)),
+    ("POST", "/settings/delete-account", USER, Always, |m| on(m, account::delete)),
     ("GET", "/settings/export", USER, Always, pending),
     ("GET", "/settings/household", USER, Always, pending),
     ("POST", "/settings/household", USER, Always, pending),
@@ -182,7 +183,7 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/settings/notifications/delete", USER, Always, pending),
     ("POST", "/settings/notifications/quiet", USER, Always, pending),
     ("POST", "/settings/notifications/reminder", USER, Always, pending),
-    ("POST", "/settings/password", USER, Always, pending),
+    ("POST", "/settings/password", USER, Always, |m| on(m, account::change_password)),
     ("POST", "/settings/recipe-photos", USER, Always, pending),
     ("POST", "/settings/security/codes", USER, Always, pending),
     ("GET", "/settings/security/email", USER, Always, pending),
@@ -207,7 +208,7 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/settings/stores/{id}/test", USER, Always, pending),
     ("POST", "/settings/stores/{key}/enabled", USER, Always, pending),
     ("POST", "/settings/workouts-in-goal", USER, Always, pending),
-    ("GET", "/settings/{section:(aspetto|orari|elenchi|app|account|sicurezza)}", USER, Always, pending),
+    ("GET", "/settings/{section:(aspetto|orari|elenchi|app|account|sicurezza)}", USER, Always, |m| on(m, account::page)),
     ("GET", "/shopping-list", USER, Always, pending),
     ("POST", "/shopping-list/generate", USER, Always, pending),
     ("POST", "/shopping-list/grouping", USER, Always, pending),

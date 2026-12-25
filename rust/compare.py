@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Compares pages of the Rust app with the Go app's: Today of the walking skeleton (P04a), and those
-before the sign-in (P10).
+"""Compares pages of the Rust app with the Go app's: Today of the walking skeleton (P04a), those
+before the sign-in and the settings of the account (P10).
 
     python3 rust/compare.py                                       # builds both from this tree
     python3 rust/compare.py --go-image <image> --rust-image <image>
@@ -13,7 +13,8 @@ names with HTML in them, a week across two years).
 
 Then both apps run as they are, without the skeleton: home, sign-in and registration in both languages
 and in several themes, with and without a mail server, a provider and passkeys, and each form with
-everything that can be wrong in it: page, status and address must be the same. /healthz and /static must answer the same, and the file the Rust app
+everything that can be wrong in it: page, status and address must be the same. So must the settings of
+the account, with the change of its password, its tokens for the API and its end. /healthz and /static must answer the same, and the file the Rust app
 read must not change. Exit status 1 on any difference.
 
 Response headers are not compared, except Content-Type; for /static not even that one when Go runs
@@ -246,13 +247,13 @@ class Visitor:
             location = r.headers.get("Location")
             return r.status, location or r.headers.get("Content-Type"), b"" if location else r.read()
 
-    def post(self, path, form):
+    def post(self, path, form, **headers):
         """With the token of a form of this browser."""
         page = Visitor(self.base, self.ip, {k: v for k, v in self.cookies.items() if k == "csrf_token"})
         text = page.ask("/login")[2].decode()
         self.cookies["csrf_token"] = page.cookies["csrf_token"]
         token = html.unescape(re.search(r'name="csrf_token" value="([^"]*)"', text)[1])
-        return self.ask(path, {"csrf_token": token, **form})
+        return self.ask(path, {"csrf_token": token, **form}, **headers)
 
 
 def sign_in(base, email, password):
@@ -275,7 +276,9 @@ def differences(path, go, rust, images, tokens=True):
     if go[:2] != rust[:2]:
         print(f"DIFFERENT {path}: Go {go[:2]}, Rust {rust[:2]} {rust[2][:200]!r}")
         return 1
-    a, b = (Page(x[2].decode(), images, tokens).tokens for x in (go, rust))
+    # A new token of the API is random; that both pages show one is compared.
+    texts = (re.sub(r"nutreek_[0-9a-f]{64}", "nutreek_new", x[2].decode()) for x in (go, rust))
+    a, b = (Page(text, images, tokens).tokens for text in texts)
     if a == b:
         return 0
     i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
@@ -389,12 +392,21 @@ def compare_dataset(name, source, logins, today, work, args):
 
 THEMES = [{}, {"tema_modo": "scuro", "tema_colore": "mare"}, {"tema_modo": "chiaro", "tema_colore": "grafite"},
           {"theme": "sunset"}, {"theme": "mono", "tema_modo": "?", "tema_colore": "\\"}]
-# What puts the reset link, the provider and the passkeys on the sign-in page. Nothing is reached.
+# What puts the reset link, the provider and the passkeys on the sign-in page, and takes the tokens of the
+# API from who has no premium. Nothing is reached.
 EXTRAS = {
     "NUTREEK_BASE_URL": "http://localhost", "NUTREEK_OIDC_ISSUER": "http://127.0.0.1:9", "NUTREEK_OIDC_CLIENT_ID": "x",
     "NUTREEK_OIDC_CLIENT_SECRET": "made up", "NUTREEK_OIDC_NAME": "Casa <b>&\"", "NUTREEK_SMTP_HOST": "127.0.0.1",
     "NUTREEK_SMTP_PORT": "9", "NUTREEK_SMTP_FROM": "a@example.com",
+    "NUTREEK_PREMIUM_ENABLED": "true",
 }
+# Tokens for the first account, whose page never sleeps.
+TOKENS = """
+UPDATE users SET keep_awake = 1 WHERE id = {0};
+INSERT INTO api_tokens (user_id, name, token_hash, created_at, last_used_at) VALUES
+    ({0}, 'Home <b>"&''Assistant', 'a', '2026-01-31 23:59:59', '2026-02-01 00:00:00'),
+    ({0}, 'Never', 'b', '2025-12-09 10:00:00', NULL);
+"""
 
 
 def signed_out_steps(login, broken):
@@ -442,14 +454,100 @@ def signed_out_steps(login, broken):
     yield "home after the language", 200, after("/language", {"lang": "en"}, lambda v: v.ask("/"))
 
 
-def compare_signed_out(today, work, args):
-    """The number of differences on the pages of who is not signed in."""
+def account_steps(lang, premium):
+    """The same for the settings of the account. Each step makes an account of its own, in both apps:
+    the passwords of one are limited, and some end it. Not here: a password over 72 bytes (DV-72) and the
+    tokens on a page with an error (DV-77)."""
+    page, password, new = "/settings/account", "a made-up password", "another made-up one"
+    made = iter(range(1, 1000))
+
+    def step(name, want, ask):
+        account = {"email": f"{lang}{next(made)}@example.com", "display_name": 'è <b>"Lù"</b>', "password": password}
+
+        def run(v):
+            if v.post("/register", account)[:2] != (303, "/onboarding"):
+                fail(f"{name}: no account")
+            return ask(v, account)
+        return name, want, run
+
+    def change(v, current=password, first=new, second=new):
+        return v.post("/settings/password", {"current_password": current, "new_password": first, "confirm_password": second})
+
+    def sign_in(v, account, password):
+        other = Visitor(v.base, v.ip, {"lang": lang})
+        return other, other.post("/login", {**account, "password": password})
+
+    def another_session(v, account):
+        other, _ = sign_in(v, account, password)
+        change(v)
+        return other.ask(page)
+
+    def after(first, then):
+        def ask(v, account):
+            first(v)
+            return then(v, account)
+        return ask
+
+    def sixth(last):
+        def ask(v, _):
+            for i in range(5):
+                change(v, "wrong") if i % 2 else change(v, password, "short")
+            return last(v)
+        return ask
+
+    create = lambda v, name="Casa <i>&\"'", **headers: v.post("/settings/api-tokens", {"name": name}, **headers)
+    end = lambda v, given=password: v.post("/settings/delete-account", {"password": given})
+
+    def revoke(v, _):
+        text = create(v)[2].decode()
+        return v.post(re.search(r"/settings/api-tokens/\d+/revoke", text)[0], {})
+
+    show = lambda v, _: v.ask(page)
+    yield step("the account", 200, show)
+    if premium:
+        yield step("a token without the feature, page", 303, lambda v, _: create(v, Accept="text/html"))
+        yield step("a token without the feature, program", 403, lambda v, _: create(v))
+        return
+    yield step("the account, slash", 200, lambda v, _: v.ask(page + "/"))
+    yield step("the account, another message", 200, lambda v, _: v.ask(page + "?ok=x&ok=password"))
+    yield step("the account after the sign-in", 200, lambda v, a: sign_in(v, a, password)[0].ask(page))
+    yield step("the account of nobody", 303, after(lambda v: v.post("/logout", {}), show))
+    yield step("wrong current password", 422, lambda v, _: change(v, "wrong", "short"))
+    yield step("new password too short", 422, lambda v, _: change(v, password, "1234567", "x"))
+    yield step("new password not repeated", 422, lambda v, _: change(v, password, new, new + "x"))
+    yield step("new password too long and not repeated", 422, lambda v, _: change(v, password, "è" * 37, new))
+    yield step("password changed", 303, lambda v, _: change(v))
+    yield step("page after the change", 200, after(change, lambda v, _: v.ask(page + "?ok=password")))
+    yield step("another session after the change", 303, another_session)
+    yield step("the old password", 401, after(change, lambda v, a: sign_in(v, a, password)[1]))
+    yield step("the new password", 303, after(change, lambda v, a: sign_in(v, a, new)[1]))
+    yield step("too many passwords", 429, sixth(change))
+    yield step("too many passwords, deletion", 429, sixth(end))
+    yield step("deletion, wrong password", 422, lambda v, _: end(v, "wrong"))
+    yield step("deletion", 303, lambda v, _: end(v))
+    yield step("page after the deletion", 303, after(end, show))
+    yield step("sign-in after the deletion", 401, after(end, lambda v, a: sign_in(v, a, password)[1]))
+    yield step("new token", 200, lambda v, _: create(v))
+    yield step("new token, 100 letters", 200, lambda v, _: create(v, "è" * 100))
+    yield step("new token, 101 letters", 303, lambda v, _: create(v, "è" * 101))
+    yield step("new token without a name", 303, lambda v, _: create(v, ""))
+    yield step("page after two tokens", 200, after(create, after(lambda v: create(v, " "), show)))
+    yield step("token revoked", 303, revoke)
+    yield step("page after the revocation", 200, after(lambda v: revoke(v, None), show))
+    for token in ("x", "9223372036854775808"):
+        yield step(f"revoke {token}", 404, lambda v, _, t=token: v.post(f"/settings/api-tokens/{t}/revoke", {}))
+    yield step("revoke none", 303, lambda v, _: v.post("/settings/api-tokens/999999/revoke", {}))
+
+
+def compare_server(today, work, args):
+    """The number of differences on the pages of the two apps as they are."""
     images = bool(args.go_image)
     source = work / "signed_out" / "nutreek.db"
     source.parent.mkdir()
     login, (_, broken, _) = generate(source, today, "--users", "2")
     db = sqlite3.connect(source)
     db.execute("UPDATE users SET password_hash = 'broken' WHERE email = ?", (broken,))
+    db.executescript(TOKENS.format(login[0]))
     db.commit()
     db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     db.execute("PRAGMA journal_mode = DELETE")
@@ -492,14 +590,21 @@ def compare_signed_out(today, work, args):
                         both(f"GET {path}", 200, lambda v: v.ask(path), {"lang": lang, **theme})
                 for wish in ("it-IT,it;q=0.9,en;q=0.5", "en-GB", "fr"):
                     both(f"GET {path} for {wish}", 200, lambda v: v.ask(path, **{"Accept-Language": wish}), {})
+            for lang in ("it", "en"):
+                for what, want, ask in account_steps(lang, bool(extras)):
+                    both(what, want, ask, {"lang": lang})
             if not extras:
+                mine = {"email": login[1], "password": login[2]}
+                for theme in THEMES:
+                    both("an account with tokens", 200,
+                         lambda v: v.post("/login", mine) and v.ask("/settings/account"), theme)
                 for lang in ("it", "en"):
                     for what, want, ask in signed_out_steps(login, broken):
                         both(what, want, ask, {"lang": lang})
         finally:
             for server in servers:
                 server.stop()
-    print(f"signed out: {count} answers compared, {bad} differences")
+    print(f"the server: {count} answers compared, {bad} differences")
     return bad
 
 
@@ -530,7 +635,7 @@ def run(args, work):
     db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     db.close()
     bad = sum(compare_dataset(file.stem, file, users, today, work, args) for file, users in logins.items())
-    bad += compare_signed_out(today, work, args)
+    bad += compare_server(today, work, args)
     return bad, today == the_day()
 
 

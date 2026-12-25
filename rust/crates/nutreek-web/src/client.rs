@@ -1,6 +1,7 @@
 //! Who sends a request: the address behind the trusted proxies, and how often it may try.
 
 use std::collections::HashMap;
+use std::hash::Hash;
 use std::net::{IpAddr, Ipv6Addr};
 use std::sync::{Mutex, Once, PoisonError};
 use std::time::{Duration, Instant};
@@ -174,36 +175,42 @@ fn warn_unlisted(peer: IpAddr) {
     }
 }
 
-/// At most `max` requests of an address in a window, which starts with its first one.
-pub(crate) struct Limiter {
+/// At most `max` requests of an address, or of another key, in a window, which starts with its first
+/// one.
+pub(crate) struct Limiter<K = IpAddr> {
     max: u32,
     window: Duration,
-    seen: Mutex<Seen>,
+    seen: Mutex<Seen<K>>,
 }
 
-struct Seen {
+struct Seen<K> {
     pruned: Instant,
-    by_ip: HashMap<IpAddr, (u32, Instant)>,
+    by_key: HashMap<K, (u32, Instant)>,
 }
 
 impl Limiter {
+    pub fn allow(&self, ip: IpAddr, now: Instant) -> bool {
+        self.count(network(ip), now)
+    }
+}
+
+impl<K: Eq + Hash> Limiter<K> {
     pub fn new(max: u32, window: Duration) -> Self {
         let seen = Mutex::new(Seen {
             pruned: Instant::now(),
-            by_ip: HashMap::new(),
+            by_key: HashMap::new(),
         });
         Self { max, window, seen }
     }
 
-    pub fn allow(&self, ip: IpAddr, now: Instant) -> bool {
-        let ip = network(ip);
+    pub fn count(&self, key: K, now: Instant) -> bool {
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         let old = |first: Instant| now.duration_since(first) > self.window;
         if now.duration_since(seen.pruned) >= self.window {
-            seen.by_ip.retain(|_, (_, first)| !old(*first));
+            seen.by_key.retain(|_, (_, first)| !old(*first));
             seen.pruned = now;
         }
-        let (count, first) = seen.by_ip.entry(ip).or_insert((0, now));
+        let (count, first) = seen.by_key.entry(key).or_insert((0, now));
         if old(*first) {
             (*count, *first) = (0, now);
         }
@@ -324,6 +331,6 @@ mod tests {
         assert!(ask("2001:db8:0:1::1", minute));
         assert!(ask("2001:db8::1", minute + Duration::from_millis(1)));
         assert!(ask("192.0.2.1", minute * 4));
-        assert_eq!(limiter.seen.lock().unwrap().by_ip.len(), 1);
+        assert_eq!(limiter.seen.lock().unwrap().by_key.len(), 1);
     }
 }

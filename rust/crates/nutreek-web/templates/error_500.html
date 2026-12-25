@@ -1,13 +1,5 @@
 {% extends "signed_out.html" %}
 {% block title %}{{ f.t("layout.error.server_tab") }} — Nutreek{% endblock %}
 {% block content %}
-<div class="max-w-[460px] mx-auto mt-10 lg:mt-[72px] flex flex-col items-center gap-3.5 text-center">
-  <span class="w-14 h-14 rounded-2xl bg-accent-soft text-accent grid place-items-center">{% call ui::icon_lg("i-alert") %}{% endcall %}</span>
-  <span class="text-[13px] font-bold text-muted">{{ f.t1("layout.error.code", "Code", "500") }}</span>
-  <h1 class="h1">{{ f.t("layout.error.server_title") }}</h1>
-  <p class="text-muted">{{ f.t("layout.error.server_text") }}</p>
-  <div class="flex flex-wrap justify-center gap-2">
-    <a href="/" class="btn-primary">{% call ui::icon_sm("i-week") %}{% endcall %}{{ f.t("layout.error.back_to_week") }}</a>
-    <button type="button" class="btn-secondary" onclick="if (history.length > 1) history.back(); else location.href = '/'">{{ f.t("layout.error.back") }}</button>
-  </div>
-</div>{% endblock %}
+{% include "error_page.html" %}
+{% endblock %}
