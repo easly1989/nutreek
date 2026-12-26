@@ -71,7 +71,7 @@
 
       {{/* Keep the phone screen on (#249): shown by awake.js only where the browser
            can do it and the device is touch (a phone or a tablet). */}}
-      <section id="schermo" class="card scroll-mt-6 hidden" data-awake-card>
+      <section id="schermo" class="scroll-mt-6 hidden" data-awake-card>
         <form method="post" action="/settings/keep-awake" class="settings-sec" data-awake-form>
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
           <div><h2 class="h2">{{t "settings.awake.title"}}</h2><p class="settings-d">{{t "settings.awake.desc"}}</p></div>

@@ -2,7 +2,7 @@
 
 What the Go application does today, at oracle commit `3ed29a0`, as a contract that can be checked. The code was read; the audit was only a guide. Each claim cites `file:line`.
 
-**Changed since.** The oracle is now `054095b` (`oracle/README.md`); the pages still describe `3ed29a0`, whose lines they cite. Where they show one of these defects, Go now does what the row of `contract/deviations.md` says: account deletion (DV-04), deletion of a recipe in use (DV-05), `NaN` and infinity typed or imported (DV-15), address guard (DV-17), password reset without OIDC (DV-18), weeks of the shopping list (DV-19), date of a workout (DV-20). The demo purge deletes the nutrition plans before the users (easly1989/nutreek#399).
+**Changed since.** The oracle is now `781613f` (`oracle/README.md`); the pages still describe `3ed29a0`, whose lines they cite. Where they show one of these defects, Go now does what the row of `contract/deviations.md` says: account deletion (DV-04), deletion of a recipe in use (DV-05), `NaN` and infinity typed or imported (DV-15), address guard (DV-17), password reset without OIDC (DV-18), weeks of the shopping list (DV-19), date of a workout (DV-20). The demo purge deletes the nutrition plans before the users (easly1989/nutreek#399).
 
 **Words**: *rule* = must hold. *Quirk* = odd, replicate. *Defect* = wrong; see its open point. *DV-nn* = intended difference, defined in `../10-testing-and-parity.md` s2.5. *Run* = seen in a scratch test; everything else was read.
 **Short paths**: `app/` = `internal/app/`, `db/` = `internal/db/`; others are defined at the top of each file.

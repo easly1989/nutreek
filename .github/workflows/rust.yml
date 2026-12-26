@@ -64,7 +64,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
-      ORACLE: ghcr.io/easly1989/nutreek@sha256:0ba7001382ac951899f71ee662c83bca385b2dfdaf96ada850994dda19254a5a
+      ORACLE: ghcr.io/easly1989/nutreek@sha256:002128a28c9a2af1bdd249760d39d428f5b30b1f93d45eb8db19f1d252cf0871
     steps:
       - uses: actions/checkout@v7
 

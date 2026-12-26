@@ -7,17 +7,17 @@ tools run it, inside the `nutreek` Go module so they can import `internal/...`.
 
 | | |
 |---|---|
-| Commit | `054095bcf8ee9d5e132006d57832214fa891455d` |
-| Image | `ghcr.io/easly1989/nutreek@sha256:0ba7001382ac951899f71ee662c83bca385b2dfdaf96ada850994dda19254a5a` |
-| amd64 manifest | `sha256:a983e434c5e0d728316d9e8edaddb305b2563d57903e624c5b6b51cb1e81add7` |
+| Commit | `781613fe38a8b6c1ca2d6f816f501360bc9ac853` |
+| Image | `ghcr.io/easly1989/nutreek@sha256:002128a28c9a2af1bdd249760d39d428f5b30b1f93d45eb8db19f1d252cf0871` |
+| amd64 manifest | `sha256:310f0ba292f6aeb7f72da5dee59a45ab6f03f6264fc317c5faef12ed43cb80e7` |
 | Vectors | Go 1.27.5, `GOARCH=amd64`, `GOAMD64=v1` (no fused multiply-add) |
 
 The generator compiles against the tree it sits in. Before generating, check that the product
 code is the pinned one (of `internal/web` only the number and date formats count):
 
 ```bash
-git diff --stat 054095b -- internal go.mod go.sum ':!internal/web' ':!internal/i18n/locales' ':!*_test.go'   # must print nothing
-git diff --stat 054095b -- internal/web/format.go internal/web/render.go            # the same
+git diff --stat 781613f -- internal go.mod go.sum ':!internal/web' ':!internal/i18n/locales' ':!*_test.go'   # must print nothing
+git diff --stat 781613f -- internal/web/format.go internal/web/render.go            # the same
 ```
 
 The pin moves when `main` is merged into the integration branch: then record again
