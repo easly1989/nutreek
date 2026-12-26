@@ -7,7 +7,7 @@
     <p class="text-muted mt-1">{{t "security.email.text" "Email" .Email}}</p>
   </header>
   {{if .Error}}<p role="alert" class="rounded-xl bg-danger-soft text-danger px-4 py-2.5">{{.Error}}</p>{{end}}
-  <form method="post" action="/settings/security/email/confirm" class="card">
+  <form method="post" action="/settings/security/email/confirm" class="card p-4 flex flex-col gap-3">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <label class="lab">{{t "security.mfa.code_label"}}<input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9 ]*" required autofocus autocomplete="one-time-code" maxlength="7" class="field field-lg text-center tabular-nums tracking-[0.3em]"></label>
     <label class="lab">{{t "security.password"}}<input name="password" type="password" required autocomplete="current-password" class="field field-lg"></label>
