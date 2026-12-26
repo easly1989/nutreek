@@ -20,10 +20,12 @@ const KEY: &str = "sso";
 #[derive(Serialize, Deserialize)]
 enum Pending {
     /// The browser is at the provider. `after` is the session that this one took the place of: a second
-    /// click on the button still comes with that (`sessions::end_trip_after`).
+    /// click on the button still comes with that (`sessions::end_trip_after`). `begun` is when the click
+    /// came, in microseconds: the later one counts, whichever the provider answers first.
     Trip {
         trip: Trip,
         after: Option<String>,
+        begun: i64,
     },
     Link(Link),
 }
@@ -159,6 +161,7 @@ pub(crate) async fn start(
     Extension(client): Extension<Client>,
     visit: Visit,
 ) -> Response {
+    let begun = Timestamp::now().as_microsecond();
     if visit.user.is_some() {
         return see_other("/");
     }
@@ -177,15 +180,16 @@ pub(crate) async fn start(
     let (old, new) = (visit.session.clone(), fresh.hash.clone());
     let kept = app.db.write(move |tx| {
         let old = old.as_deref();
-        // Signed in meanwhile in another tab: that cookie stays.
+        // Signed in meanwhile in another tab, or a later click was faster: that cookie stays.
         if let Some(old) = old
             && !stands(tx, Some(old), Timestamp::now())?
-            && !sessions::end_trip_after(tx, old)?
+            && !sessions::end_trip_after(tx, old, begun)?
         {
             return Ok(None);
         }
         let after = old.map(str::to_owned);
-        keep(tx, old, &new, &Pending::Trip { trip, after }).map(Some)
+        let trip = Pending::Trip { trip, after, begun };
+        keep(tx, old, &new, &trip).map(Some)
     });
     match kept.await {
         Ok(None) => see_other("/login"),

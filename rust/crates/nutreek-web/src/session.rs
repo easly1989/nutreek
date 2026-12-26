@@ -127,16 +127,32 @@ pub(crate) async fn load(State(app): State<Arc<App>>, mut req: Request, next: Ne
             }
         },
     };
-    req.extensions_mut().insert(Session(session));
+    req.extensions_mut().insert(Session(session.clone()));
     let mut res = next.run(req).await;
     let theirs = |v: &HeaderValue| v.as_bytes().starts_with(COOKIE.as_bytes());
-    if let Some(seconds) = seconds
+    if let (Some(hash), Some(seconds)) = (session, seconds)
         // The handler has the last word: a sign-in, a sign-out.
         && !res.headers().get_all(SET_COOKIE).iter().any(theirs)
+        && stands(&app, hash).await
     {
         set(&app, &mut res, &cookie, seconds);
     }
     res
+}
+
+/// Whether the session is still there after the handler. Another tab may have ended it meanwhile, and
+/// the browser has the cookie of the next one, which this one must not replace.
+async fn stands(app: &App, hash: Arc<str>) -> bool {
+    let get = app
+        .db
+        .read(move |c| sessions::get(c, &hash, Timestamp::now()));
+    match get.await {
+        Ok(found) => found.is_some(),
+        Err(e) => {
+            log(Level::Warn, "session use", &[("err", e.to_string().into())]);
+            false
+        }
+    }
 }
 
 /// The session, and the seconds for a new cookie when its use was written down.

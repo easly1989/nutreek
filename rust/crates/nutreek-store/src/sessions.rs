@@ -212,11 +212,14 @@ pub fn delete(tx: &Write<'_>, hash: &str) -> Result<()> {
 }
 
 /// Ends the trip to the sign-in provider that took the place of the session `old`, and says whether there
-/// was one: `nutreek-web` keeps that hash with the trip.
-pub fn end_trip_after(tx: &Write<'_>, old: &str) -> Result<bool> {
+/// was one: `nutreek-web` keeps that hash with the trip, and when it was asked for. One asked for after
+/// `begun` stays, and does not count. So a session has one trip after it at most: another one would
+/// outlive a sign-in, which ends only the session of its browser.
+pub fn end_trip_after(tx: &Write<'_>, old: &str, begun: i64) -> Result<bool> {
     let sql = "DELETE FROM user_sessions
-               WHERE user_id IS NULL AND data ->> '$.sso' ->> '$.Trip.after' = ?";
-    Ok(exec(tx, sql, [old])? > 0)
+               WHERE user_id IS NULL AND data ->> '$.sso' ->> '$.Trip.after' = ?
+                   AND data ->> '$.sso' ->> '$.Trip.begun' <= ?";
+    Ok(exec(tx, sql, params![old, begun])? > 0)
 }
 
 /// Ends every session of an account but `hash`.
