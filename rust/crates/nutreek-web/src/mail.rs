@@ -25,7 +25,7 @@ use tokio::time::{Instant, timeout_at};
 use crate::egress::{Egress, Error, Result, err};
 
 const CONNECT: Duration = Duration::from_secs(15);
-/// For a whole mail.
+/// For a whole mail that nobody waits for.
 pub(crate) const LIMIT: Duration = Duration::from_secs(45);
 /// How long a failure counts when nothing is sent after it.
 const DOWN: Duration = Duration::from_secs(15 * 60);
@@ -118,9 +118,18 @@ impl Mailer {
         })
     }
 
-    pub async fn send(&self, to: &str, subject: &str, text: &str, html: &str) -> Result<()> {
+    /// All of it within `limit`. Given here, and not put around it: a server that is too slow has to be
+    /// remembered.
+    pub async fn send(
+        &self,
+        limit: Duration,
+        to: &str,
+        subject: &str,
+        text: &str,
+        html: &str,
+    ) -> Result<()> {
         let message = self.build(to, subject, text, html)?;
-        let by = Instant::now() + LIMIT;
+        let by = Instant::now() + limit;
         let line = self.open(by).await?;
         let sent = timeout_at(by, line.send(&message)).await;
         sent.unwrap_or_else(|_| Err(too_long()))

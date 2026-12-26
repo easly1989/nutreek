@@ -76,7 +76,8 @@ pub fn still_in(
 
 /// Starts the session `hash` of an account and gives the seconds it lasts. The one the browser had,
 /// `old`, ends: a token known before the sign-in is worth nothing after it. Its data goes on in the
-/// new one, but not that of another account (DV-75) nor a second step that waits for its code (DV-84).
+/// new one, but not that of another account (DV-75), a second step that waits for its code (DV-84) nor
+/// the link for a new password that was opened in it (DV-71).
 /// A change of the password does the same (DV-79).
 pub fn sign_in(
     tx: &Write<'_>,
@@ -147,7 +148,7 @@ fn start(
     let user = user.map(UserId::get);
     let sql = "DELETE FROM user_sessions WHERE token_hash = ?
                RETURNING iif(expires_at > ? AND (user_id IS NULL OR user_id = ?),
-                             json_remove(data, '$.second_step'), '{}')";
+                             json_remove(data, '$.second_step', '$.reset'), '{}')";
     let found = params![old, now.as_second(), user];
     let data: Option<String> = first(tx, sql, found, |r| r.get(0))?;
     let deadline = (now + lifetime).as_second();

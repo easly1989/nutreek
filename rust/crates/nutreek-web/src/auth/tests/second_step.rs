@@ -572,9 +572,9 @@ async fn a_code_that_was_not_mailed() {
 #[tokio::test]
 async fn a_mail_server_that_says_nothing() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
+    let mailer = crate::mail::tests::at(listener.local_addr().unwrap().port());
     let (_dir, app, ada) = site(Settings {
-        mail: Some(crate::mail::tests::at(port)),
+        mail: Some(mailer.clone()),
         ..Settings::default()
     });
     email_on(&app, ada);
@@ -589,4 +589,31 @@ async fn a_mail_server_that_says_nothing() {
     let page = tokio::select! { page = page => page, () = silent => unreachable!() };
     assert_eq!(page.location, "/login/2fa?m=email&sent=0");
     assert!((25..40).contains(&start.elapsed().as_secs()));
+    assert!(mailer.is_down(), "for the message of DV-107");
+}
+
+/// Who leaves while the code is being mailed finds no code that never went.
+#[tokio::test]
+async fn a_client_that_leaves_during_the_mail() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mailer = crate::mail::tests::at(listener.local_addr().unwrap().port());
+    let (_dir, app, ada) = site(Settings {
+        mail: Some(mailer.clone()),
+        ..Settings::default()
+    });
+    email_on(&app, ada);
+    let mut browser = Browser::new(&app);
+    let _open = tokio::select! {
+        _ = browser.login("ada@example.com", PASSWORD) => unreachable!(),
+        open = listener.accept() => open.unwrap(),
+    };
+    assert_ne!(methods(&app, ada).email_code_sent, 0);
+    wait_over().await;
+    let undone = async {
+        while methods(&app, ada).email_code_sent != 0 {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    };
+    timeout(Duration::from_secs(300), undone).await.unwrap();
+    assert!(mailer.is_down());
 }

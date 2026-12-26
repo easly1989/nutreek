@@ -276,6 +276,30 @@ async fn the_code_by_email() {
     assert_eq!(codes_left(&app, ada), 0, "they go with the last method");
 }
 
+/// DV-116: whoever registered with the address of somebody else cannot fill their mailbox.
+#[tokio::test]
+async fn turning_the_email_off_does_not_hurry_the_next_mail() {
+    let (mailer, log) = working().await;
+    let (_dir, app, _) = site(Settings {
+        mail: Some(mailer),
+        ..with_key()
+    });
+    let mut browser = signed_in(&app).await;
+    assert_eq!(browser.post(START, &[]).await.location, EMAIL);
+    for _ in 0..3 {
+        went_back(&browser.post(DISABLE_EMAIL, &RIGHT).await);
+        let page = browser.post(START, &[]).await;
+        assert_eq!(page.location, "/settings/security/email?sent=0");
+        assert_eq!(mails(&log).len(), 1);
+    }
+    write(&app, |tx| {
+        let sql = "UPDATE user_2fa SET email_code_sent = email_code_sent - 60";
+        Ok(tx.execute(sql, [])?)
+    });
+    assert_eq!(browser.post(START, &[]).await.location, EMAIL);
+    assert_eq!(mails(&log).len(), 2);
+}
+
 /// DV-110: nobody is told of a mail that did not go.
 #[tokio::test]
 async fn a_code_by_email_that_failed() {

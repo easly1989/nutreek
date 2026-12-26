@@ -53,6 +53,26 @@ async fn opened<'a>(app: &'a Arc<App>, log: &Log) -> Browser<'a> {
     browser
 }
 
+/// What names the link in the form of `/reset`.
+async fn mark(browser: &mut Browser<'_>) -> String {
+    let page = browser.get("/reset").await;
+    let (_, rest) = page.body.split_once("name=\"link\" value=\"").unwrap();
+    rest.split('"').next().unwrap().to_owned()
+}
+
+/// Loads the form and sends it.
+async fn choose(browser: &mut Browser<'_>, password: &str) -> Page {
+    let link = mark(browser).await;
+    let form = [("password", password), ("link", &*link)];
+    browser.post("/reset", &form).await
+}
+
+/// The account of Eve, with the same password.
+fn eve(app: &App) {
+    let hash = password::hash(PASSWORD, [2; 16]);
+    write(app, |tx| users::create(tx, "eve@example.com", &hash, "Eve"));
+}
+
 fn count(app: &App, table: &str) -> i64 {
     let sql = format!("SELECT count(*) FROM {table}");
     write(app, |tx| Ok(tx.query_row(&sql, [], |r| r.get(0))?))
@@ -119,14 +139,15 @@ async fn a_new_password() {
     assert_eq!((page.status, page.error()), (200, ""));
     assert!(page.body.contains("action=\"/reset\""));
     assert!(!page.body.contains(&token));
+    assert!(!page.body.contains(&stored.0), "nor what is kept of it");
     assert_eq!(browser.get("/reset").await.status, 200, "loaded again");
     let long = "è".repeat(37);
     for (given, want) in [("1234567", "password_short"), (&*long, "password_long")] {
-        let page = browser.post("/reset", &[("password", given)]).await;
+        let page = choose(&mut browser, given).await;
         assert_eq!((page.status, page.error()), (422, &*error(want)));
         assert!(page.body.contains("action=\"/reset\""));
     }
-    let page = browser.post("/reset", &[("password", NEW)]).await;
+    let page = choose(&mut browser, NEW).await;
     assert_eq!((page.status, &*page.location), (303, "/login"));
     assert!(page.sets("nutreek_device").is_some(), "who has the mailbox");
     let page = browser.get("/login").await;
@@ -185,13 +206,13 @@ async fn everything_ends_with_the_old_password() {
     let trigger =
         "CREATE TRIGGER no BEFORE DELETE ON passkeys BEGIN SELECT raise(ABORT, 'no'); END";
     write(&app, |tx| Ok(tx.execute_batch(trigger)?));
-    let page = tablet.post("/reset", &[("password", NEW)]).await;
+    let page = choose(&mut tablet, NEW).await;
     assert_eq!(page.status, 500);
     assert!(phone.is_in().await && tablet.is_in().await);
     assert_eq!(count(&app, "password_resets"), 1);
     write(&app, |tx| Ok(tx.execute_batch("DROP TRIGGER no")?));
 
-    let page = tablet.post("/reset", &[("password", NEW)]).await;
+    let page = choose(&mut tablet, NEW).await;
     assert_eq!((page.status, &*page.location), (303, "/login"));
     assert!(!phone.is_in().await && !tablet.is_in().await);
     assert!(!methods(&app, ada).is_on() && methods(&app, bea).is_on());
@@ -225,7 +246,7 @@ async fn links_that_do_not_work() {
     for change in ["time", "password"] {
         let (_dir, app, ada) = site(settings.clone());
         let mut browser = opened(&app, &log).await;
-        assert_eq!(browser.get("/reset").await.status, 200);
+        let link_of_form = mark(&mut browser).await;
         if change == "time" {
             write(&app, |tx| {
                 let sql = "UPDATE password_resets SET expires_at = unixepoch()";
@@ -248,7 +269,12 @@ async fn links_that_do_not_work() {
         for path in ["/reset", &link(&log)] {
             assert_eq!(browser.get(path).await.status, 410, "{change} {path}");
         }
-        let page = browser.post("/reset", &[("password", "a third one")]).await;
+        let page = browser
+            .post(
+                "/reset",
+                &[("password", "a third one"), ("link", &link_of_form)],
+            )
+            .await;
         assert_eq!(page.status, 410, "{change}");
         assert_eq!(hash(&app, ada), before, "{change}");
     }
@@ -432,15 +458,89 @@ async fn somebody_signed_in() {
     assert_eq!(browser.get("/forgot").await.location, "/");
     forgot(&mut browser, "ada@example.com").await;
     let mut pages = vec![browser.get("/forgot/sent").await];
-    let session = browser.cookies["nutreek_session"].clone();
+    let mut copy = Browser::new(&app);
+    copy.cookies = browser.cookies.clone();
     assert_eq!(browser.get(&link(&log)).await.location, "/reset");
-    assert_eq!(browser.cookies["nutreek_session"], session);
+    assert!(browser.is_in().await && !copy.is_in().await, "a new token");
     pages.push(browser.get("/reset").await);
     pages.push(browser.get("/reset/x").await);
     pages.push(browser.post("/forgot", &[]).await);
     let status: Vec<_> = pages.iter().map(|p| p.status).collect();
     assert_eq!(status, [200, 200, 410, 422]);
     assert!(pages.iter().all(|p| p.body.contains("id=\"sidebar\"")));
+}
+
+/// Somebody who put their session into the browser, of nobody or of their account, does not get the link.
+#[tokio::test]
+async fn a_planted_session() {
+    for signed_in in [false, true] {
+        let (settings, log) = with_mail().await;
+        let (_dir, app, ada) = site(settings);
+        eve(&app);
+        let mut attacker = Browser::new(&app);
+        if signed_in {
+            attacker.login("eve@example.com", PASSWORD).await;
+        } else {
+            forgot(&mut attacker, "eve@example.com").await;
+            assert_eq!(attacker.get(&link(&log)).await.location, "/reset");
+        }
+        let planted = attacker.cookies["nutreek_session"].clone();
+        let mut victim = Browser::new(&app);
+        victim
+            .cookies
+            .insert("nutreek_session".into(), planted.clone());
+        forgot(&mut Browser::new(&app), "ada@example.com").await;
+        assert_eq!(victim.get(&link(&log)).await.location, "/reset");
+        assert_ne!(victim.cookies["nutreek_session"], planted);
+        let stolen = mark(&mut victim).await;
+
+        let before = hash(&app, ada);
+        assert_eq!(attacker.get("/reset").await.status, 410, "{signed_in}");
+        let form = [("password", NEW), ("link", &*stolen)];
+        assert_eq!(attacker.post("/reset", &form).await.status, 410);
+        assert!(!attacker.is_in().await, "their row is gone");
+        assert_eq!(hash(&app, ada), before);
+        assert_eq!(count(&app, "user_sessions"), 1);
+        assert_eq!(victim.is_in().await, signed_in, "the same account goes on");
+        assert_eq!(choose(&mut victim, NEW).await.location, "/login");
+        assert_ne!(hash(&app, ada), before);
+    }
+}
+
+/// The form says which link it is for.
+#[tokio::test]
+async fn another_link_under_an_open_form() {
+    let (settings, log) = with_mail().await;
+    let (_dir, app, _) = site(settings);
+    eve(&app);
+    let mut browser = opened(&app, &log).await;
+    let first = mark(&mut browser).await;
+    forgot(&mut Browser::new(&app), "eve@example.com").await;
+    assert_eq!(browser.get(&link(&log)).await.location, "/reset");
+    for link in [Some(&*first), Some(""), None] {
+        let mut form = vec![("password", NEW)];
+        form.extend(link.map(|link| ("link", link)));
+        assert_eq!(browser.post("/reset", &form).await.status, 410, "{link:?}");
+    }
+    assert_eq!(count(&app, "password_resets"), 2, "neither is used up");
+    assert_eq!(choose(&mut browser, NEW).await.location, "/login");
+    let mut other = Browser::new(&app);
+    assert_eq!(other.login("eve@example.com", NEW).await.location, "/");
+}
+
+/// On a shared browser the link of one does not go on in the session of the next.
+#[tokio::test]
+async fn a_sign_in_drops_the_link() {
+    let (settings, log) = with_mail().await;
+    let (_dir, app, _) = site(settings);
+    eve(&app);
+    let mut browser = opened(&app, &log).await;
+    let link = mark(&mut browser).await;
+    browser.login("eve@example.com", PASSWORD).await;
+    assert_eq!(browser.get("/reset").await.status, 410);
+    let form = [("password", NEW), ("link", &*link)];
+    assert_eq!(browser.post("/reset", &form).await.status, 410);
+    assert_eq!(count(&app, "password_resets"), 1);
 }
 
 /// Through all the layers: no cache and no other site gets an address of these pages.

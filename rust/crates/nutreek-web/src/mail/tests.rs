@@ -153,7 +153,7 @@ pub(crate) fn mails(log: &Log) -> Vec<Mail> {
 
 async fn send(smtp: Smtp, egress: &Egress) -> std::result::Result<(), String> {
     let mailer = Mailer::new(smtp, egress.clone()).unwrap();
-    let sent = mailer.send("zoe@example.com", "Ciao", "Ciao", "<p>Ciao</p>");
+    let sent = mailer.send(LIMIT, "zoe@example.com", "Ciao", "Ciao", "<p>Ciao</p>");
     sent.await.map_err(|e| e.to_string())
 }
 
@@ -232,7 +232,7 @@ async fn says_what_go_says() {
                 <p>Ciao Zoë, è più facile così</p></body></html>";
     let subject = "Reimposta la password di Nutreek: è più facile di così, perché basta un clic";
     mailer
-        .send("zoe@example.com", subject, text, html)
+        .send(LIMIT, "zoe@example.com", subject, text, html)
         .await
         .unwrap();
 
@@ -384,13 +384,18 @@ async fn when_mail_is_down() {
     let smtp = smtp(Security::None, at.port(), "localhost");
     let mailer = Mailer::new(smtp, way_out(vec![])).unwrap();
     assert!(!mailer.is_down(), "nobody tried");
-    assert!(mailer.send("a@example.com", "x", "", "").await.is_err());
+    assert!(
+        mailer
+            .send(LIMIT, "a@example.com", "x", "", "")
+            .await
+            .is_err()
+    );
     assert!(mailer.is_down());
 
     let (_, acceptor) = certificate("mail.test", 2999);
     let listener = TcpListener::bind(at).await.unwrap();
     sink_at(listener, Security::None, "", acceptor);
-    let refused = mailer.send("refused@example.com", "x", "", "").await;
+    let refused = mailer.send(LIMIT, "refused@example.com", "x", "", "").await;
     assert!(refused.unwrap_err().to_string().contains("550"));
     assert!(
         !mailer.is_down(),
@@ -442,14 +447,14 @@ async fn addresses() {
         ("perché@example.com", "x"),
     ] {
         assert!(
-            mailer.send(to, subject, "", "").await.is_err(),
+            mailer.send(LIMIT, to, subject, "", "").await.is_err(),
             "{to} {subject}"
         );
     }
     assert!(!log.lock().unwrap().contains("MAIL"));
     // What Go let in at registration.
     mailer
-        .send("Zoë <zoe@example.com>", "x", "", "")
+        .send(LIMIT, "Zoë <zoe@example.com>", "x", "", "")
         .await
         .unwrap();
     assert!(
@@ -461,7 +466,7 @@ async fn addresses() {
     let (port, log) = sink(Security::None, UTF8, acceptor).await;
     let mailer = with(port, "nutreek@example.com").unwrap();
     mailer
-        .send("perché@example.com", "x", "", "")
+        .send(LIMIT, "perché@example.com", "x", "", "")
         .await
         .unwrap();
     assert!(

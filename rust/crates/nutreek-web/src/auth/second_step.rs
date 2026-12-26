@@ -5,7 +5,6 @@ use axum::extract::Query;
 use jiff::SignedDuration;
 use nutreek_domain::mfa;
 use nutreek_store::two_factor::State as Methods;
-use tokio::time::timeout;
 
 use super::*;
 use crate::session::random;
@@ -114,11 +113,18 @@ impl Letter<'_> {
 }
 
 /// Whether the person has a code coming. The request waits for the mail server, so that the page can say
-/// when it failed (DV-110); then another code may go at once.
-pub(super) async fn mail_code(app: &App, user: &User, code: Option<Code>) -> bool {
+/// when it failed (DV-110); then another code may go at once. A task of its own: who leaves meanwhile
+/// must not stop it half way, with a code that seems to have gone.
+pub(super) async fn mail_code(app: &Arc<App>, user: &User, code: Option<Code>) -> bool {
     let Some(new) = code else {
         return true;
     };
+    let (app, user) = (app.clone(), user.clone());
+    let sent = tokio::spawn(async move { send(&app, &user, new).await });
+    sent.await.unwrap_or(false)
+}
+
+async fn send(app: &App, user: &User, new: Code) -> bool {
     let lang = Lang::parse(&user.locale).unwrap_or(Lang::En);
     let hello = i18n::fill(lang, "mail.reset.hello", &[("Name", &user.display_name)]);
     let letter = Letter {
@@ -131,11 +137,8 @@ pub(super) async fn mail_code(app: &App, user: &User, code: Option<Code>) -> boo
     let subject = letter.t("subject");
     let sent = match (&app.settings.mail, letter.render()) {
         (Some(mailer), Ok(html)) => {
-            let send = mailer.send(&user.email, &subject, &text, &html);
-            match timeout(SEND, send).await {
-                Ok(sent) => sent.map_err(|e| e.to_string()),
-                Err(_) => Err("the mail server takes too long".to_owned()),
-            }
+            let sent = mailer.send(SEND, &user.email, &subject, &text, &html);
+            sent.await.map_err(|e| e.to_string())
         }
         (None, _) => Err("no mail server".to_owned()),
         (_, Err(e)) => Err(e.to_string()),

@@ -63,6 +63,8 @@ struct Reset<'a> {
     f: &'a Frame,
     error: String,
     action: &'a str,
+    /// Which link the form is for, see [`mark`]. Empty when the address says it.
+    mark: &'a str,
 }
 
 #[derive(Template)]
@@ -102,6 +104,12 @@ pub(super) fn hash(token: &str) -> String {
     hash.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Names a link in the form of `/reset`: another one opened in the same browser meanwhile must not get the
+/// password that was meant for the first. It is worth nothing by itself: a hash of what is kept.
+fn mark(link: &str) -> String {
+    hash(link)
+}
+
 fn mailer(app: &App) -> &Mailer {
     app.settings.mail.as_ref().expect("Needs::Mail")
 }
@@ -132,10 +140,21 @@ impl Visit {
         self.for_any(status, f, "auth.forgot.title", &page)
     }
 
-    async fn reset(&self, app: &App, status: StatusCode, error: &str, action: &str) -> Response {
+    async fn reset(
+        &self,
+        app: &App,
+        status: StatusCode,
+        error: &str,
+        (action, mark): (&str, &str),
+    ) -> Response {
         let f = &self.frame(app).await;
-        let error = self.error(error);
-        self.for_any(status, f, "auth.reset.title", &Reset { f, error, action })
+        let page = Reset {
+            f,
+            error: self.error(error),
+            action,
+            mark,
+        };
+        self.for_any(status, f, "auth.reset.title", &page)
     }
 
     async fn expired(&self, app: &App) -> Response {
@@ -179,14 +198,18 @@ pub(crate) async fn forgot(
         return visit.forgot(&app, status, "email_invalid", &email).await;
     }
     // Neither limit shows in the answer.
-    if app.limits.forgot_email.count(email.clone(), Instant::now())
-        && let Ok(slot) = app.mails.clone().try_acquire_owned()
-    {
-        let lang = visit.lang;
-        tokio::spawn(async move {
-            mail_link(&app, email, lang).await;
-            drop(slot);
-        });
+    if app.limits.forgot_email.count(email.clone(), Instant::now()) {
+        if let Ok(slot) = app.mails.clone().try_acquire_owned() {
+            let lang = visit.lang;
+            tokio::spawn(async move {
+                mail_link(&app, email, lang).await;
+                drop(slot);
+            });
+        } else {
+            // Without who asked, nor for whom.
+            let fields = [("reason", "too many mails at once".into())];
+            log(Level::Warn, "password reset dropped", &fields);
+        }
     }
     see_other("/forgot/sent")
 }
@@ -271,7 +294,8 @@ pub(crate) async fn forgot_sent(State(app): Shared, visit: Visit) -> Response {
 }
 
 /// `GET /reset/{token}`, from the mail: a link that works goes into the session, and the browser to an
-/// address without it (DV-71). It can be opened again as long as it works.
+/// address without it (DV-71). It can be opened again as long as it works. The session always gets a new
+/// token: somebody else may have put the old one into this browser, and would hold the link too.
 pub(crate) async fn open(
     State(app): Shared,
     token: Result<Path<String>, PathRejection>,
@@ -280,22 +304,33 @@ pub(crate) async fn open(
     let hash = token.map(|Path(token)| hash(&token)).unwrap_or_default();
     let fresh = app.keys.fresh();
     let (old, new) = (visit.session.clone(), fresh.hash.clone());
+    let user = visit.user.clone();
     let kept = app.db.write(move |tx| {
         let now = Timestamp::now();
         if !password_resets::is_valid(tx, &hash, now)? {
             return Ok(None);
         }
-        let seconds = sessions::open(tx, old.as_deref(), &new, now)?;
-        let session = old.as_deref().filter(|_| seconds.is_none());
-        sessions::put(tx, session.unwrap_or(&new), LINK, &hash)?;
-        Ok(Some(seconds))
+        let mut seconds = None;
+        if let Some(old) = &old {
+            if let Some(user) = user {
+                let id = id(&user)?;
+                if sessions::still_in(tx, old, id, &user.password_hash, now)? {
+                    let stamp = password::stamp(&user.password_hash);
+                    seconds = Some(sessions::sign_in(tx, Some(old), &new, id, &stamp, now)?);
+                }
+            }
+            sessions::delete(tx, old)?; // of nobody: nothing in it goes on
+        }
+        if seconds.is_none() {
+            seconds = sessions::open(tx, None, &new, now)?;
+        }
+        sessions::put(tx, &new, LINK, &hash)?;
+        Ok(seconds)
     });
     match kept.await {
         Ok(Some(seconds)) => {
             let mut res = see_other("/reset");
-            if let Some(seconds) = seconds {
-                fresh.set(&app, &mut res, seconds);
-            }
+            fresh.set(&app, &mut res, seconds);
             res
         }
         Ok(None) => visit.expired(&app).await,
@@ -321,23 +356,34 @@ async fn works(app: &App, link: String) -> Result<bool, Error> {
 
 /// `GET /reset`: the page to choose a new password.
 pub(crate) async fn form(State(app): Shared, visit: Visit) -> Response {
-    let valid = match opened(&app, &visit).await {
-        Ok(link) => works(&app, link).await,
-        Err(e) => Err(e),
+    let valid = async {
+        let link = opened(&app, &visit).await?;
+        let mark = mark(&link);
+        Ok(works(&app, link).await?.then_some(mark))
     };
-    match valid {
-        Ok(true) => visit.reset(&app, StatusCode::OK, "", "/reset").await,
-        Ok(false) => visit.expired(&app).await,
+    match valid.await {
+        Ok(Some(mark)) => {
+            let form = ("/reset", &*mark);
+            visit.reset(&app, StatusCode::OK, "", form).await
+        }
+        Ok(None) => visit.expired(&app).await,
         Err(e) => visit.failed(&app, &e).await,
     }
 }
 
-/// `POST /reset`, from that page.
+/// `POST /reset`, from that page. A form for another link than the one of the session uses up neither.
 pub(crate) async fn reset(State(app): Shared, visit: Visit, form: Posted) -> Response {
-    match opened(&app, &visit).await {
-        Ok(link) => choose(&app, &visit, link, "/reset", form).await,
-        Err(e) => visit.failed(&app, &e).await,
+    let fields = Fields::from(form);
+    let [given, of] = ["password", "link"].map(|n| fields.get(n).to_owned());
+    drop(fields); // as in `login`
+    let link = match opened(&app, &visit).await {
+        Ok(link) => link,
+        Err(e) => return visit.failed(&app, &e).await,
+    };
+    if link.is_empty() || of != mark(&link) {
+        return visit.expired(&app).await;
     }
+    choose(&app, &visit, link, ("/reset", &of), given).await
 }
 
 /// `POST /reset/{token}`: no page here sends it, only one that Go showed before the change of server.
@@ -349,7 +395,8 @@ pub(crate) async fn reset_by_address(
 ) -> Response {
     let token = token.map(|Path(token)| token).unwrap_or_default();
     let action = format!("/reset/{}", crate::escape::url_query(&token));
-    choose(&app, &visit, hash(&token), &action, form).await
+    let given = Fields::from(form).get("password").to_owned();
+    choose(&app, &visit, hash(&token), (&action, ""), given).await
 }
 
 /// Sets the password and uses the link up. One that is refused does not cost the link.
@@ -357,10 +404,9 @@ async fn choose(
     app: &Arc<App>,
     visit: &Visit,
     link: String,
-    action: &str,
-    form: Posted,
+    form: (&str, &str),
+    given: String,
 ) -> Response {
-    let given = Fields::from(form).get("password").to_owned();
     let error = match password::check(&given) {
         Err(BadLength::Short) => "password_short",
         Err(BadLength::Long) => "password_long",
@@ -368,7 +414,7 @@ async fn choose(
     };
     if !error.is_empty() {
         let status = StatusCode::UNPROCESSABLE_ENTITY;
-        return visit.reset(app, status, error, action).await;
+        return visit.reset(app, status, error, form).await;
     }
     // Before the work of the hash, which nobody without a link gets.
     match works(app, link.clone()).await {

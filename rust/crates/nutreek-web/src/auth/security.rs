@@ -324,10 +324,14 @@ pub(crate) async fn email_start(
         if methods.email_on {
             return Ok(Some(None));
         }
-        if !site.limits.second_step.allow(client.ip, Instant::now()) {
+        let now = Timestamp::now();
+        // Nobody proved yet that the address is theirs. Turning the email off spends the code, and must
+        // not let the next mail go at once (DV-116).
+        let wait = methods.was_just_mailed(now) && !methods.has_new_email_code(now);
+        if !site.limits.second_step.allow(client.ip, Instant::now()) || wait {
             return Ok(None);
         }
-        Code::new(tx, id, &methods, Timestamp::now()).map(Some)
+        Code::new(tx, id, &methods, now).map(Some)
     });
     let sent = match make.await? {
         Some(code) => mail_code(&app, &user, code).await,

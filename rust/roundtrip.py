@@ -31,7 +31,7 @@ from pathlib import Path
 
 from authenticator import ORIGIN
 from compare import (EXE, REPO, SECURITY, Server, Sink, Visitor, add_passkey, fail, generate, get, mailed_code,
-                     mailed_link, next_code, recovery_codes, sign_in, the_day, turn_on, use_passkey)
+                     mailed_link, new_password, next_code, recovery_codes, sign_in, the_day, turn_on, use_passkey)
 
 
 def rust(mode, file):
@@ -144,10 +144,12 @@ def accounts(go, adopted, email, password, secret_key, sink):
         expect(f"the code of {code['email']}", (status, len(recovery_codes((0, 0, page)))), (200, 10))
         by_mail(server, code, 2)
         visitor = Visitor(server.base, "198.51.100.4")
-        status, to, _ = visitor.ask(path)
+        status, to, page = visitor.ask(path)
         expect(f"the link of {link['email']}", status in (200, 303), True)
         link["password"] = "another made-up one"
-        answer = visitor.post(to if status == 303 else path, {"password": link["password"]})
+        if status == 303:
+            path, page = to, visitor.ask(to)[2]
+        answer = visitor.post(path, new_password(page, link["password"]))
         expect(f"the new password of {link['email']}", answer[:2], (303, "/login"))
         visit(server, link, "/login", "/")
 

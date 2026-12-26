@@ -245,6 +245,12 @@ def mailed_code(v, to, count=1):
     return re.search(r"\b\d{6}\b", SINKS[v.base].last(to, count))[0]
 
 
+def new_password(page, password):
+    """What the form for a new password sends. That of the app in Rust also names its link (DV-71)."""
+    link = re.search(rb'name="link" value="([0-9a-f]{64})"', page)
+    return {"password": password, **({"link": link[1].decode()} if link else {})}
+
+
 def compare_mails(go, rust):
     """What a person reads, and who it is from and to; then the number of differences."""
     def read(mail):
@@ -457,6 +463,7 @@ def differences(path, go, rust, images, tokens=True):
         text = re.sub(r"nutreek_[0-9a-f]{64}", "nutreek_new", text)
         text = re.sub(APP_KEY, "app key", text)
         # The link, in the forms of the page and of the language. DV-71: the app in Rust shows it at /reset.
+        text = re.sub(r'<input type="hidden" name="link" value="[0-9a-f]{64}">', "", text)  # DV-71
         text = re.sub(r' (action|value)="/reset/[\w-]{43}"', r' \1="/reset"', text)
         text = re.sub(r' d="(M\d+ \d+h1v1h-1z){200,}"', ' d="modules"', text)
         return re.sub(RECOVERY_CODE, "<li>code</li>", text)
@@ -1007,7 +1014,8 @@ def reset_steps(step, another, password):
         return run
 
     def choose(v, link, password=new):
-        return v.post(open_link(v, link)[1], {"password": password})
+        page, to = open_link(v, link)
+        return v.post(to, new_password(page[2], password))
 
     def used(then):
         def run(v, other, link, account):

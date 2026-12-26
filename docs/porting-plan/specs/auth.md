@@ -197,7 +197,7 @@ Mounted only when mail and the resets store are configured (`app/router.go:35,12
 
 Not one transaction. No limiter on `/reset`.
 
-**In the rewrite** (`rust/crates/nutreek-web/src/auth/recovery.rs`): the link moves its hash into the session and goes on to `/reset`, which has the form (DV-71). `/forgot` asks the mail server first and then makes the link (DV-107, DV-108). The new password and all that ends with it are one transaction (DV-109). A page open from Go can still be sent to `/reset/{token}`.
+**In the rewrite** (`rust/crates/nutreek-web/src/auth/recovery.rs`): the link moves its hash into the session, which gets a new token, and goes on to `/reset`, whose form names the link by a hash of that hash (DV-71). A new session, as at any sign-in, drops the link. `/forgot` asks the mail server first and then makes the link (DV-107, DV-108). The new password and all that ends with it are one transaction (DV-109). A page open from Go can still be sent to `/reset/{token}`.
 
 > **Crash, confirmed by a scratch test.** `App.Identities` is set only when OIDC is configured (`cmd/nutreek/main.go:221-222`). With mail on and OIDC off, step 4 calls `UnlinkAll` on a nil store (`app/recovery_handlers.go:235`, `db/identities.go:52-54`) and panics. Observed end state: status 500; the **new password works**; the link is spent; API tokens are revoked; **the second step is still on and the passkeys are not deleted** (passkeys by reading order), although the password has already changed: a passkey added by an intruder still signs in. Existing tests miss it because the helper always sets `Identities` (`app/testhelper_test.go:62`). OQ-28 excludes crashes from replication: proposed target behaviour is step 4 skipping the store that is not configured. Decided: DV-18.
 
@@ -263,7 +263,7 @@ Defect: TOTP on and the secret key later removed -> the page opens, but a code o
 | Single use | compare and clear in one UPDATE |
 | Sending | in the request, 30 s limit; account language, else English |
 
-Turning it on or off clears the stored code. Confirm order: password, IP limiter, code; errors 422. New app: turning it on gives the session a new token and ends the others of the account, as for the app (DV-115).
+Turning it on or off clears the stored code. Confirm order: password, IP limiter, code; errors 422. New app: when the code is spent, as after turning the email off, a new one to turn it on still waits for the 60 s (DV-116); turning it on gives the session a new token and ends the others of the account, as for the app (DV-115).
 
 ### 8.3 Recovery codes (`internal/mfa/mfa.go:105-134`)
 

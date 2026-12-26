@@ -42,10 +42,14 @@ impl State {
         self.locked_until > now.as_second()
     }
 
-    /// A code went by email less than a minute ago and still works: no other goes yet.
+    /// A code went by email less than a minute ago, whatever became of it.
+    pub fn was_just_mailed(&self, now: Timestamp) -> bool {
+        now.as_second() - self.email_code_sent < EMAIL_CODE_EVERY
+    }
+
+    /// The same, and it still works: no other goes yet.
     pub fn has_new_email_code(&self, now: Timestamp) -> bool {
-        let now = now.as_second();
-        now - self.email_code_sent < EMAIL_CODE_EVERY && self.email_code_expires > now
+        self.was_just_mailed(now) && self.email_code_expires > now.as_second()
     }
 
     /// Before the step locks.
