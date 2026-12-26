@@ -1,5 +1,4 @@
-{# The security section of internal/web/templates/pages/settings.html. The code by email cannot be turned
-   on or off yet: it comes with the mailer (DV-91). #}
+{# The security section of internal/web/templates/pages/settings.html. #}
 {% extends "base.html" %}
 {% import "ui.html" as ui %}
 {% block title %}{{ f.t("settings.title") }} — Nutreek{% endblock %}
@@ -24,8 +23,12 @@
                 <button class="btn-secondary">{{ f.t("security.turn_off") }}</button></form></details></li>{% endif %}
             <li class="flex items-center gap-3 min-h-14 py-2">
               <span class="grow min-w-0"><b class="block">{{ f.t("security.row.email") }}</b><span class="block settings-d">{% if has_mail || methods.email_on %}{{ f.t("security.row.email_desc") }}{% else %}{{ f.t("security.need_mail") }}{% endif %}</span></span>
-              {% if methods.email_on %}<span class="chip">{{ f.t("security.on") }}</span>{% else %}<span class="chip">{{ f.t("security.off") }}</span>{% endif %}
+              {% if methods.email_on %}<span class="chip">{{ f.t("security.on") }}</span>{% else if has_mail %}<form method="post" action="/settings/security/email/start"><input type="hidden" name="csrf_token" value="{{ f.csrf }}"><button class="btn-secondary h-9">{{ f.t("security.activate") }}</button></form>{% else %}<span class="chip">{{ f.t("security.off") }}</span>{% endif %}
             </li>
+            {% if methods.email_on %}<li class="py-2"><details><summary class="cursor-pointer text-accent font-semibold min-h-9 inline-flex items-center">{{ f.t("security.turn_off") }}</summary>
+              <form method="post" action="/settings/security/email/disable" class="flex flex-wrap items-end gap-2 pt-2"><input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+                <label class="lab flex-1 min-w-[200px] max-w-[280px]">{{ f.t("security.password") }}<input name="password" type="password" required autocomplete="current-password" class="field"></label>
+                <button class="btn-secondary">{{ f.t("security.turn_off") }}</button></form></details></li>{% endif %}
             {% if let Some(list) = passkeys %}<li class="flex items-center gap-3 min-h-14 py-2">
               <span class="grow min-w-0"><b class="block">{{ f.t("security.row.passkeys") }}</b><span class="block settings-d">{{ f.t("security.row.passkeys_desc") }}</span></span>
               <a href="/settings/security/passkeys/new" class="btn-secondary h-9">{{ f.t("security.passkey.add") }}</a>

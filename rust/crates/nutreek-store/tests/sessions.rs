@@ -98,6 +98,10 @@ fn a_sign_in_changes_the_token_and_keeps_the_data() {
     let done = db.write_blocking(|tx| {
         sessions::sign_in(tx, None, "first", alice, "a", at(0))?;
         sessions::put(tx, "first", "flash", "\"perché\"?")?;
+        for _ in 0..2 {
+            let kept = sessions::peek(tx, "first", "flash")?;
+            assert_eq!(kept.as_deref(), Some("\"perché\"?"));
+        }
         sessions::sign_in(tx, Some("first"), "second", alice, "a", at(DAY))?;
         assert!(
             sessions::get(tx, "first", at(DAY))?.is_none(),

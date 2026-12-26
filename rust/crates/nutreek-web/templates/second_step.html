@@ -1,17 +1,17 @@
-{# internal/web/templates/pages/mfa.html, without the code by email: that comes with the mailer. #}
+{# internal/web/templates/pages/mfa.html. #}
 {% extends "signed_out.html" %}
 {% block title %}{{ f.t("security.mfa.title") }} — Nutreek{% endblock %}
 {% block content %}
 <div class="auth-box">
   <div class="text-center">
-    <h1 class="h1">{% if recovery %}{{ f.t("security.mfa.recovery_title") }}{% else %}{{ f.t("security.mfa.title") }}{% endif %}</h1>
-    <p class="text-muted mt-1">{% if recovery %}{{ f.t("security.mfa.recovery_text") }}{% else %}{{ f.t("security.mfa.totp_text") }}{% endif %}</p>
+    <h1 class="h1">{% if way == Way::Email %}{{ f.t("security.mfa.email_title") }}{% else if way == Way::Recovery %}{{ f.t("security.mfa.recovery_title") }}{% else %}{{ f.t("security.mfa.title") }}{% endif %}</h1>
+    {% if sent != Sent::Failed %}<p class="text-muted mt-1">{% if way == Way::Email %}{{ f.t1("security.mfa.email_text", "Email", email) }}{% else if way == Way::Recovery %}{{ f.t("security.mfa.recovery_text") }}{% else %}{{ f.t("security.mfa.totp_text") }}{% endif %}</p>{% endif %}
   </div>
-  {% if !error.is_empty() %}<p role="alert" class="rounded-xl bg-danger-soft text-danger px-4 py-2.5">{{ error }}</p>{% endif %}
+  {% if !error.is_empty() %}<p role="alert" class="rounded-xl bg-danger-soft text-danger px-4 py-2.5">{{ error }}</p>{% else if sent == Sent::Failed %}<p role="alert" class="rounded-xl bg-danger-soft text-danger px-4 py-2.5">{{ f.t("security.mfa.not_sent") }}</p>{% else if sent == Sent::Again %}<p role="status" class="rounded-xl bg-accent-soft text-accent px-4 py-2.5">{{ f.t("security.mfa.sent") }}</p>{% endif %}
   <form method="post" action="/login/2fa" class="card">
     <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
-    <input type="hidden" name="method" value="{% if recovery %}recovery{% else %}totp{% endif %}">
-    {% if recovery %}
+    <input type="hidden" name="method" value="{{ way.name() }}">
+    {% if way == Way::Recovery %}
     <label class="lab">{{ f.t("security.mfa.code_label") }}<input id="code" name="code" type="text" required autofocus autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="16" class="field field-lg tabular-nums"></label>
     {% else %}
     <label class="lab">{{ f.t("security.mfa.code_label") }}<input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9 ]*" required autofocus autocomplete="one-time-code" maxlength="7" class="field field-lg text-center tabular-nums tracking-[0.3em]"></label>
@@ -19,8 +19,10 @@
     <button class="btn-primary btn-block">{{ f.t("auth.login.submit") }}</button>
   </form>
   <div class="flex flex-col items-center gap-1">
-    {% if !recovery %}<a href="/login/2fa?m=recovery" class="min-h-9 inline-flex items-center text-accent font-semibold hover:underline">{{ f.t("security.mfa.use_recovery") }}</a>{% endif %}
-    {% if recovery && app %}<a href="/login/2fa?m=totp" class="min-h-9 inline-flex items-center text-accent font-semibold hover:underline">{{ f.t("security.mfa.use_app") }}</a>{% endif %}
+    {% if way != Way::Email && has_email %}<form method="post" action="/login/2fa/email"><input type="hidden" name="csrf_token" value="{{ f.csrf }}"><button class="min-h-9 text-accent font-semibold hover:underline">{{ f.t("security.mfa.use_email") }}</button></form>{% endif %}
+    {% if way == Way::Email %}<form method="post" action="/login/2fa/email"><input type="hidden" name="csrf_token" value="{{ f.csrf }}"><button class="min-h-9 text-accent font-semibold hover:underline">{{ f.t("security.mfa.resend") }}</button></form>{% endif %}
+    {% if way != Way::Recovery %}<a href="/login/2fa?m=recovery" class="min-h-9 inline-flex items-center text-accent font-semibold hover:underline">{{ f.t("security.mfa.use_recovery") }}</a>{% endif %}
+    {% if way != Way::App && has_app %}<a href="/login/2fa?m=totp" class="min-h-9 inline-flex items-center text-accent font-semibold hover:underline">{{ f.t("security.mfa.use_app") }}</a>{% endif %}
   </div>
 </div>
 {% endblock %}

@@ -13,6 +13,8 @@ use crate::{Error, Result, What, Write, sessions};
 /// Wrong codes in a row that lock the step, and for how many seconds.
 const MAX_FAILURES: i64 = 5;
 const LOCK_SECONDS: i64 = 300;
+/// Seconds between two codes by email.
+const EMAIL_CODE_EVERY: i64 = 60;
 
 /// Times are Unix seconds, 0 for never. The default is an account that set nothing.
 #[derive(Clone, Default)]
@@ -38,6 +40,12 @@ impl State {
 
     pub fn is_locked(&self, now: Timestamp) -> bool {
         self.locked_until > now.as_second()
+    }
+
+    /// A code went by email less than a minute ago and still works: no other goes yet.
+    pub fn has_new_email_code(&self, now: Timestamp) -> bool {
+        let now = now.as_second();
+        now - self.email_code_sent < EMAIL_CODE_EVERY && self.email_code_expires > now
     }
 
     /// Before the step locks.
@@ -153,6 +161,14 @@ pub fn store_email_code(
         sql,
         params![salt, hash, expires_at, sent_at, user.get()],
     )?;
+    Ok(())
+}
+
+/// The mail with the code of `salt` failed: another one may go at once. The code itself stays, as the mail
+/// may arrive all the same.
+pub fn email_code_failed(tx: &Write<'_>, user: UserId, salt: &str) -> Result<()> {
+    let sql = "UPDATE user_2fa SET email_code_sent = 0 WHERE user_id = ? AND email_code_salt = ?";
+    exec(tx, sql, params![user.get(), salt])?;
     Ok(())
 }
 

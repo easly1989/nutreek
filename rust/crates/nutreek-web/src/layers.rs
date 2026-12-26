@@ -8,7 +8,8 @@ use axum::Router;
 use axum::body::{Body, HttpBody as _};
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Request, State};
 use axum::http::header::{
-    ACCEPT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, HeaderName, HeaderValue, LOCATION, RANGE, VARY,
+    ACCEPT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, HeaderName, HeaderValue, LOCATION, RANGE,
+    REFERRER_POLICY, VARY,
 };
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::{Next, from_fn, from_fn_with_state, map_response};
@@ -103,10 +104,16 @@ async fn shell(State(proxies): State<Arc<Proxies>>, mut req: Request, next: Next
 
     let headers = res.headers_mut();
     for (name, value) in HEADERS {
-        headers.insert(
+        let (name, value) = (
             HeaderName::from_static(name),
             HeaderValue::from_static(value),
         );
+        // The pages of a reset link have their own policy for the referrer.
+        if name == REFERRER_POLICY {
+            headers.entry(name).or_insert(value);
+        } else {
+            headers.insert(name, value);
+        }
     }
     // A page left open across an update learns of it from its next request.
     if let Ok(build) = HeaderValue::from_str(&assets::VERSION) {

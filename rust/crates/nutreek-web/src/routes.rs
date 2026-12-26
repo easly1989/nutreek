@@ -65,7 +65,7 @@ impl Needs {
         match self {
             Self::Always => true,
             Self::BaseUrl => settings.passkeys.is_some(),
-            Self::Mail => settings.mail,
+            Self::Mail => settings.mail.is_some(),
             Self::Oidc => settings.oidc,
             Self::Registration => !settings.registration_closed,
         }

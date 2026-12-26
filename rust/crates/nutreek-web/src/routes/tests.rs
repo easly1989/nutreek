@@ -35,7 +35,7 @@ fn name(guard: Guard) -> String {
 fn settings(passkeys: bool, mail: bool, oidc: bool) -> Settings {
     Settings {
         passkeys: passkeys.then(|| crate::Passkeys::new("https://a.example").unwrap()),
-        mail,
+        mail: mail.then(crate::mail::tests::broken),
         oidc,
         admin_token: format!(" {TOKEN} "),
         owner_email: "owner@example.com".into(),
@@ -80,7 +80,7 @@ async fn send(app: &Shared, req: Request) -> (u16, String, String) {
     (status, location, String::from_utf8(body.to_vec()).unwrap())
 }
 
-/// The routes of each configuration are those of Go, with the same guards, and `/readyz`.
+/// The routes of each configuration are those of Go, with the same guards, `/readyz` and `/reset`.
 #[test]
 fn the_table_is_the_contract() {
     for (settings, count) in [
@@ -94,7 +94,7 @@ fn the_table_is_the_contract() {
             needs.split(',').all(|n| match n {
                 "-" => true,
                 "NUTREEK_BASE_URL" => settings.passkeys.is_some(),
-                "NUTREEK_SMTP_HOST" => settings.mail,
+                "NUTREEK_SMTP_HOST" => settings.mail.is_some(),
                 "NUTREEK_OIDC_ISSUER" => settings.oidc,
                 n => panic!("{n}"),
             })
@@ -112,7 +112,7 @@ fn the_table_is_the_contract() {
             .collect();
         let routes = ROUTES.iter().filter(|r| r.3.met(&settings));
         let got: Vec<(_, _, Vec<_>)> = routes
-            .filter(|r| r.1 != "/readyz")
+            .filter(|r| !["/readyz", "/reset"].contains(&r.1))
             .map(|r| (r.0, r.1, r.2.iter().map(|g| name(*g)).collect()))
             .collect();
         assert_eq!(got.len(), count);

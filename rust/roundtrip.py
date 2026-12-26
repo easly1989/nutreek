@@ -10,7 +10,8 @@ Go left it, Rust then checks it, searches it and writes rows. The Go app opens t
 those rows, find the same products in the same order, and write a row, which Rust reads back. The Go
 app also works out a shopping list on the copy with the migrations (DV-51). There, Rust signs in an
 account of Go and registers one, which signs in to Go; no app takes the session of the other. An
-authenticator app set up in one signs in to the other, and so do its recovery codes and a passkey.
+authenticator app set up in one signs in to the other, and so do its recovery codes and a passkey. A code
+that one mails and the link it mails for a new password work in the other.
 Exit status 1 on any difference.
 """
 
@@ -29,8 +30,8 @@ import urllib.request
 from pathlib import Path
 
 from authenticator import ORIGIN
-from compare import (EXE, REPO, Server, Visitor, add_passkey, fail, generate, get, next_code, recovery_codes,
-                     sign_in, the_day, turn_on, use_passkey)
+from compare import (EXE, REPO, SECURITY, Server, Sink, Visitor, add_passkey, fail, generate, get, mailed_code,
+                     mailed_link, next_code, recovery_codes, sign_in, the_day, turn_on, use_passkey)
 
 
 def rust(mode, file):
@@ -77,14 +78,15 @@ def regenerate(go, adopted, email, password):
            [(i, round(q, 6), *own) for i, q, *own in want])
 
 
-def accounts(go, adopted, email, password, secret_key):
+def accounts(go, adopted, email, password, secret_key, sink):
     """The accounts and the passwords are the same for both apps, the sessions are not (DV-10)."""
     subprocess.run(["cargo", "build", "--locked", "-p", "nutreek"], cwd=REPO / "rust", check=True)
     binary = Path(os.environ.get("CARGO_TARGET_DIR", REPO / "rust/target")) / f"debug/nutreek{EXE}"
+    ips = iter(range(1, 250))
     new = {"email": "rust@example.com", "display_name": "Rust", "password": "perché \"sì\" 🍝"}
 
     def visit(server, form, path, want):
-        visitor = Visitor(server.base, "198.51.100.1")
+        visitor = Visitor(server.base, f"198.51.101.{next(ips)}")  # each address has its limits
         status, location, _ = visitor.post(path, form)
         expect(f"{path} of {form['email']}", (status, location), (303, want))
         expect("a sign-in page for who is signed in", visitor.ask("/login")[0], 303)
@@ -124,8 +126,40 @@ def accounts(go, adopted, email, password, secret_key):
         key.count -= 1
         expect(f"{what}, an old count", use_passkey(Visitor(server.base, "198.51.100.3"), key)[0], 401)
 
+    def with_mails(server, name):
+        """Two accounts of the server: one has a code by mail to confirm, one a link for a new password."""
+        code, link = ({"email": f"{name}-{what}@example.com", "display_name": "Mail", "password": new["password"]}
+                      for what in ("code", "link"))
+        visitor = visit(server, code, "/register", "/onboarding")
+        expect("a code by mail", visitor.post(SECURITY + "/email/start", {})[:2], (303, SECURITY + "/email"))
+        visit(server, link, "/register", "/onboarding")
+        visitor = Visitor(server.base, f"198.51.101.{next(ips)}")
+        expect("a link by mail", visitor.post("/forgot", {"email": link["email"]})[:2], (303, "/forgot/sent"))
+        return code, mailed_code(server, code["email"]), link, mailed_link(server, link["email"])
+
+    def use_mails(server, code, typed, link, path):
+        """The other server takes both. Then the account of the code signs in with one of this server."""
+        visitor = visit(server, code, "/login", "/")
+        status, _, page = visitor.post(SECURITY + "/email/confirm", {"code": typed, "password": code["password"]})
+        expect(f"the code of {code['email']}", (status, len(recovery_codes((0, 0, page)))), (200, 10))
+        by_mail(server, code, 2)
+        visitor = Visitor(server.base, "198.51.100.4")
+        status, to, _ = visitor.ask(path)
+        expect(f"the link of {link['email']}", status in (200, 303), True)
+        link["password"] = "another made-up one"
+        answer = visitor.post(to if status == 303 else path, {"password": link["password"]})
+        expect(f"the new password of {link['email']}", answer[:2], (303, "/login"))
+        visit(server, link, "/login", "/")
+
+    def by_mail(server, form, count):
+        visitor = Visitor(server.base, "198.51.100.5")
+        expect("the password", visitor.post("/login", form)[:2], (303, "/login/2fa?m=email"))
+        typed = mailed_code(server, form["email"], count)
+        expect("a code by mail", visitor.post("/login/2fa", {"method": "email", "code": typed})[:2], (303, "/"))
+
     server = go(adopted)
     try:
+        mails_of_go = with_mails(server, "go")
         key_of_go, unused_of_go = with_passkey(server, "go"), with_passkey(server, "go-unused")
         passkey(server, key_of_go, "a passkey of Go in Go")
         app_of_go = with_app(server, "go")
@@ -134,8 +168,10 @@ def accounts(go, adopted, email, password, secret_key):
         server.stop()
     server = Server("rust", binary, False, adopted, {
         "NUTREEK_ENV": "dev", "NUTREEK_SESSION_KEY": secrets.token_hex(32), "NUTREEK_SECRET_KEY": secret_key,
-        "NUTREEK_BASE_URL": ORIGIN})
+        "NUTREEK_BASE_URL": ORIGIN}, sink)
     try:
+        use_mails(server, *mails_of_go)
+        mails_of_rust = with_mails(server, "rust")
         of_go.base = server.base
         expect("a session of Go in Rust", of_go.ask("/login")[0], 200)
         visit(server, {"email": email, "password": password}, "/login", "/")
@@ -150,6 +186,9 @@ def accounts(go, adopted, email, password, secret_key):
         server.stop()
     server = go(adopted)
     try:
+        use_mails(server, *mails_of_rust)
+        by_mail(server, mails_of_go[0], 3)
+        visit(server, mails_of_go[2], "/login", "/")
         of_rust.base = server.base
         expect("a session of Rust in Go", of_rust.ask("/login")[0], 200)
         visit(server, new, "/login", "/")
@@ -197,6 +236,7 @@ def main():
             (adopted / "nutreek.db").chmod(0o666)
 
         secret_key = secrets.token_hex(32)
+        sink = Sink(bool(image))
 
         def start(folder):
             return Server("go", image or binary, bool(image), folder, {
@@ -207,10 +247,10 @@ def main():
                 "NUTREEK_OFF_SYNC_ENABLED": "false",
                 "NUTREEK_RECONCILE_ENABLED": "false",
                 "NUTREEK_UPDATE_CHECK": "false",
-            })
+            }, sink)
 
         regenerate(start, adopted, email, password)
-        accounts(start, adopted, email, password, secret_key)
+        accounts(start, adopted, email, password, secret_key, sink)
         go = start(data)
         try:
             browser = sign_in(go.base, email, password)

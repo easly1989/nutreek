@@ -1,5 +1,5 @@
-//! Every route of the app: what `contract/routes.tsv` lists, and `/readyz` (DV-41). A test compares
-//! the two.
+//! Every route of the app: what `contract/routes.tsv` lists, `/readyz` (DV-41) and `/reset` (DV-71). A test
+//! compares the two.
 
 use axum::routing::{any, on};
 
@@ -7,7 +7,7 @@ use super::Guard::{self, *};
 use super::Limit::*;
 use super::Needs::{self, *};
 use super::{Build, healthz, pending};
-use crate::auth::{account, passkeys, second_step, security};
+use crate::auth::{account, passkeys, recovery, second_step, security};
 use crate::cookies::language;
 use crate::{api, assets, auth, pwa};
 
@@ -64,9 +64,9 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/coach/plans/{id}/open", COACH, Always, pending),
     ("POST", "/coach/plans/{id}/rename", COACH, Always, pending),
     ("GET", "/days/{date}", USER, Always, pending),
-    ("GET", "/forgot", OPEN, Mail, pending),
-    ("POST", "/forgot", OPEN, Mail, pending),
-    ("GET", "/forgot/sent", OPEN, Mail, pending),
+    ("GET", "/forgot", OPEN, Mail, |m| on(m, recovery::forgot_form)),
+    ("POST", "/forgot", OPEN, Mail, |m| on(m, recovery::forgot)),
+    ("GET", "/forgot/sent", OPEN, Mail, |m| on(m, recovery::forgot_sent)),
     ("GET", "/healthz", OPEN, Always, |m| on(m, healthz)),
     ("GET", "/ingredients", USER, Always, pending),
     ("POST", "/ingredients", USER, Always, pending),
@@ -83,7 +83,7 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/login", OPEN, Always, |m| on(m, auth::login)),
     ("GET", "/login/2fa", OPEN, Always, |m| on(m, second_step::form)),
     ("POST", "/login/2fa", OPEN, Always, |m| on(m, second_step::check)),
-    ("POST", "/login/2fa/email", OPEN, Always, pending),
+    ("POST", "/login/2fa/email", OPEN, Always, |m| on(m, second_step::send_again)),
     ("POST", "/login/passkey/begin", OPEN, BaseUrl, |m| passkeys::json(on(m, passkeys::login_begin))),
     ("POST", "/login/passkey/finish", OPEN, BaseUrl, |m| passkeys::json(on(m, passkeys::login_finish))),
     ("POST", "/logout", OPEN, Always, |m| on(m, auth::logout)),
@@ -165,8 +165,10 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("GET", "/register", OPEN, Registration, |m| on(m, auth::register_form)),
     ("POST", "/register", &[Limit(Register)], Registration, |m| on(m, auth::register)),
     ("POST", "/reminders", USER, Always, pending),
-    ("GET", "/reset/{token}", OPEN, Mail, pending),
-    ("POST", "/reset/{token}", OPEN, Mail, pending),
+    ("GET", "/reset", OPEN, Mail, |m| recovery::private(on(m, recovery::form))),
+    ("POST", "/reset", OPEN, Mail, |m| recovery::private(on(m, recovery::reset))),
+    ("GET", "/reset/{token}", OPEN, Mail, |m| recovery::private(on(m, recovery::open))),
+    ("POST", "/reset/{token}", OPEN, Mail, |m| recovery::private(on(m, recovery::reset_by_address))),
     ("GET", "/settings", USER, Always, pending),
     ("POST", "/settings/api-tokens", &[Auth, Feature("api_access")], Always, |m| on(m, account::create_token)),
     ("POST", "/settings/api-tokens/{id}/revoke", USER, Always, |m| on(m, account::revoke_token)),
@@ -186,10 +188,10 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/settings/password", USER, Always, |m| on(m, account::change_password)),
     ("POST", "/settings/recipe-photos", USER, Always, pending),
     ("POST", "/settings/security/codes", USER, Always, |m| on(m, security::new_codes)),
-    ("GET", "/settings/security/email", USER, Always, pending),
-    ("POST", "/settings/security/email/confirm", USER, Always, pending),
-    ("POST", "/settings/security/email/disable", USER, Always, pending),
-    ("POST", "/settings/security/email/start", USER, Always, pending),
+    ("GET", "/settings/security/email", USER, Always, |m| on(m, security::email_form)),
+    ("POST", "/settings/security/email/confirm", USER, Always, |m| on(m, security::email_confirm)),
+    ("POST", "/settings/security/email/disable", USER, Always, |m| on(m, security::email_disable)),
+    ("POST", "/settings/security/email/start", USER, Always, |m| on(m, security::email_start)),
     ("POST", "/settings/security/passkeys/begin", USER, BaseUrl, |m| passkeys::json(on(m, passkeys::begin))),
     ("POST", "/settings/security/passkeys/finish", USER, BaseUrl, |m| passkeys::json(on(m, passkeys::finish))),
     ("GET", "/settings/security/passkeys/new", USER, BaseUrl, |m| on(m, passkeys::form)),

@@ -2,9 +2,10 @@
 //! Each is sent once; whoever asks gets the error (DV-102 to DV-104 for what differs from Go).
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::fmt;
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use lettre::Message;
@@ -19,12 +20,15 @@ use lettre::transport::smtp::client::{
 use lettre::transport::smtp::commands::Auth;
 use lettre::transport::smtp::extension::ClientId;
 use nutreek_domain::mail::{Security, is_subject};
-use tokio::time::{Instant, timeout, timeout_at};
+use tokio::time::{Instant, timeout_at};
 
 use crate::egress::{Egress, Error, Result, err};
 
 const CONNECT: Duration = Duration::from_secs(15);
-const TALK: Duration = Duration::from_secs(30);
+/// For a whole mail.
+pub(crate) const LIMIT: Duration = Duration::from_secs(45);
+/// How long a failure counts when nothing is sent after it.
+const DOWN: Duration = Duration::from_secs(15 * 60);
 
 /// `NUTREEK_SMTP_*`.
 #[derive(Clone)]
@@ -65,11 +69,34 @@ impl Header for AutoSubmitted {
     }
 }
 
+fn too_long() -> Error {
+    Error("the mail server takes too long".into())
+}
+
 pub struct Mailer {
     smtp: Smtp,
     from: Mailbox,
     tls: TlsParameters,
     egress: Egress,
+    /// When the server last did not get as far as the sign-in, unless it did since then.
+    failed: Mutex<Option<Instant>>,
+}
+
+/// A server that is ready for a mail: connected, encrypted and signed in, as the settings say.
+pub(crate) struct Line(AsyncSmtpConnection);
+
+impl Line {
+    pub async fn send(mut self, message: &Message) -> Result<()> {
+        let sent = self.0.send(message.envelope(), &message.formatted()).await;
+        sent.map_err(err)?;
+        self.close().await;
+        Ok(())
+    }
+
+    /// The server has taken the mail, or was not given any: what it says now changes nothing.
+    pub async fn close(mut self) {
+        let _ = self.0.quit().await;
+    }
 }
 
 impl Mailer {
@@ -87,17 +114,35 @@ impl Mailer {
             tls: tls.build_rustls().map_err(err)?,
             smtp,
             egress,
+            failed: Mutex::default(),
         })
     }
 
     pub async fn send(&self, to: &str, subject: &str, text: &str, html: &str) -> Result<()> {
         let message = self.build(to, subject, text, html)?;
-        timeout(CONNECT + TALK, self.deliver(&message))
-            .await
-            .unwrap_or_else(|_| Err(Error("the mail server takes too long".into())))
+        let by = Instant::now() + LIMIT;
+        let line = self.open(by).await?;
+        let sent = timeout_at(by, line.send(&message)).await;
+        sent.unwrap_or_else(|_| Err(too_long()))
     }
 
-    async fn deliver(&self, message: &Message) -> Result<()> {
+    /// Everything that comes before the addresses of a mail, so nothing here depends on one. It is
+    /// remembered whether it worked, see [`Self::is_down`].
+    pub(crate) async fn open(&self, by: Instant) -> Result<Line> {
+        let opened = timeout_at(by, self.connect()).await;
+        let opened = opened.unwrap_or_else(|_| Err(too_long()));
+        let failed = opened.is_err().then(Instant::now);
+        *self.failed.lock().unwrap_or_else(PoisonError::into_inner) = failed;
+        opened
+    }
+
+    /// The last [`Self::open`] failed, less than 15 minutes ago.
+    pub(crate) fn is_down(&self) -> bool {
+        let failed = *self.failed.lock().unwrap_or_else(PoisonError::into_inner);
+        failed.is_some_and(|at| at.elapsed() < DOWN)
+    }
+
+    async fn connect(&self) -> Result<Line> {
         let smtp = &self.smtp;
         let hello = ClientId::Domain("localhost".into()); // the name that net/smtp gives
         let by = Instant::now() + CONNECT;
@@ -132,13 +177,10 @@ impl Mailer {
                 return Err(Error("the server did not finish the sign-in".into()));
             }
         }
-        let sent = conn.send(message.envelope(), &message.formatted()).await;
-        sent.map_err(err)?;
-        conn.quit().await.map_err(err)?;
-        Ok(())
+        Ok(Line(conn))
     }
 
-    fn build(&self, to: &str, subject: &str, text: &str, html: &str) -> Result<Message> {
+    pub(crate) fn build(&self, to: &str, subject: &str, text: &str, html: &str) -> Result<Message> {
         // It could add headers of its own.
         if !is_subject(subject) {
             return Err(Error("line break in the subject".into()));

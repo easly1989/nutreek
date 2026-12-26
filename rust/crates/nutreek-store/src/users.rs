@@ -10,7 +10,7 @@ use rusqlite::{Connection, Row, params};
 use crate::error::found;
 use crate::login_failures::{self, Counter};
 use crate::row::{all, exec, first, insert, lower, opt_number, opt_time, time, value};
-use crate::{Error, Result, What, Write, ingredients, recipes};
+use crate::{Error, Result, What, Write, ingredients, password_resets, recipes};
 
 #[derive(Clone)]
 pub struct User {
@@ -197,10 +197,11 @@ pub fn set_coach(tx: &Write<'_>, id: UserId, coach: bool) -> Result<()> {
     set(tx, id, "UPDATE users SET role = ? WHERE id = ?", role)
 }
 
-/// The wrong tries with the old one are forgotten.
+/// The wrong tries with the old one are forgotten, and a link to choose another works no more (DV-83).
 pub fn set_password(tx: &Write<'_>, id: UserId, hash: &str) -> Result<()> {
     let sql = "UPDATE users SET password_hash = ? WHERE id = ?";
     set(tx, id, sql, hash)?;
+    password_resets::void(tx, id)?;
     login_failures::clear(tx, &Counter::email(&get(tx, id)?.email))
 }
 

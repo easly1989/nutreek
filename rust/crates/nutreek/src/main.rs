@@ -10,6 +10,7 @@ use std::io::{Read, Write};
 use std::net::{Ipv4Addr, Ipv6Addr, TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::http::Uri;
@@ -184,7 +185,8 @@ async fn run(allow_unreadable_sealed: bool) -> Result<(), Box<dyn Error>> {
     let settings = Settings {
         prod: config.prod,
         passkeys,
-        mail: mailer.is_some(),
+        mail: mailer.map(Arc::new),
+        base_url: config.base_url.clone().unwrap_or_default(),
         oidc: config.oidc.is_some(),
         oidc_name: config
             .oidc

@@ -90,6 +90,19 @@ pub fn verify(secret: &str, typed: &str, now: i64, last_step: i64) -> Option<i64
     found
 }
 
+/// Six digits for a mail, every code as likely. `draw` gives random numbers; the few that would favour the
+/// first codes are left out.
+pub fn email_code(mut draw: impl FnMut() -> u32) -> String {
+    const CODES: u32 = 1_000_000;
+    const FAIR: u32 = u32::MAX / CODES * CODES;
+    loop {
+        let number = draw();
+        if number < FAIR {
+            return format!("{:06}", number % CODES);
+        }
+    }
+}
+
 /// Two groups of five characters. `draw` gives random bytes; those that would favour some
 /// characters are left out.
 pub fn recovery_code(mut draw: impl FnMut() -> u8) -> String {
@@ -186,6 +199,14 @@ mod tests {
         for secret in ["", " ", "not base32 !!"] {
             assert_eq!(verify(secret, "005924", now, 0), None, "{secret}");
         }
+    }
+
+    #[test]
+    fn email_codes() {
+        let mut numbers = [u32::MAX, 4_294_000_000, 4_293_000_042].into_iter();
+        let code = email_code(|| numbers.next().unwrap());
+        assert_eq!(code, "000042", "the last 967296 numbers are left out");
+        assert_eq!(email_code(|| 4_293_999_999), "999999");
     }
 
     #[test]

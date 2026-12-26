@@ -5,10 +5,10 @@ binary starts in one of two ways:
 
 - **The server** (P09): the variables of [env-vars.md](../docs/env-vars.md), every route behind its
   guards, `/api/v1`, backups, registration, sign-in with a password and a second step (authenticator
-  app or recovery code) or with a passkey, and the settings of all three. What is not built answers 501, as do the other
-  pages after the sign-in (P11); an account whose second step is only the code by email needs a
-  recovery code until that is built. It creates its database; one of the Go app is refused until
-  `nutreek-migrate` (P14) has backed it up and migrated it.
+  app, code by email or recovery code) or with a passkey, the settings of all three, and a new password
+  through a link by email. What is not built answers 501, as do the other pages after the sign-in (P11).
+  It creates its database; one of the Go app is refused until `nutreek-migrate` (P14) has backed it up
+  and migrated it.
 - **The walking skeleton** (P04a), with `NUTREEK_USER_ID`: the Today page of that user, read only, on
   the SQLite file of the Go app, for `compare.py`. **No sign-in**: whoever reaches the port sees it,
   so keep it on loopback and never on real data. Refused with `NUTREEK_ENV=prod`.

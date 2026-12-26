@@ -175,10 +175,15 @@ pub fn put(tx: &Write<'_>, hash: &str, key: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
-/// What [`put`] kept, which is gone afterwards.
-pub fn take(tx: &Write<'_>, hash: &str, key: &str) -> Result<Option<String>> {
+/// What [`put`] kept.
+pub fn peek(c: &Connection, hash: &str, key: &str) -> Result<Option<String>> {
     let sql = "SELECT json_extract(data, '$.' || ?) FROM user_sessions WHERE token_hash = ?";
-    let value: Option<String> = first(tx, sql, [key, hash], |r| r.get(0))?.flatten();
+    Ok(first(c, sql, [key, hash], |r| r.get(0))?.flatten())
+}
+
+/// The same, which is gone afterwards.
+pub fn take(tx: &Write<'_>, hash: &str, key: &str) -> Result<Option<String>> {
+    let value = peek(tx, hash, key)?;
     if value.is_some() {
         let sql =
             "UPDATE user_sessions SET data = json_remove(data, '$.' || ?) WHERE token_hash = ?";

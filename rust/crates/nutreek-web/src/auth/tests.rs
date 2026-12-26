@@ -19,6 +19,7 @@ use crate::escape::url_query;
 
 mod account;
 mod passkeys;
+mod recovery;
 mod second_step;
 mod security;
 
@@ -894,7 +895,7 @@ async fn too_many_passwords_at_once() {
 async fn every_post_needs_the_token() {
     let (_dir, app, _) = site(Settings {
         passkeys: Some(passkeys::with()),
-        mail: true,
+        mail: Some(crate::mail::tests::broken()),
         oidc: true,
         admin_token: "a made-up admin token".into(),
         ..Settings::default()

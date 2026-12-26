@@ -1,7 +1,7 @@
-//! The settings of the second step (specs/auth.md, section 8): the authenticator app and the recovery
-//! codes. The page also lists the passkeys (`passkeys.rs`). The code by email comes with the mailer: there
-//! is no form for it yet (DV-91).
+//! The settings of the second step (specs/auth.md, section 8): the authenticator app, the code by email
+//! and the recovery codes. The page also lists the passkeys (`passkeys.rs`).
 
+use axum::extract::Query;
 use axum::http::header::CACHE_CONTROL;
 use jiff::tz::TimeZone;
 use nutreek_domain::{date, mfa};
@@ -9,7 +9,7 @@ use nutreek_store::passkeys::{self, Passkey};
 use nutreek_store::two_factor::State as Methods;
 
 use super::account::{self, Me, Refused};
-use super::second_step::secret;
+use super::second_step::{digits, mail_code, secret};
 use super::*;
 use crate::session::random;
 
@@ -54,6 +54,16 @@ struct Scan {
 struct Confirm {
     f: Frame,
     error: String,
+}
+
+#[derive(Template)]
+#[template(path = "security_email.html")]
+struct Email<'a> {
+    f: Frame,
+    error: String,
+    /// Where the code goes.
+    email: &'a str,
+    not_sent: bool,
 }
 
 #[derive(Template)]
@@ -111,6 +121,23 @@ impl Visit {
         let error = error.to_owned();
         self.page(status, &Confirm { f, error })
     }
+
+    async fn email_page(
+        &self,
+        app: &App,
+        user: &User,
+        status: StatusCode,
+        error: String,
+        not_sent: bool,
+    ) -> Response {
+        let page = Email {
+            f: self.frame(app).await,
+            error,
+            email: &user.email,
+            not_sent,
+        };
+        self.page(status, &page)
+    }
 }
 
 pub(super) fn back() -> Response {
@@ -121,12 +148,30 @@ pub(super) fn done(what: &str, user: &User) {
     log(Level::Info, what, &[("user_id", user.id.into())]);
 }
 
+pub(super) fn salt() -> String {
+    let bytes: [u8; 12] = random();
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Gives the account that turned a method on the recovery codes `new`, to be shown. Those of a method that
+/// was on before stay: then it is false, and the next page says that it worked.
+fn give_codes(
+    tx: &Write<'_>,
+    user: UserId,
+    session: &str,
+    new: &[(String, String)],
+) -> Result<bool, Error> {
+    let first = two_factor::recovery_codes_left(tx, user)? == 0;
+    if first {
+        two_factor::replace_recovery_codes(tx, user, new)?;
+    } else {
+        sessions::put(tx, session, "flash", "security.flash.on")?;
+    }
+    Ok(first)
+}
+
 /// Pairs of a salt and a code.
 fn draw_codes() -> Vec<(String, String)> {
-    let salt = || {
-        let bytes: [u8; 12] = random();
-        bytes.iter().map(|b| format!("{b:02x}")).collect()
-    };
     let code = || mfa::recovery_code(|| random::<1>()[0]);
     (0..mfa::RECOVERY_CODES).map(|_| (salt(), code())).collect()
 }
@@ -143,7 +188,7 @@ pub(super) async fn page(app: &App, user: &User, visit: &Visit) -> Answer {
     let page = Security {
         f: visit.frame(app).await,
         has_key: app.settings.secret.is_some(),
-        has_mail: app.settings.mail,
+        has_mail: app.settings.mail.is_some(),
         methods,
         passkeys,
         codes_left,
@@ -248,14 +293,7 @@ pub(crate) async fn confirm(
         let seconds = sessions::sign_in(tx, Some(old), &session, id, &stamp, Timestamp::now())?;
         sessions::delete_others(tx, id, &session)?;
         sessions::take(tx, &session, SHOWN)?;
-        // Those of a method that was on before stay.
-        let first = two_factor::recovery_codes_left(tx, id)? == 0;
-        if first {
-            two_factor::replace_recovery_codes(tx, id, &new)?;
-        } else {
-            sessions::put(tx, &session, "flash", "security.flash.on")?;
-        }
-        Ok(Some((first, seconds)))
+        Ok(Some((give_codes(tx, id, &session, &new)?, seconds)))
     });
     let Some((first, seconds)) = on.await? else {
         return Ok(back());
@@ -270,19 +308,142 @@ pub(crate) async fn confirm(
     Ok(res)
 }
 
+/// `POST /settings/security/email/start`: mails a code, to see that the address works.
+pub(crate) async fn email_start(
+    State(app): Shared,
+    Extension(CurrentUser(user)): Me,
+    Extension(client): Extension<Client>,
+    visit: Visit,
+) -> Answer {
+    if app.settings.mail.is_none() {
+        return Ok(back());
+    }
+    let site = app.clone();
+    let make = visit.act(&app, &user, move |tx, _, id| {
+        let methods = two_factor::get(tx, id)?;
+        if methods.email_on {
+            return Ok(Some(None));
+        }
+        if !site.limits.second_step.allow(client.ip, Instant::now()) {
+            return Ok(None);
+        }
+        Code::new(tx, id, &methods, Timestamp::now()).map(Some)
+    });
+    let sent = match make.await? {
+        Some(code) => mail_code(&app, &user, code).await,
+        None => false,
+    };
+    Ok(see_other(if sent {
+        "/settings/security/email"
+    } else {
+        "/settings/security/email?sent=0"
+    }))
+}
+
+/// `GET /settings/security/email`: asks for the code that was mailed.
+pub(crate) async fn email_form(
+    State(app): Shared,
+    Extension(CurrentUser(user)): Me,
+    Query(query): Query<Vec<(String, String)>>,
+    visit: Visit,
+) -> Response {
+    if app.settings.mail.is_none() {
+        return back();
+    }
+    let not_sent = query.iter().any(|(n, v)| n == "sent" && v == "0");
+    let error = if not_sent {
+        i18n::t(visit.lang, "security.mfa.not_sent")
+    } else {
+        String::new()
+    };
+    visit
+        .email_page(&app, &user, StatusCode::OK, error, not_sent)
+        .await
+}
+
+/// `POST /settings/security/email/confirm`: a right code turns the email on, with the password. The
+/// sessions then do as when the app is turned on (DV-115).
+pub(crate) async fn email_confirm(
+    State(app): Shared,
+    Extension(CurrentUser(user)): Me,
+    Extension(client): Extension<Client>,
+    visit: Visit,
+    form: Posted,
+) -> Answer {
+    if app.settings.mail.is_none() {
+        return Ok(back());
+    }
+    let fields = Fields::from(form);
+    let code = digits(fields.get("code"));
+    let given = fields.get("password").to_owned();
+    drop(fields); // as in `login`
+    let right = visit.password_ok(&app, &user, given).await?
+        && app.limits.second_step.allow(client.ip, Instant::now());
+    let codes = draw_codes();
+    let new = codes.clone();
+    let fresh = app.keys.fresh();
+    let session = fresh.hash.clone();
+    let stamp = password::stamp(&user.password_hash);
+    let on = visit.act(&app, &user, move |tx, old, id| {
+        if !right || !two_factor::use_email_code(tx, id, &code, Timestamp::now())? {
+            return Ok(None);
+        }
+        two_factor::set_email_on(tx, id, true)?;
+        let seconds = sessions::sign_in(tx, Some(old), &session, id, &stamp, Timestamp::now())?;
+        sessions::delete_others(tx, id, &session)?;
+        Ok(Some((give_codes(tx, id, &session, &new)?, seconds)))
+    });
+    let Some((first, seconds)) = on.await? else {
+        let error = i18n::t(visit.lang, "security.totp.err_code");
+        let status = StatusCode::UNPROCESSABLE_ENTITY;
+        return Ok(visit.email_page(&app, &user, status, error, false).await);
+    };
+    done("code by email on", &user);
+    let mut res = if first {
+        visit.show_codes(&app, codes).await
+    } else {
+        back()
+    };
+    fresh.set(&app, &mut res, seconds);
+    Ok(res)
+}
+
+pub(crate) async fn email_disable(
+    State(app): Shared,
+    Extension(CurrentUser(user)): Me,
+    visit: Visit,
+    form: Posted,
+) -> Answer {
+    let off = |tx: &Write<'_>, id| two_factor::set_email_on(tx, id, false);
+    turn_off(&app, &user, &visit, form, off, "code by email off").await
+}
+
 pub(crate) async fn disable(
     State(app): Shared,
     Extension(CurrentUser(user)): Me,
     visit: Visit,
     form: Posted,
 ) -> Answer {
+    let off = two_factor::disable_totp;
+    turn_off(&app, &user, &visit, form, off, "authenticator app off").await
+}
+
+/// Turns a method off, with the password. The recovery codes go with the last one.
+async fn turn_off(
+    app: &App,
+    user: &User,
+    visit: &Visit,
+    form: Posted,
+    off: impl FnOnce(&Write<'_>, UserId) -> Result<(), Error> + Send + 'static,
+    what: &str,
+) -> Answer {
     let given = Fields::from(form).get("password").to_owned();
-    let right = visit.password_ok(&app, &user, given).await?;
-    let off = visit.act(&app, &user, move |tx, session, id| {
+    let right = visit.password_ok(app, user, given).await?;
+    let off = visit.act(app, user, move |tx, session, id| {
         if !right {
             return sessions::put(tx, session, "flash", "security.flash.err_password");
         }
-        two_factor::disable_totp(tx, id)?;
+        off(tx, id)?;
         if !two_factor::get(tx, id)?.is_on() {
             two_factor::replace_recovery_codes(tx, id, &[])?;
         }
@@ -290,7 +451,7 @@ pub(crate) async fn disable(
     });
     off.await?;
     if right {
-        done("authenticator app off", &user);
+        done(what, user);
     }
     Ok(back())
 }

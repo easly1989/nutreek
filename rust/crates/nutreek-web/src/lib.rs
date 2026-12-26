@@ -37,12 +37,14 @@ use nutreek_domain::date::{monday_of, parse_day};
 use nutreek_domain::id::UserId;
 use nutreek_domain::sealed::SecretBox;
 use nutreek_store::{Db, Error, Store};
+use tokio::sync::Semaphore;
 
 pub use auth::passkeys::Passkeys;
 use client::Limiter;
 pub use client::{Client, Proxies};
 pub use layers::wrap;
 use log::Level;
+use mail::Mailer;
 pub use routes::assemble;
 pub use server::{Limits, serve};
 
@@ -53,8 +55,10 @@ pub struct Settings {
     pub prod: bool,
     /// Set with `NUTREEK_BASE_URL`.
     pub passkeys: Option<Passkeys>,
-    /// Mail works: there is the password recovery.
-    pub mail: bool,
+    /// Without it there is no password recovery and no code by email.
+    pub mail: Option<Arc<Mailer>>,
+    /// The public address without a slash at the end, for the links in mails.
+    pub base_url: String,
     /// There is a sign-in provider.
     pub oidc: bool,
     /// The label of its button.
@@ -79,12 +83,15 @@ struct App {
     limits: Limiters,
     keys: session::Keys,
     passwords: passwords::Passwords,
+    /// The mails, and the checks of the mail server, that go on after an answer: 8 at once.
+    mails: Arc<Semaphore>,
 }
 
-/// Tries in a minute, of an address but for the last two.
+/// Tries in a minute, of an address but for the last three.
 struct Limiters {
     login: Limiter,
     register: Limiter,
+    forgot: Limiter,
     search: Limiter,
     admin: Limiter,
     oidc: Limiter,
@@ -96,6 +103,8 @@ struct Limiters {
     /// of the account.
     session_password: Limiter<Option<Arc<str>>>,
     account_password: Limiter<i64>,
+    /// By the email typed.
+    forgot_email: Limiter<String>,
 }
 
 impl App {
@@ -107,6 +116,7 @@ impl App {
             limits: Limiters {
                 login: limiter(5),
                 register: limiter(5),
+                forgot: limiter(5),
                 search: limiter(60),
                 admin: limiter(30),
                 oidc: limiter(20),
@@ -114,9 +124,11 @@ impl App {
                 passkey: limiter(20),
                 session_password: Limiter::new(5, MINUTE),
                 account_password: Limiter::new(20, MINUTE),
+                forgot_email: Limiter::new(1, MINUTE),
             },
             keys: session::Keys::new(settings.session_key.as_deref()),
             passwords: passwords::Passwords::new(),
+            mails: Arc::new(Semaphore::new(8)),
             settings,
         }
     }

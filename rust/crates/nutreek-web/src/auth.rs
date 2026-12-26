@@ -4,12 +4,13 @@
 
 pub(crate) mod account;
 pub(crate) mod passkeys;
+pub(crate) mod recovery;
 pub(crate) mod second_step;
 pub(crate) mod security;
 
 use std::convert::Infallible;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use askama::Template;
 use axum::extract::rejection::FormRejection;
@@ -36,6 +37,7 @@ use crate::layers::{log_path, see_other, text};
 use crate::log::{Level, log};
 use crate::session::{self, Session};
 use crate::{App, Client, assets, cookies, csrf};
+use second_step::{Code, Way};
 
 type Shared = State<Arc<App>>;
 /// `Err` is an answer too: the sign-in for a session that ended, or the page of a failure.
@@ -308,7 +310,7 @@ impl Visit {
             error: self.error(error),
             email,
             sso: app.settings.oidc.then_some(&*app.settings.oidc_name),
-            mail: app.settings.mail,
+            mail: app.settings.mail.is_some(),
             passkeys: app.settings.passkeys.is_some(),
         };
         self.page(status, &page)
@@ -447,29 +449,39 @@ pub(crate) async fn login(
     let (old, new) = (visit.session.clone(), fresh.hash.clone());
     let stamp = password::stamp(&user.password_hash);
     let stamped = stamp.clone();
+    let site = app.clone();
     let done = app.db.write(move |tx| {
         login_failures::clear(tx, &counter)?;
         let id = id(&user)?;
         let (old, now) = (old.as_deref(), Timestamp::now());
-        if two_factor::get(tx, id)?.is_on() {
+        let methods = two_factor::get(tx, id)?;
+        if methods.is_on() {
             let seconds = sessions::ask_second_step(tx, old, &new, id, &stamped, now)?;
-            return Ok((None, seconds));
+            let by_email = Way::of(&site, &methods, "") == Way::Email;
+            let code = by_email.then(|| Code::new(tx, id, &methods, now));
+            return Ok((Some(code.transpose()?), user, seconds));
         }
         let seconds = sessions::sign_in(tx, old, &new, id, &stamped, now)?;
         sessions::put(tx, &new, "flash", "auth.flash.logged_in")?;
-        Ok((Some(id), seconds))
+        Ok((None, user, seconds))
     });
     match done.await {
-        Ok((Some(id), seconds)) => {
-            log(Level::Info, "signed in", &[("user_id", id.get().into())]);
+        Ok((None, user, seconds)) => {
+            log(Level::Info, "signed in", &[("user_id", user.id.into())]);
             let mut res = see_other("/");
             fresh.set(&app, &mut res, seconds);
             visit.devices.remember(&app, &mut res, &email, &stamp);
             res
         }
         // Nobody is in yet, and the browser does not become a known one.
-        Ok((None, seconds)) => {
-            let mut res = see_other("/login/2fa");
+        Ok((Some(code), user, seconds)) => {
+            let mut res = match code {
+                None => see_other("/login/2fa"),
+                Some(code) => match second_step::mail_code(&app, &user, code).await {
+                    true => see_other("/login/2fa?m=email"),
+                    false => see_other("/login/2fa?m=email&sent=0"),
+                },
+            };
             fresh.set(&app, &mut res, seconds);
             res
         }
