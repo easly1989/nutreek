@@ -247,6 +247,8 @@ def main():
                 "NUTREEK_OFF_SYNC_ENABLED": "false",
                 "NUTREEK_RECONCILE_ENABLED": "false",
                 "NUTREEK_UPDATE_CHECK": "false",
+                # A container sees the gateway: without this, all sign-ins count against one address.
+                **({"NUTREEK_TRUSTED_PROXIES": "172.16.0.0/12,192.168.0.0/16"} if image else {}),
             }, sink)
 
         regenerate(start, adopted, email, password)
