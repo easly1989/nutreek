@@ -249,6 +249,37 @@ async fn a_trip_ended_on_the_way_back() {
     }
 }
 
+/// DV-118: a sign-in in another tab ends also a start that waits for the provider, and its cookie stays.
+/// Two clicks on the button are no such thing: the later one goes to the provider.
+#[tokio::test]
+async fn a_start_that_waits() {
+    const START: &str = "/auth/oidc/start";
+    let (_dir, app, _, fake) = with(false, Settings::default()).await;
+    let mut browser = Browser::new(&app);
+    trip(&mut browser, &fake).await;
+    fake.change(|s| s.slow = Duration::from_millis(300));
+
+    let mut again = Browser::new(&app);
+    again.cookies = browser.cookies.clone();
+    let clicks = tokio::join!(browser.get(START), again.get(START));
+    let mut works = 0;
+    for (tab, away) in [(&mut browser, clicks.0), (&mut again, clicks.1)] {
+        assert_eq!(away.status, 303);
+        works += i32::from(at(&tab.get(&fake.approve(&away.location)).await) == (303, LINK));
+    }
+    assert_eq!(works, 1, "the other one was replaced");
+
+    fake.change(|s| s.slow = Duration::ZERO);
+    write(&app, |tx| Ok(tx.execute(SIGN_OUT, [])?));
+    trip(&mut browser, &fake).await;
+    fake.change(|s| s.slow = Duration::from_millis(300));
+    let described = fake.described();
+    let is_so = || fake.described() > described;
+    let (page, ()) = tokio::join!(browser.get(START), meanwhile(&app, is_so, SIGN_OUT));
+    assert_eq!(at(&page), (303, "/login"));
+    assert!(page.sets("nutreek_session").is_none());
+}
+
 #[tokio::test]
 async fn an_account_with_another_identity() {
     let (_dir, app, ada, fake) = with(false, Settings::default()).await;

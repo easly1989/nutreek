@@ -211,6 +211,14 @@ pub fn delete(tx: &Write<'_>, hash: &str) -> Result<()> {
     Ok(())
 }
 
+/// Ends the trip to the sign-in provider that took the place of the session `old`, and says whether there
+/// was one: `nutreek-web` keeps that hash with the trip.
+pub fn end_trip_after(tx: &Write<'_>, old: &str) -> Result<bool> {
+    let sql = "DELETE FROM user_sessions
+               WHERE user_id IS NULL AND data ->> '$.sso' ->> '$.Trip.after' = ?";
+    Ok(exec(tx, sql, [old])? > 0)
+}
+
 /// Ends every session of an account but `hash`.
 pub fn delete_others(tx: &Write<'_>, user: UserId, hash: &str) -> Result<()> {
     let sql = "DELETE FROM user_sessions WHERE user_id = ? AND token_hash <> ?";

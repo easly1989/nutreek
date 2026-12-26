@@ -19,8 +19,12 @@ const KEY: &str = "sso";
 
 #[derive(Serialize, Deserialize)]
 enum Pending {
-    /// The browser is at the provider.
-    Trip(Trip),
+    /// The browser is at the provider. `after` is the session that this one took the place of: a second
+    /// click on the button still comes with that (`sessions::end_trip_after`).
+    Trip {
+        trip: Trip,
+        after: Option<String>,
+    },
     Link(Link),
 }
 
@@ -171,11 +175,21 @@ pub(crate) async fn start(
     };
     let fresh = app.keys.fresh();
     let (old, new) = (visit.session.clone(), fresh.hash.clone());
-    let kept = app
-        .db
-        .write(move |tx| keep(tx, old.as_deref(), &new, &Pending::Trip(trip)));
+    let kept = app.db.write(move |tx| {
+        let old = old.as_deref();
+        // Signed in meanwhile in another tab: that cookie stays.
+        if let Some(old) = old
+            && !stands(tx, Some(old), Timestamp::now())?
+            && !sessions::end_trip_after(tx, old)?
+        {
+            return Ok(None);
+        }
+        let after = old.map(str::to_owned);
+        keep(tx, old, &new, &Pending::Trip { trip, after }).map(Some)
+    });
     match kept.await {
-        Ok(seconds) => {
+        Ok(None) => see_other("/login"),
+        Ok(Some(seconds)) => {
             let mut res = see_other(&url);
             fresh.set(&app, &mut res, seconds.unwrap_or_default());
             res
@@ -207,7 +221,7 @@ pub(crate) async fn callback(
     let get = |name| query.iter().find(|(n, _)| n == name);
     let get = |name| get(name).map_or("", |(_, value)| value);
     let trip = match visit.take_pending(&app).await {
-        Ok(Some(Pending::Trip(trip))) => Some(trip),
+        Ok(Some(Pending::Trip { trip, .. })) => Some(trip),
         Ok(_) => None,
         Err(e) => return visit.failed(&app, &e).await,
     };

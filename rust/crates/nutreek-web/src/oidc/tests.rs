@@ -51,7 +51,7 @@ pub(crate) struct Shape {
     signed_userinfo: Option<&'static str>,
     /// Where it sends who asks for a token.
     token_moved: Option<String>,
-    /// How long it keeps who asks for a token waiting.
+    /// How long each answer takes.
     pub slow: Duration,
 }
 
@@ -160,6 +160,8 @@ struct State {
     asked: Asked,
     issuer: String,
     tokens: usize,
+    /// How often for the description of itself.
+    described: usize,
 }
 
 #[derive(Clone)]
@@ -174,14 +176,13 @@ impl Fake {
             asked: Asked::default(),
             issuer: format!("http://{}{slash}", listener.local_addr().unwrap()),
             tokens: 0,
+            described: 0,
         })));
         let state = fake.clone();
         let answer = async move |method: Method, uri: Uri, headers: HeaderMap, body: Bytes| {
             let answer = state.answer(&format!("{method} {}", uri.path()), &headers, &body);
-            if uri.path() == "/token" {
-                let slow = state.0.lock().unwrap().shape.slow;
-                tokio::time::sleep(slow).await;
-            }
+            let slow = state.0.lock().unwrap().shape.slow;
+            tokio::time::sleep(slow).await;
             answer
         };
         let routes = Router::new().fallback(answer);
@@ -196,6 +197,10 @@ impl Fake {
     /// How often it was asked for a token.
     pub fn tokens(&self) -> usize {
         self.0.lock().unwrap().tokens
+    }
+
+    pub fn described(&self) -> usize {
+        self.0.lock().unwrap().described
     }
 
     pub fn provider(&self, auto_create: bool) -> Arc<Provider> {
@@ -246,7 +251,9 @@ impl Fake {
                     "subject_types_supported": ["public"],
                     "id_token_signing_alg_values_supported": [shape.alg],
                 });
-                merge(document, &shape.document)
+                let document = merge(document, &shape.document);
+                state.described += 1;
+                document
             }
             "GET /jwks" => {
                 let mut keys = vec![

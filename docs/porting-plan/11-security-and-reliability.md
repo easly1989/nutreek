@@ -67,6 +67,7 @@ Known only from reading, still to be tested: cookies behind a proxy that does no
 | **Sign-in libraries behave differently from Go's**: refusing old passkeys, or accepting what Go refuses | known answers and negative tests: bad signature, wrong algorithm, `alg: none`, wrong issuer, audience or origin, expired, counter going back (S13) |
 | **Panics** | caught per request and per job; an error, not `unwrap`, on input |
 | **Blocking work stalls the server** (bcrypt, photos, SQLite) | blocking threads with a bound (`04` D-07); login flood test |
+| **Anybody can keep the calls to the sign-in provider busy** (20 starts each from 20 addresses, with a provider that takes 500 ms, made a real start fail after its 15 s) | at most 8 at once, so the provider and our connections are spared; limit per address; sign-in with a password or a passkey does not use them (DV-119) |
 | **Dependencies**: the crates and everything they pull in | 8.2 |
 | **Random numbers** | operating system only; a failure is an error, never a weaker source |
 | **Zone data** | pinned; vectors across clock changes |
