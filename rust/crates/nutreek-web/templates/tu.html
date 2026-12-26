@@ -1,0 +1,51 @@
+{# internal/web/templates/pages/tu.html. Left out: the news of an update, which comes with its check,
+   and the demo. #}
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}{{ f.t("tu.title") }} — Nutreek{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-5 max-w-[920px]">
+  <header class="flex items-center gap-4">
+    <span class="w-14 h-14 rounded-full bg-accent text-accent-fg grid place-items-center text-[22px] font-bold" aria-hidden="true">{{ f.initial() }}</span>
+    <div class="min-w-0">
+      <h1 class="h1">{{ user.display_name }}</h1>
+      <p class="text-muted truncate">{{ user.email }}</p>
+    </div>
+  </header>
+
+  <div class="grid gap-x-10 gap-y-5 lg:grid-cols-2 items-start">
+    <section aria-labelledby="tu-account" class="flex flex-col">
+      <h2 id="tu-account" class="ledger-head">{{ f.t("tu.account") }}</h2>
+      {% call ui::tu_row("/profile", f.t("tu.profile"), f.t("tu.profile_desc")) %}{% endcall %}
+      {% call ui::tu_row("/settings/household", f.t("tu.household"), f.t("tu.household_desc")) %}{% endcall %}
+      {% call ui::tu_row("/settings/account", f.t("tu.data"), f.t("tu.data_desc")) %}{% endcall %}
+    </section>
+
+    <div class="flex flex-col gap-5">
+      <section aria-labelledby="tu-prefs" class="flex flex-col">
+        <h2 id="tu-prefs" class="ledger-head">{{ f.t("tu.preferences") }}</h2>
+        {% call ui::tu_row("/settings/aspetto", f.t("tu.appearance"), "") %}{% endcall %}
+        {% call ui::tu_row("/settings/orari", f.t("tu.meal_times"), "") %}{% endcall %}
+        {% call ui::tu_row("/settings/notifications", f.t("tu.notifications"), "") %}{% endcall %}
+        {% call ui::tu_row("/settings/stores", f.t("tu.stores"), "") %}{% endcall %}
+      </section>
+
+      <section aria-labelledby="tu-help" class="flex flex-col">
+        <h2 id="tu-help" class="ledger-head">{{ f.t("tu.help") }}</h2>
+        {% call ui::tu_row("/onboarding?restart=true", f.t("layout.nav.quick_guide"), "") %}{% endcall %}
+        <form method="post" action="/tour/restart" class="contents">
+          <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+          <button type="submit" class="tu-row w-full text-left"><span class="font-medium">{{ f.t("layout.nav.tour") }}</span>{% call ui::icon_sm("i-chevron-right") %}{% endcall %}</button>
+        </form>
+        {% if user.is_coach %}{% call ui::tu_row("/coach", f.t("layout.nav.coach"), "") %}{% endcall %}{% endif %}
+        {% if owner %}{% call ui::tu_row("/admin/panel", f.t("tu.admin"), "") %}{% endcall %}{% endif %}
+      </section>
+    </div>
+  </div>
+
+  <form method="post" action="/logout" class="max-w-[420px]">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <button class="tu-row tu-row-end w-full text-left"><span class="font-medium">{{ f.t("layout.logout") }}</span>{% call ui::icon_sm("i-logout") %}{% endcall %}</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,249 @@
+{# internal/web/templates/pages/settings.html: the index and the sections aspetto, orari, elenchi and
+   app. Left out: the demo. Account and security have templates of their own. #}
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}{{ f.t("settings.title") }} — Nutreek{% endblock %}
+{% block content %}
+{% if section.is_empty() %}
+<div class="flex flex-col gap-4 max-w-[720px]">
+  <header>
+    <h1 class="h1">{{ f.t("settings.title") }}</h1>
+    <p class="text-muted mt-0.5">{{ f.t("settings.subtitle") }}</p>
+  </header>
+  <div class="flex flex-col border-t border-border">
+    {% call ui::tu_row("/settings/aspetto", f.t("settings.page.appearance"), f.t("settings.page.appearance_desc")) %}{% endcall %}
+    {% call ui::tu_row("/settings/orari", f.t("meal_times.settings.title"), f.t("settings.page.times_desc")) %}{% endcall %}
+    {% call ui::tu_row("/settings/elenchi", f.t("settings.page.lists"), f.t("settings.page.lists_desc")) %}{% endcall %}
+    {% call ui::tu_row("/settings/notifications", f.t("notifications.title"), f.t("notifications.settings_desc")) %}{% endcall %}
+    {% call ui::tu_row("/settings/household", f.t("household.title"), f.t("household.settings_desc")) %}{% endcall %}
+    {% call ui::tu_row("/settings/stores", f.t("stores.title"), f.t("stores.settings_desc")) %}{% endcall %}
+    {% call ui::tu_row("/settings/app", f.t("settings.app.title"), f.t("settings.page.app_desc")) %}{% endcall %}
+    {% call ui::tu_row("/settings/sicurezza", f.t("security.title"), f.t("security.desc")) %}{% endcall %}
+    {% call ui::tu_row("/settings/account", f.t("settings.page.account"), f.t("settings.page.account_desc")) %}{% endcall %}
+  </div>
+</div>
+{% else %}
+<div class="flex flex-col gap-4 max-w-3xl">
+  <header>
+    <a href="/settings" class="crumb">{% call ui::icon_sm("i-chevron-left") %}{% endcall %}{{ f.t("settings.title") }}</a>
+    <h1 class="h1">{{ f.t(title) }}</h1>
+  </header>
+  <div class="flex flex-col divide-y divide-border border-y border-border min-w-0">
+    {% if section == "aspetto" %}
+      <section id="aspetto" class="scroll-mt-6">
+        <form method="post" action="/language" class="settings-sec">
+          <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+          <input type="hidden" name="next" value="/settings/aspetto">
+          <div><h2 class="h2">{{ f.t("layout.language") }}</h2><p class="settings-d">{{ f.t("settings.language.desc") }}</p></div>
+          <div class="segmented flex flex-wrap" role="radiogroup" aria-label="{{ f.t("layout.language") }}">
+            <button name="lang" value="" role="radio" aria-checked="{{ user.locale.is_empty() }}" class="flex-1 px-3 whitespace-nowrap">{{ f.t("settings.language.browser") }}</button>
+            {% for l in Lang::ALL %}<button name="lang" value="{{ l.code() }}" lang="{{ l.code() }}" role="radio" aria-checked="{{ user.locale == l.code() }}" class="flex-1 px-3 whitespace-nowrap">{{ l.name() }}</button>{% endfor %}
+          </div>
+        </form>
+        <div class="settings-sec">
+          <div><h2 class="h2">{{ f.t("layout.appearance.mode") }}</h2><p class="settings-d">{{ f.t("settings.mode.desc") }}</p></div>
+          <div class="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="{{ f.t("layout.appearance.mode") }}">
+            <button type="button" role="radio" class="mode-card" data-appearance-mode="chiaro" aria-checked="{{ f.look.mode == "chiaro" }}">
+              <span class="mode-pv" style="background:#F7F8FA"><span style="background:#fff;border-right:1px solid #E3E6EA"></span></span>
+              <span class="flex items-center gap-2">{% call ui::icon_sm("i-sun") %}{% endcall %}{{ f.t("layout.appearance.light") }}</span>
+            </button>
+            <button type="button" role="radio" class="mode-card" data-appearance-mode="scuro" aria-checked="{{ f.look.mode == "scuro" }}">
+              <span class="mode-pv" style="background:#16181C;border-color:#30343B"><span style="background:#1E2126;border-right:1px solid #30343B"></span></span>
+              <span class="flex items-center gap-2">{% call ui::icon_sm("i-moon") %}{% endcall %}{{ f.t("layout.appearance.dark") }}</span>
+            </button>
+            <button type="button" role="radio" class="mode-card" data-appearance-mode="sistema" aria-checked="{{ f.look.mode == "sistema" }}">
+              <span class="mode-pv" style="background:linear-gradient(110deg,#F7F8FA 50%,#16181C 50%)"></span>
+              <span class="flex items-center gap-2">{% call ui::icon_sm("i-monitor") %}{% endcall %}<span class="sm:hidden">{{ f.t("layout.appearance.system") }}</span><span class="hidden sm:inline">{{ f.t("settings.mode.like_system") }}</span></span>
+            </button>
+          </div>
+        </div>
+        <div class="settings-sec">
+          <div><h2 class="h2">{{ f.t("layout.appearance.color") }}</h2><p class="settings-d">{{ f.t("settings.color.desc") }}</p></div>
+          <div class="grid grid-cols-4 gap-2 max-w-[340px]" role="radiogroup" aria-label="{{ f.t("layout.appearance.color") }}">
+            {% for (accent, colour) in ACCENTS %}<button type="button" role="radio" class="swatch" data-appearance-accent="{{ accent }}" aria-checked="{{ f.look.accent == accent }}"><span class="swatch-dot" style="background:{{ colour }}"></span>{{ self.accent_name(accent) }}</button>{% if !loop.last %}
+            {% endif %}{% endfor %}
+          </div>
+        </div>
+      </section>
+      <section id="schermo" class="scroll-mt-6 hidden" data-awake-card>
+        <form method="post" action="/settings/keep-awake" class="settings-sec" data-awake-form>
+          <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+          <div><h2 class="h2">{{ f.t("settings.awake.title") }}</h2><p class="settings-d">{{ f.t("settings.awake.desc") }}</p></div>
+          <label class="flex items-start gap-3 cursor-pointer">
+            <span class="grow min-w-0"><b class="block">{{ f.t("settings.awake.label") }}</b><span class="block settings-d">{{ f.t("settings.awake.hint") }}</span><span data-awake-status data-held="{{ f.t("settings.awake.held") }}" data-denied="{{ f.t("settings.awake.denied") }}" data-released="{{ f.t("settings.awake.released") }}" class="block settings-d" aria-live="polite"></span></span>
+            <input type="hidden" name="keep_awake" value="0">
+            <input type="checkbox" role="switch" name="keep_awake" value="1" class="toggle"{% if user.keep_awake %} checked{% endif %} aria-label="{{ f.t("settings.awake.label") }}">
+          </label>
+          <noscript><button class="btn-secondary self-start">{{ f.t("shopping.save") }}</button></noscript>
+        </form>
+      </section>
+
+    {% endif %}
+    {% if section == "orari" %}
+      <section id="orari" class="scroll-mt-6">
+        <div class="settings-sec">
+          <div><h2 class="h2">{{ f.t("meal_times.settings.title") }}</h2><p class="settings-d">{{ f.t("meal_times.settings.desc") }}</p></div>
+          <div class="flex flex-col min-w-0">
+            {% if !times.is_empty() %}
+            <ul class="divide-y divide-border border-y border-border">
+              {% for m in times %}
+              <li class="grid grid-cols-[minmax(0,1fr)_auto_36px] items-center gap-x-3 min-h-[52px] py-1">
+                <b class="font-semibold [overflow-wrap:anywhere]">{{ m.name }}</b>
+                <button type="button" class="inline-flex items-center h-9 px-3 rounded-lg border border-border bg-surface font-semibold tabular-nums whitespace-nowrap hover:bg-surface-2" data-mt-edit data-name="{{ m.name }}" data-start="{{ m.start }}" data-end="{{ m.end }}" aria-label="{{ m.start }}{% if !m.end.is_empty() %}–{{ m.end }}{% endif %}, {{ f.t1("meal_times.settings.edit_named", "Name", &m.name) }}">{{ m.start }}{% if !m.end.is_empty() %}–{{ m.end }}{% endif %}</button>
+                <div class="relative">
+                  <button type="button" class="icon-action" data-popover="mt-menu-{{ loop.index0 }}" aria-expanded="false" aria-controls="mt-menu-{{ loop.index0 }}" aria-label="{{ f.t1("meal_times.settings.actions_named", "Name", &m.name) }}">{% call ui::icon("i-dots") %}{% endcall %}</button>
+                  <div id="mt-menu-{{ loop.index0 }}" class="menu-panel hidden absolute right-0 top-full mt-1 w-56 z-20 p-1.5 flex flex-col">
+                    <button type="button" class="nav-link w-full" data-menu-close data-mt-edit data-name="{{ m.name }}" data-start="{{ m.start }}" data-end="{{ m.end }}">{% call ui::icon("i-edit") %}{% endcall %}{{ f.t("meal_times.settings.edit") }}</button>
+                    <form method="post" action="/settings/meal-times/delete">
+                      <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+                      <input type="hidden" name="name" value="{{ m.name }}">
+                      <button class="nav-link w-full text-danger" aria-label="{{ f.t1("meal_times.settings.delete_named", "Name", &m.name) }}">{% call ui::icon("i-trash") %}{% endcall %}{{ f.t("week.delete") }}</button>
+                    </form>
+                  </div>
+                </div>
+              </li>
+              {% endfor %}
+            </ul>
+            {% else %}
+            <p class="settings-d">{{ f.t("meal_times.settings.empty") }}</p>
+            {% endif %}
+            <button type="button" class="self-start min-h-[44px] text-accent font-semibold hover:underline" data-mt-add>+ {{ f.t("meal_times.settings.add_new") }}</button>
+          </div>
+        </div>
+        <form method="post" action="/settings/show-meal-times" class="settings-sec" onchange="this.requestSubmit()">
+          <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+          <div><h2 class="h2">{{ f.t("meal_times.settings.csv_title") }}</h2></div>
+          <label class="flex items-start gap-3 cursor-pointer">
+            <span class="grow min-w-0"><b class="block">{{ f.t("meal_times.settings.csv_label") }}</b><span class="block settings-d">{{ f.t("meal_times.settings.csv_hint") }}</span></span>
+            <input type="hidden" name="show_meal_times" value="0">
+            <input type="checkbox" role="switch" name="show_meal_times" value="1" class="toggle"{% if user.show_meal_times %} checked{% endif %} aria-label="{{ f.t("meal_times.settings.csv_label") }}">
+          </label>
+          <noscript><button class="btn-secondary">{{ f.t("meal_times.save") }}</button></noscript>
+        </form>
+      </section>
+
+      <dialog id="mt-dialog" data-modal class="dialog-panel" aria-label="{{ f.t("meal_times.settings.title") }}"
+              data-title-add="{{ f.t("meal_times.settings.add_title") }}" data-title-edit="{{ f.t1("meal_times.settings.edit_title", "Name", "{name}") }}">
+        <div class="flex items-center gap-3 pl-5 pr-4 pt-4 pb-3">
+          <h2 class="grow text-[17px] font-bold" data-mt-title></h2>
+          <button type="button" data-modal-close class="btn-secondary btn-icon" aria-label="{{ f.t("common.close") }}">{% call ui::icon("i-close") %}{% endcall %}</button>
+        </div>
+        <form method="post" action="/settings/meal-times" class="flex flex-col gap-3 px-5 pb-5">
+          <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+          <label class="lab">{{ f.t("meal_times.name") }}
+            <input name="name" required maxlength="200" placeholder="{{ f.t("meal_times.settings.name_placeholder") }}" class="field font-normal text-text" autocomplete="off" data-mt-name>
+          </label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="lab">{{ f.t("meal_times.settings.start") }}<input type="time" name="start_time" required class="field text-center tabular-nums font-normal text-text" data-mt-start></label>
+            <label class="lab">{{ f.t("meal_times.settings.end") }}<input type="time" name="end_time" class="field text-center tabular-nums font-normal text-text" data-mt-end></label>
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button type="button" data-modal-close class="btn-secondary">{{ f.t("common.cancel") }}</button>
+            <button class="btn-primary">{{ f.t("meal_times.save") }}</button>
+          </div>
+        </form>
+      </dialog>
+    {% endif %}
+    {% if section == "elenchi" %}
+      <section id="elenchi" class="scroll-mt-6">
+        <div class="settings-sec">
+          <div><h2 class="h2">{{ f.t("settings.lists.title") }}</h2><p class="settings-d">{{ f.t("settings.lists.desc") }}</p></div>
+          <form method="post" action="/settings/recipe-photos" onchange="this.requestSubmit()">
+            <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+            <label class="flex items-start gap-3 cursor-pointer">
+              <span class="grow min-w-0"><b class="block">{{ f.t("settings.lists.photos_label") }}</b><span class="block settings-d">{{ f.t("settings.lists.photos_hint") }}</span></span>
+              <input type="hidden" name="show_recipe_photos" value="0">
+              <input type="checkbox" role="switch" name="show_recipe_photos" value="1" class="toggle" aria-label="{{ f.t("settings.lists.photos_label") }}"{% if user.show_recipe_photos %} checked{% endif %}>
+            </label>
+            <noscript><button class="btn-secondary mt-2">{{ f.t("settings.lists.save") }}</button></noscript>
+          </form>
+        </div>
+      </section>
+
+      <section id="allenamenti" class="scroll-mt-6">
+        <div class="settings-sec">
+          <div><h2 class="h2">{{ f.t("settings.workouts.title") }}</h2><p class="settings-d">{{ f.t("settings.workouts.desc") }}</p></div>
+          <form method="post" action="/settings/workouts-in-goal" onchange="this.requestSubmit()">
+            <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+            <label class="flex items-start gap-3 cursor-pointer">
+              <span class="grow min-w-0"><b class="block">{{ f.t("settings.workouts.goal_label") }}</b><span class="block settings-d">{{ f.t("settings.workouts.goal_hint") }}</span></span>
+              <input type="hidden" name="workouts_in_goal" value="0">
+              <input type="checkbox" role="switch" name="workouts_in_goal" value="1" class="toggle"{% if user.workouts_in_goal %} checked{% endif %} aria-label="{{ f.t("settings.workouts.goal_label") }}">
+            </label>
+            <noscript><button class="btn-secondary mt-2">{{ f.t("settings.workouts.save") }}</button></noscript>
+          </form>
+        </div>
+      </section>
+
+    {% endif %}
+    {% if section == "app" %}
+      <section id="app" class="scroll-mt-6">
+        <div class="settings-sec">
+          <div><h2 class="h2">{{ f.t("settings.app.title") }}</h2><p class="settings-d">{{ f.t("settings.app.desc") }}</p></div>
+          <div data-pwa>
+            <div data-pwa-state="altro" class="flex items-center gap-3">
+              {% call app_icon() %}{% endcall %}
+              <div class="flex flex-col gap-0.5"><b>Nutreek</b><span class="text-[12.5px] text-muted">{{ f.t("settings.app.generic") }}</span></div>
+            </div>
+            <div data-pwa-state="prompt" class="hidden flex flex-col gap-3">
+              <div class="flex items-center gap-3">
+                {% call app_icon() %}{% endcall %}
+                <div class="flex flex-col gap-0.5"><b>Nutreek</b><span class="text-[12.5px] text-muted">{{ f.t("settings.app.prompt_text") }}</span></div>
+              </div>
+              <button type="button" class="btn-primary self-start" data-pwa-install>{% call ui::icon_sm("i-download") %}{% endcall %}{{ f.t("settings.app.install") }}</button>
+            </div>
+            <div data-pwa-state="ios" class="hidden flex flex-col gap-3">
+              <div class="flex items-center gap-3">
+                {% call app_icon() %}{% endcall %}
+                <div class="flex flex-col gap-0.5"><b>Nutreek</b><span class="text-[12.5px] text-muted">{{ f.t("settings.app.ios_text") }}</span></div>
+              </div>
+              <ol class="flex flex-col gap-2.5">
+                <li class="flex items-center gap-2.5"><span class="step-n">1</span><span>{{ f.t("settings.app.ios_1_pre") }} <span class="kbd">{% call ui::icon_sm("i-share") %}{% endcall %}{{ f.t("settings.app.ios_1_key") }}</span> {{ f.t("settings.app.ios_1_post") }}</span></li>
+                <li class="flex items-center gap-2.5"><span class="step-n">2</span><span>{{ f.t("settings.app.ios_2_pre") }} <span class="kbd">{% call ui::icon_sm("i-square-plus") %}{% endcall %}{{ f.t("settings.app.ios_2_key") }}</span></span></li>
+                <li class="flex items-center gap-2.5"><span class="step-n">3</span><span>{{ f.t("settings.app.ios_3_pre") }} <b>{{ f.t("settings.app.ios_3_key") }}</b></span></li>
+              </ol>
+            </div>
+            <div data-pwa-state="installata" class="hidden flex items-center gap-3">
+              {% call app_icon() %}{% endcall %}
+              <div class="flex flex-col gap-0.5"><b>{{ f.t("settings.app.installed_title") }}</b><span class="text-[12.5px] text-muted">{{ f.t("settings.app.installed_text") }}</span></div>
+            </div>
+            <div data-pwa-state="http" class="hidden flex items-start gap-3">
+              <span class="thumb">{% call ui::icon_sm("i-lock") %}{% endcall %}</span>
+              <div class="flex flex-col gap-0.5"><b>{{ f.t("settings.app.https_title") }}</b><span class="text-[12.5px] text-muted">{{ f.t("settings.app.https_text") }}</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if section == "orari" %}
+<script>
+(function () {
+  var dlg = document.getElementById("mt-dialog");
+  if (!dlg || !dlg.showModal) return;
+  var name = dlg.querySelector("[data-mt-name]"), start = dlg.querySelector("[data-mt-start]"), end = dlg.querySelector("[data-mt-end]");
+  function open(d) {
+    var edit = d && d.name;
+    dlg.querySelector("[data-mt-title]").textContent = edit ? dlg.dataset.titleEdit.replace("{name}", d.name) : dlg.dataset.titleAdd;
+    name.value = edit ? d.name : "";
+    name.readOnly = !!edit;
+    start.value = edit ? d.start : "";
+    end.value = edit ? d.end : "";
+    dlg.showModal();
+    (edit ? start : name).focus();
+  }
+  document.addEventListener("click", function (e) {
+    var el = e.target.closest("[data-mt-edit], [data-mt-add]");
+    if (!el) return;
+    open(el.hasAttribute("data-mt-edit") ? { name: el.dataset.name, start: el.dataset.start, end: el.dataset.end } : null);
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}
+{% macro app_icon() %}<span class="app-icon" aria-hidden="true"><svg class="w-[30px] h-[30px]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-leaf"/></svg></span>{% endmacro %}

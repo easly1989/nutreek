@@ -238,7 +238,7 @@ async fn check(guard: Guard, app: &App, req: &mut Request) -> Result<(), Respons
     }
 }
 
-fn is_owner(app: &App, user: &User) -> bool {
+pub(crate) fn is_owner(app: &App, user: &User) -> bool {
     premium::is_owner(&user.email, &app.settings.owner_email)
 }
 
