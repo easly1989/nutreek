@@ -4,7 +4,9 @@ use nutreek_domain::mfa;
 use nutreek_domain::sealed::SecretBox;
 
 use super::account::say;
+use super::recovery::{refuse, wait_over};
 use super::*;
+use crate::mail::tests::{Log, broken, mails, working};
 
 pub(super) const RECOVERY: [&str; 2] = ["aaaaa-22222", "bbbbb-33333"];
 /// Never right, and never by chance: it is too short.
@@ -87,7 +89,7 @@ async fn a_code_after_the_password() {
     assert_eq!(form.status, 200);
     assert!(form.body.contains("name=\"method\" value=\"totp\""));
     assert!(form.body.contains("/login/2fa?m=recovery"));
-    assert!(!form.body.contains("/login/2fa/email"), "not built yet");
+    assert!(!form.body.contains("/login/2fa/email"), "it is off");
     let other = browser.get("/login/2fa?m=recovery").await;
     assert!(other.body.contains("name=\"method\" value=\"recovery\""));
     assert!(other.body.contains("/login/2fa?m=totp"));
@@ -136,7 +138,8 @@ async fn a_recovery_code() {
     assert!(!again.is_in().await);
 }
 
-/// Only the code by email, which is not built yet, or an app whose secret cannot be read (DV-86).
+/// Only the code by email, when the mail server is gone (DV-111), or an app whose secret cannot be read
+/// (DV-86).
 #[tokio::test]
 async fn a_recovery_code_is_the_only_way() {
     let other_key = SecretBox::new(&"6b".repeat(32)).unwrap();
@@ -147,7 +150,6 @@ async fn a_recovery_code_is_the_only_way() {
     ] {
         let (_dir, app, ada) = site(Settings {
             secret,
-            mail: true,
             ..Settings::default()
         });
         turn_on(&app, ada);
@@ -262,6 +264,8 @@ async fn a_step_that_ended() {
         });
         let page = browser.get("/login/2fa").await;
         assert_eq!((page.status, &*page.location), (303, "/login"), "{case}");
+        let page = browser.post("/login/2fa/email", &[]).await;
+        assert_eq!((page.status, &*page.location), (303, "/login"), "{case}");
         let page = give(&mut browser, "recovery", RECOVERY[0]).await;
         assert_eq!((page.status, &*page.location), (303, "/login"), "{case}");
         assert!(!browser.is_in().await, "{case}");
@@ -360,4 +364,256 @@ async fn another_account_over_a_step() {
     let page = tablet.get("/settings/account").await;
     assert!(page.body.contains("bea@example.com"));
     assert_eq!(codes_left(&app, ada), 2);
+}
+
+/// Turns the code by email on, beside the app when that is on.
+fn email_on(app: &App, user: UserId) {
+    write(app, |tx| two_factor::set_email_on(tx, user, true));
+}
+
+/// The code of the last mail.
+pub(super) fn mailed(log: &Log) -> String {
+    let text = mails(log).pop().expect("a mail").text;
+    let code = text
+        .split_whitespace()
+        .find(|w| w.len() == 6 && w.parse::<u32>().is_ok());
+    code.expect("a code").to_owned()
+}
+
+async fn with_mail() -> (Settings, Log) {
+    let (mailer, log) = working().await;
+    let settings = Settings {
+        mail: Some(mailer),
+        ..with_key()
+    };
+    (settings, log)
+}
+
+#[tokio::test]
+async fn a_code_by_email() {
+    let (settings, log) = with_mail().await;
+    let (_dir, app, ada) = site(settings);
+    email_on(&app, ada);
+    let mut browser = Browser::new(&app);
+    let page = browser.login("ada@example.com", PASSWORD).await;
+    assert_eq!((page.status, &*page.location), (303, "/login/2fa?m=email"));
+    assert!(page.sets("nutreek_device").is_none(), "nobody is in yet");
+    let sent = mails(&log);
+    let code = mailed(&log);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].to, "ada@example.com");
+    // The account has no language: English, whatever the browser asks for.
+    assert_eq!(sent[0].subject, say("mail.code.subject"));
+    let want = format!(
+        "Hi Ada,\n\n{} {code}\n\n{}\n",
+        i18n::t(Lang::En, "mail.code.intro"),
+        i18n::t(Lang::En, "mail.code.expiry")
+    );
+    assert_eq!(sent[0].text, want);
+    assert!(sent[0].html.contains(&format!(">{code}</p>")));
+    let stored = methods(&app, ada);
+    assert_ne!(stored.email_code_hash, code);
+    assert_eq!(stored.email_code_salt.len(), 24);
+    assert_eq!(stored.email_code_expires - stored.email_code_sent, 600);
+
+    for path in ["/login/2fa", "/login/2fa?m=email", "/login/2fa?m=totp"] {
+        let page = browser.get(path).await;
+        assert!(
+            page.body.contains("name=\"method\" value=\"email\""),
+            "{path}"
+        );
+        assert!(page.body.contains("a***@example.com"));
+        assert!(!page.body.contains("ada@example.com"));
+        assert!(page.body.contains("action=\"/login/2fa/email\""));
+        assert!(!page.body.contains("/login/2fa?m=totp"), "there is no app");
+    }
+    let page = give(&mut browser, "email", WRONG).await;
+    assert_eq!((page.status, page.error()), (401, &*wrong_code(4)));
+    let typed = format!(" {} {} ", &code[..3], &code[3..]);
+    let page = give(&mut browser, "email", &typed).await;
+    assert_eq!((page.status, &*page.location), (303, "/"));
+    assert!(page.sets("nutreek_device").is_some());
+    assert!(browser.is_in().await);
+
+    // Once. Within a minute the next sign-in has no other code: that one is spent, so it gets one.
+    let mut desk = Browser::new(&app);
+    desk.login("ada@example.com", PASSWORD).await;
+    assert_eq!(mails(&log).len(), 2);
+    assert_eq!(give(&mut desk, "email", &code).await.status, 401);
+    // After ten minutes it is worth nothing.
+    let code = mailed(&log);
+    write(&app, |tx| {
+        let sql = "UPDATE user_2fa SET email_code_expires = email_code_expires - 600";
+        Ok(tx.execute(sql, [])?)
+    });
+    assert_eq!(give(&mut desk, "email", &code).await.status, 401);
+    assert!(!desk.is_in().await);
+}
+
+/// With the app on, a code goes only to who asks, and not again within a minute.
+#[tokio::test]
+async fn another_code_by_email() {
+    let (settings, log) = with_mail().await;
+    let (_dir, app, ada) = site(settings);
+    turn_on(&app, ada);
+    email_on(&app, ada);
+    write(&app, |tx| users::set_locale(tx, ada, "it"));
+    let mut browser = asked(&app).await;
+    assert!(mails(&log).is_empty());
+    let page = browser.get("/login/2fa?m=recovery").await;
+    assert!(page.body.contains("action=\"/login/2fa/email\""));
+    let again = async |browser: &mut Browser<'_>| {
+        let page = browser.post("/login/2fa/email", &[]).await;
+        assert_eq!(page.status, 303);
+        page.location
+    };
+    const SENT: &str = "/login/2fa?m=email&sent=1";
+    for _ in 0..2 {
+        assert_eq!(again(&mut browser).await, SENT);
+        assert_eq!(mails(&log).len(), 1);
+    }
+    assert_eq!(
+        mails(&log)[0].subject,
+        i18n::t(Lang::It, "mail.code.subject")
+    );
+    let page = browser.get(SENT).await;
+    assert!(page.body.contains(&say("security.mfa.sent")));
+    assert!(page.body.contains("href=\"/login/2fa?m=totp\""));
+    let first = mailed(&log);
+    write(&app, |tx| {
+        let sql = "UPDATE user_2fa SET email_code_sent = email_code_sent - 60";
+        Ok(tx.execute(sql, [])?)
+    });
+    again(&mut browser).await;
+    assert_eq!(mails(&log).len(), 2);
+    let second = mailed(&log);
+    if first != second {
+        assert_eq!(give(&mut browser, "email", &first).await.status, 401);
+    }
+    // One of the email is none of the app.
+    assert_eq!(give(&mut browser, "totp", &second).await.status, 401);
+    assert_eq!(give(&mut browser, "email", &second).await.status, 303);
+
+    // Nobody waits, or the email is off: nothing goes out.
+    assert_eq!(again(&mut browser).await, "/login");
+    write(&app, |tx| two_factor::set_email_on(tx, ada, false));
+    let mut other = asked(&app).await;
+    assert_eq!(again(&mut other).await, "/login/2fa");
+    email_on(&app, ada);
+    other.ip = [192, 0, 2, 0];
+    for _ in 0..10 {
+        let ip = [192, 0, 2, 1].into();
+        assert!(app.limits.second_step.allow(ip, Instant::now()));
+    }
+    assert_eq!(again(&mut other).await, "/login/2fa", "too many");
+    assert_eq!(mails(&log).len(), 2);
+}
+
+/// DV-111: the code by email is the way that works.
+#[tokio::test]
+async fn an_app_that_cannot_be_read_beside_the_email() {
+    let (mailer, log) = working().await;
+    let (_dir, app, ada) = site(Settings {
+        mail: Some(mailer),
+        ..Settings::default() // no key
+    });
+    turn_on(&app, ada);
+    email_on(&app, ada);
+    let mut browser = Browser::new(&app);
+    let page = browser.login("ada@example.com", PASSWORD).await;
+    assert_eq!(page.location, "/login/2fa?m=email");
+    let page = browser.get("/login/2fa?m=totp").await;
+    assert!(!page.body.contains("/login/2fa?m=totp"));
+    let page = give(&mut browser, "email", &mailed(&log)).await;
+    assert_eq!((page.status, &*page.location), (303, "/"));
+}
+
+/// DV-110 and DV-112: the page says that no mail went, and the next one does not have to wait.
+#[tokio::test]
+async fn a_code_that_was_not_mailed() {
+    for mailer in [broken(), working().await.0] {
+        let (_dir, app, ada) = site(Settings {
+            mail: Some(mailer),
+            ..Settings::default()
+        });
+        refuse(&app, ada);
+        email_on(&app, ada);
+        let codes = [("salt".to_owned(), RECOVERY[0].to_owned())];
+        write(&app, |tx| {
+            two_factor::replace_recovery_codes(tx, ada, &codes)
+        });
+        let mut browser = Browser::new(&app);
+        let failed = "/login/2fa?m=email&sent=0";
+        let page = browser.login("refused@example.com", PASSWORD).await;
+        assert_eq!((page.status, &*page.location), (303, failed));
+        let first = methods(&app, ada);
+        assert_eq!(first.email_code_sent, 0);
+        let page = browser.get(failed).await;
+        assert_eq!(page.error(), say("security.mfa.not_sent"));
+        assert!(
+            !page.body.contains("r***@example.com"),
+            "nobody wrote there"
+        );
+        assert_eq!(browser.post("/login/2fa/email", &[]).await.location, failed);
+        let second = methods(&app, ada);
+        assert_ne!(
+            first.email_code_salt, second.email_code_salt,
+            "it tried again"
+        );
+        // The other way in goes on.
+        assert_eq!(
+            give(&mut browser, "recovery", RECOVERY[0]).await.status,
+            303
+        );
+    }
+}
+
+/// The request does not wait for a silent mail server for ever.
+#[tokio::test]
+async fn a_mail_server_that_says_nothing() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mailer = crate::mail::tests::at(listener.local_addr().unwrap().port());
+    let (_dir, app, ada) = site(Settings {
+        mail: Some(mailer.clone()),
+        ..Settings::default()
+    });
+    email_on(&app, ada);
+    let mut browser = Browser::new(&app);
+    let start = tokio::time::Instant::now();
+    let page = browser.login("ada@example.com", PASSWORD);
+    let silent = async {
+        let _open = listener.accept().await.unwrap();
+        wait_over().await;
+        std::future::pending::<()>().await
+    };
+    let page = tokio::select! { page = page => page, () = silent => unreachable!() };
+    assert_eq!(page.location, "/login/2fa?m=email&sent=0");
+    assert!((25..40).contains(&start.elapsed().as_secs()));
+    assert!(mailer.is_down(), "for the message of DV-107");
+}
+
+/// Who leaves while the code is being mailed finds no code that never went.
+#[tokio::test]
+async fn a_client_that_leaves_during_the_mail() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mailer = crate::mail::tests::at(listener.local_addr().unwrap().port());
+    let (_dir, app, ada) = site(Settings {
+        mail: Some(mailer.clone()),
+        ..Settings::default()
+    });
+    email_on(&app, ada);
+    let mut browser = Browser::new(&app);
+    let _open = tokio::select! {
+        _ = browser.login("ada@example.com", PASSWORD) => unreachable!(),
+        open = listener.accept() => open.unwrap(),
+    };
+    assert_ne!(methods(&app, ada).email_code_sent, 0);
+    wait_over().await;
+    let undone = async {
+        while methods(&app, ada).email_code_sent != 0 {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    };
+    timeout(Duration::from_secs(300), undone).await.unwrap();
+    assert!(mailer.is_down());
 }

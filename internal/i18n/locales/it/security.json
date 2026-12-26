@@ -48,6 +48,7 @@
   "security.mfa.use_app": "Torno al codice dell'app",
   "security.mfa.resend": "Rimanda il codice",
   "security.mfa.sent": "Abbiamo mandato un nuovo codice.",
+  "security.mfa.not_sent": "Non siamo riusciti a mandare l'email. Riprova tra poco.",
   "security.mfa.err_code": "Il codice non è giusto. Ti restano {{.Left}} tentativi.",
   "security.mfa.err_locked": "Troppi codici sbagliati. Riprova tra qualche minuto.",
   "security.row.passkeys": "Passkey",

@@ -76,7 +76,8 @@ pub fn still_in(
 
 /// Starts the session `hash` of an account and gives the seconds it lasts. The one the browser had,
 /// `old`, ends: a token known before the sign-in is worth nothing after it. Its data goes on in the
-/// new one, but not that of another account (DV-75) nor a second step that waits for its code (DV-84).
+/// new one, but not that of another account (DV-75), a second step that waits for its code (DV-84) nor
+/// the link for a new password that was opened in it (DV-71).
 /// A change of the password does the same (DV-79).
 pub fn sign_in(
     tx: &Write<'_>,
@@ -87,6 +88,18 @@ pub fn sign_in(
     now: Timestamp,
 ) -> Result<i64> {
     start(tx, old, hash, Some(user), stamp, now, LIFETIME)
+}
+
+/// Gives the session `old` of an account the token `hash` and the seconds it still lasts. Nobody proved
+/// anything, so its end stays where the sign-in put it. A second step and an opened link do not go on.
+/// `None`: it had ended.
+pub fn rotate(tx: &Write<'_>, old: &str, hash: &str, now: Timestamp) -> Result<Option<i64>> {
+    let sql = "UPDATE user_sessions SET token_hash = ?, expires_at = min(deadline, ?),
+                   data = json_remove(data, '$.second_step', '$.reset')
+               WHERE token_hash = ? AND expires_at > ? RETURNING expires_at";
+    let (idle, now) = ((now + IDLE).as_second(), now.as_second());
+    let end: Option<i64> = first(tx, sql, params![hash, idle, old, now], |r| r.get(0))?;
+    Ok(end.map(|end| end - now))
 }
 
 /// Starts the short session `hash` of nobody, for a visitor with something to [`put`] in it, and gives the
@@ -147,7 +160,7 @@ fn start(
     let user = user.map(UserId::get);
     let sql = "DELETE FROM user_sessions WHERE token_hash = ?
                RETURNING iif(expires_at > ? AND (user_id IS NULL OR user_id = ?),
-                             json_remove(data, '$.second_step'), '{}')";
+                             json_remove(data, '$.second_step', '$.reset'), '{}')";
     let found = params![old, now.as_second(), user];
     let data: Option<String> = first(tx, sql, found, |r| r.get(0))?;
     let deadline = (now + lifetime).as_second();
@@ -175,10 +188,15 @@ pub fn put(tx: &Write<'_>, hash: &str, key: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
-/// What [`put`] kept, which is gone afterwards.
-pub fn take(tx: &Write<'_>, hash: &str, key: &str) -> Result<Option<String>> {
+/// What [`put`] kept.
+pub fn peek(c: &Connection, hash: &str, key: &str) -> Result<Option<String>> {
     let sql = "SELECT json_extract(data, '$.' || ?) FROM user_sessions WHERE token_hash = ?";
-    let value: Option<String> = first(tx, sql, [key, hash], |r| r.get(0))?.flatten();
+    Ok(first(c, sql, [key, hash], |r| r.get(0))?.flatten())
+}
+
+/// The same, which is gone afterwards.
+pub fn take(tx: &Write<'_>, hash: &str, key: &str) -> Result<Option<String>> {
+    let value = peek(tx, hash, key)?;
     if value.is_some() {
         let sql =
             "UPDATE user_sessions SET data = json_remove(data, '$.' || ?) WHERE token_hash = ?";

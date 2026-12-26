@@ -13,7 +13,7 @@ use tokio_rustls::TlsAcceptor;
 use super::*;
 use crate::egress::tests::{certificate, dns, only_public};
 
-type Log = Arc<Mutex<String>>;
+pub(crate) type Log = Arc<Mutex<String>>;
 
 /// What the server offers beside a sign-in.
 const STARTTLS: &str = "250-STARTTLS\r\n";
@@ -50,6 +50,7 @@ async fn talk<S: AsyncRead + AsyncWrite + Unpin>(
                 data = true;
                 "354 go\r\n"
             }
+            "RCPT" if line.contains("refused") => "550 no\r\n",
             "QUIT" => "221 bye\r\n",
             _ => "250 ok\r\n",
         };
@@ -62,6 +63,15 @@ async fn talk<S: AsyncRead + AsyncWrite + Unpin>(
 /// Returns the port and what the clients said.
 async fn sink(security: Security, offer: &'static str, tls: TlsAcceptor) -> (u16, Log) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    sink_at(listener, security, offer, tls)
+}
+
+fn sink_at(
+    listener: TcpListener,
+    security: Security,
+    offer: &'static str,
+    tls: TlsAcceptor,
+) -> (u16, Log) {
     let (port, log) = (listener.local_addr().unwrap().port(), Log::default());
     let out = log.clone();
     tokio::spawn(async move {
@@ -99,9 +109,51 @@ fn smtp(security: Security, port: u16, host: &str) -> Smtp {
     }
 }
 
+/// For the tests of the pages: a server that takes every mail but those to an address with "refused".
+pub(crate) async fn working() -> (Arc<Mailer>, Log) {
+    let (_, acceptor) = certificate("mail.test", 2999);
+    let (port, log) = sink(Security::None, "", acceptor).await;
+    (at(port), log)
+}
+
+pub(crate) fn at(port: u16) -> Arc<Mailer> {
+    let mailer = Mailer::new(smtp(Security::None, port, "localhost"), way_out(vec![]));
+    mailer.unwrap().into()
+}
+
+/// Nobody listens there.
+pub(crate) fn broken() -> Arc<Mailer> {
+    at(9)
+}
+
+pub(crate) struct Mail {
+    pub to: String,
+    pub subject: String,
+    pub text: String,
+    pub html: String,
+}
+
+/// The mails that the server took, the first one first.
+pub(crate) fn mails(log: &Log) -> Vec<Mail> {
+    let log = log.lock().unwrap().clone();
+    let mails = log.split("DATA\r\n").skip(1).map(|rest| {
+        let mail = rest.split("\r\n.\r\n").next().unwrap();
+        let mut parts = content(&mail.replace("\r\n..", "\r\n.")).into_iter();
+        let mut head = parts.next().unwrap().0;
+        let mut text = || parts.next().unwrap().1.replace("\r\n", "\n");
+        Mail {
+            to: head.remove("to").unwrap(),
+            subject: head.remove("subject").unwrap(),
+            text: text(),
+            html: text(),
+        }
+    });
+    mails.collect()
+}
+
 async fn send(smtp: Smtp, egress: &Egress) -> std::result::Result<(), String> {
     let mailer = Mailer::new(smtp, egress.clone()).unwrap();
-    let sent = mailer.send("zoe@example.com", "Ciao", "Ciao", "<p>Ciao</p>");
+    let sent = mailer.send(LIMIT, "zoe@example.com", "Ciao", "Ciao", "<p>Ciao</p>");
     sent.await.map_err(|e| e.to_string())
 }
 
@@ -180,7 +232,7 @@ async fn says_what_go_says() {
                 <p>Ciao Zoë, è più facile così</p></body></html>";
     let subject = "Reimposta la password di Nutreek: è più facile di così, perché basta un clic";
     mailer
-        .send("zoe@example.com", subject, text, html)
+        .send(LIMIT, "zoe@example.com", subject, text, html)
         .await
         .unwrap();
 
@@ -323,6 +375,42 @@ async fn a_silent_server() {
     assert!((40..50).contains(&start.elapsed().as_secs()));
 }
 
+/// Only what comes before the addresses says that the server is down, and only for a while.
+#[tokio::test]
+async fn when_mail_is_down() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = listener.local_addr().unwrap();
+    drop(listener);
+    let smtp = smtp(Security::None, at.port(), "localhost");
+    let mailer = Mailer::new(smtp, way_out(vec![])).unwrap();
+    assert!(!mailer.is_down(), "nobody tried");
+    assert!(
+        mailer
+            .send(LIMIT, "a@example.com", "x", "", "")
+            .await
+            .is_err()
+    );
+    assert!(mailer.is_down());
+
+    let (_, acceptor) = certificate("mail.test", 2999);
+    let listener = TcpListener::bind(at).await.unwrap();
+    sink_at(listener, Security::None, "", acceptor);
+    let refused = mailer.send(LIMIT, "refused@example.com", "x", "", "").await;
+    assert!(refused.unwrap_err().to_string().contains("550"));
+    assert!(
+        !mailer.is_down(),
+        "the server answers: the address is the reason"
+    );
+
+    tokio::time::pause();
+    let late = mailer.open(Instant::now() - Duration::from_secs(1)).await;
+    assert!(late.is_err() && mailer.is_down(), "it takes too long");
+    tokio::time::advance(DOWN - Duration::from_secs(1)).await;
+    assert!(mailer.is_down());
+    tokio::time::advance(Duration::from_secs(1)).await;
+    assert!(!mailer.is_down());
+}
+
 #[tokio::test]
 async fn addresses() {
     let (_, acceptor) = certificate("mail.test", 2999);
@@ -359,14 +447,14 @@ async fn addresses() {
         ("perché@example.com", "x"),
     ] {
         assert!(
-            mailer.send(to, subject, "", "").await.is_err(),
+            mailer.send(LIMIT, to, subject, "", "").await.is_err(),
             "{to} {subject}"
         );
     }
     assert!(!log.lock().unwrap().contains("MAIL"));
     // What Go let in at registration.
     mailer
-        .send("Zoë <zoe@example.com>", "x", "", "")
+        .send(LIMIT, "Zoë <zoe@example.com>", "x", "", "")
         .await
         .unwrap();
     assert!(
@@ -378,7 +466,7 @@ async fn addresses() {
     let (port, log) = sink(Security::None, UTF8, acceptor).await;
     let mailer = with(port, "nutreek@example.com").unwrap();
     mailer
-        .send("perché@example.com", "x", "", "")
+        .send(LIMIT, "perché@example.com", "x", "", "")
         .await
         .unwrap();
     assert!(

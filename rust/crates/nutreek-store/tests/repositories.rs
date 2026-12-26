@@ -1095,6 +1095,15 @@ fn sign_in_secrets_are_used_once() {
         );
         assert_eq!(password_resets::consume(tx, "two", now)?, alice);
         assert!(password_resets::consume(tx, "two", now).is_err());
+        for user in [alice, bob] {
+            let link = format!("of {}", user.get());
+            password_resets::create(tx, user, &link, now, hour, gap)?;
+        }
+        users::set_password(tx, alice, "new")?;
+        for (user, works) in [(alice, false), (bob, true)] {
+            let link = format!("of {}", user.get());
+            assert_eq!(password_resets::is_valid(tx, &link, now)?, works, "DV-83");
+        }
 
         identities::link(tx, alice, "https://id.example", "s1")?;
         assert_eq!(identities::user(tx, "https://id.example", "s1")?, alice);
@@ -1121,6 +1130,12 @@ fn sign_in_secrets_are_used_once() {
         assert_eq!(two_factor::get(tx, alice)?.failed, 1);
 
         two_factor::store_email_code(tx, alice, "salt", "123456", after(600), now)?;
+        let sent = two_factor::get(tx, alice)?;
+        assert!(sent.has_new_email_code(after(59)) && !sent.has_new_email_code(after(60)));
+        two_factor::email_code_failed(tx, alice, "another")?;
+        assert!(two_factor::get(tx, alice)?.has_new_email_code(now));
+        two_factor::email_code_failed(tx, alice, "salt")?;
+        assert!(!two_factor::get(tx, alice)?.has_new_email_code(now));
         assert!(!two_factor::use_email_code(
             tx,
             alice,

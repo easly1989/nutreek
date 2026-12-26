@@ -98,6 +98,10 @@ fn a_sign_in_changes_the_token_and_keeps_the_data() {
     let done = db.write_blocking(|tx| {
         sessions::sign_in(tx, None, "first", alice, "a", at(0))?;
         sessions::put(tx, "first", "flash", "\"perché\"?")?;
+        for _ in 0..2 {
+            let kept = sessions::peek(tx, "first", "flash")?;
+            assert_eq!(kept.as_deref(), Some("\"perché\"?"));
+        }
         sessions::sign_in(tx, Some("first"), "second", alice, "a", at(DAY))?;
         assert!(
             sessions::get(tx, "first", at(DAY))?.is_none(),
@@ -153,6 +157,7 @@ fn a_second_step_waits_ten_minutes_for_one_account() {
         // The data of nobody yet goes on, and nobody is signed in.
         sessions::ask_second_step(tx, None, "first", alice, &a, at(0))?;
         sessions::put(tx, "first", "flash", "of nobody")?;
+        sessions::put(tx, "first", "reset", "a link")?;
         assert_eq!(sessions::get(tx, "first", at(1))?.unwrap().user, None);
         assert_eq!(who("first", 600), Some(alice.get()));
         assert_eq!(who("first", 601), None);
@@ -162,6 +167,7 @@ fn a_second_step_waits_ten_minutes_for_one_account() {
             (None, Some(bob.get()))
         );
         assert_eq!(who("second", 1501), None);
+        assert_eq!(sessions::peek(tx, "second", "reset")?, None);
         // With another stamp it is not the password they gave.
         sessions::ask_second_step(tx, None, "stale", alice, "x", at(900))?;
         assert_eq!(who("stale", 900), None);

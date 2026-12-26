@@ -5,8 +5,11 @@ use nutreek_domain::mfa;
 use nutreek_domain::sealed::SecretBox;
 
 use super::account::{hash, say, signed_in};
-use super::second_step::{RECOVERY, WRONG, codes_left, methods, sealer, step, turn_on, with_key};
+use super::second_step::{
+    RECOVERY, WRONG, codes_left, mailed, methods, sealer, step, turn_on, with_key,
+};
 use super::*;
+use crate::mail::tests::{broken, mails, working};
 
 const PAGE: &str = "/settings/sicurezza";
 const SCAN: &str = "/settings/security/totp";
@@ -199,20 +202,140 @@ async fn too_many_codes_from_an_address() {
     shown(&confirm(&mut browser, &code, PASSWORD).await);
 }
 
-/// DV-91: the row says what the code by email is, without a form for it.
+const EMAIL: &str = "/settings/security/email";
+const START: &str = "/settings/security/email/start";
+const CONFIRM_EMAIL: &str = "/settings/security/email/confirm";
+const DISABLE_EMAIL: &str = "/settings/security/email/disable";
+
 #[tokio::test]
-async fn with_a_mail_server() {
-    let (_dir, app, _) = site(Settings {
-        mail: true,
-        passkeys: Some(super::passkeys::with()),
+async fn the_code_by_email() {
+    let (mailer, log) = working().await;
+    let (_dir, app, ada) = site(Settings {
+        mail: Some(mailer),
         ..with_key()
     });
-    let page = signed_in(&app).await.get(PAGE).await;
+    let mut browser = signed_in(&app).await;
+    let page = browser.get(PAGE).await;
     assert!(page.body.contains(&say("security.row.email_desc")));
     assert!(!page.body.contains(&say("security.need_mail")));
-    let off = format!("<span class=\"chip\">{}</span>", say("security.off"));
-    assert_eq!(page.body.matches(&off).count(), 1);
-    assert!(!page.body.contains("/settings/security/email"));
+    assert!(page.body.contains(&format!("action=\"{START}\"")));
+    assert!(!page.body.contains(DISABLE_EMAIL));
+
+    // Twice within a minute is one mail.
+    for _ in 0..2 {
+        let page = browser.post(START, &[]).await;
+        assert_eq!((page.status, &*page.location), (303, EMAIL));
+    }
+    assert_eq!(mails(&log).len(), 1);
+    let page = browser.get(EMAIL).await;
+    assert_eq!((page.status, page.error()), (200, ""));
+    assert!(page.body.contains("ada@example.com"));
+    let code = mailed(&log);
+    let err = say("security.totp.err_code");
+    for (code, password) in [(WRONG, PASSWORD), (&*code, "wrong")] {
+        let form = [("code", code), ("password", password)];
+        let page = browser.post(CONFIRM_EMAIL, &form).await;
+        assert_eq!((page.status, page.error()), (422, &*err), "{password}");
+        assert!(!methods(&app, ada).is_on());
+    }
+    let form = [("code", &*code), ("password", PASSWORD)];
+    let mut phone = signed_in(&app).await;
+    let mut copy = Browser::new(&app);
+    copy.cookies = browser.cookies.clone();
+    assert!(copy.is_in().await);
+    let page = browser.post(CONFIRM_EMAIL, &form).await;
+    let codes = shown(&page);
+    assert!(page.sets("nutreek_session").is_some());
+    assert!(!copy.is_in().await, "the old cookie of this browser");
+    assert!(!phone.is_in().await, "the other sessions end (DV-115)");
+    assert!(browser.is_in().await, "this session goes on");
+    let now = methods(&app, ada);
+    assert!(
+        now.email_on && now.email_code_hash.is_empty(),
+        "it is spent"
+    );
+    assert_eq!(codes_left(&app, ada), 10);
+
+    // Already on: no other mail, and the code is worth nothing now.
+    assert_eq!(browser.post(START, &[]).await.location, EMAIL);
+    assert_eq!(mails(&log).len(), 1);
+    assert_eq!(browser.post(CONFIRM_EMAIL, &form).await.status, 422);
+
+    went_back(&browser.post(DISABLE_EMAIL, &[("password", "wrong")]).await);
+    let page = browser.get(PAGE).await;
+    assert!(page.body.contains(&say("security.flash.err_password")));
+    assert!(page.body.contains(DISABLE_EMAIL));
+    assert!(methods(&app, ada).email_on);
+    assert!(lets_in(&app, &codes[0]).await);
+    let mut other = Browser::new(&app);
+    other.login("ada@example.com", PASSWORD).await;
+    let form = [("method", "email"), ("code", &*mailed(&log))];
+    assert_eq!(other.post("/login/2fa", &form).await.location, "/");
+    went_back(&other.post(DISABLE_EMAIL, &RIGHT).await);
+    assert!(!methods(&app, ada).is_on());
+    assert_eq!(codes_left(&app, ada), 0, "they go with the last method");
+}
+
+/// DV-116: turning the email off and on does not send mails one after the other to an address that
+/// somebody else may have registered.
+#[tokio::test]
+async fn turning_the_email_off_does_not_hurry_the_next_mail() {
+    let (mailer, log) = working().await;
+    let (_dir, app, _) = site(Settings {
+        mail: Some(mailer),
+        ..with_key()
+    });
+    let mut browser = signed_in(&app).await;
+    assert_eq!(browser.post(START, &[]).await.location, EMAIL);
+    for _ in 0..3 {
+        went_back(&browser.post(DISABLE_EMAIL, &RIGHT).await);
+        let page = browser.post(START, &[]).await;
+        assert_eq!(page.location, "/settings/security/email?sent=0");
+        assert_eq!(mails(&log).len(), 1);
+    }
+    write(&app, |tx| {
+        let sql = "UPDATE user_2fa SET email_code_sent = email_code_sent - 60";
+        Ok(tx.execute(sql, [])?)
+    });
+    assert_eq!(browser.post(START, &[]).await.location, EMAIL);
+    assert_eq!(mails(&log).len(), 2);
+}
+
+/// DV-110: nobody is told of a mail that did not go.
+#[tokio::test]
+async fn a_code_by_email_that_failed() {
+    let (_dir, app, _) = site(Settings {
+        mail: Some(broken()),
+        ..with_key()
+    });
+    let mut browser = signed_in(&app).await;
+    let failed = "/settings/security/email?sent=0";
+    assert_eq!(browser.post(START, &[]).await.location, failed);
+    let page = browser.get(failed).await;
+    assert_eq!(page.error(), say("security.mfa.not_sent"));
+    assert!(!page.body.contains("ada@example.com"), "nobody wrote there");
+
+    // Too many: nothing goes either.
+    for _ in 0..10 {
+        let ip = [192, 0, 2, 1].into();
+        assert!(app.limits.second_step.allow(ip, Instant::now()));
+    }
+    browser.ip = [192, 0, 2, 0];
+    assert_eq!(browser.post(START, &[]).await.location, failed);
+}
+
+#[tokio::test]
+async fn without_a_mail_server() {
+    let (_dir, app, ada) = site(with_key());
+    let mut browser = signed_in(&app).await;
+    went_back(&browser.get(EMAIL).await);
+    for path in [START, CONFIRM_EMAIL] {
+        went_back(&browser.post(path, &RIGHT).await);
+    }
+    // What is on can still be turned off.
+    write(&app, |tx| two_factor::set_email_on(tx, ada, true));
+    went_back(&browser.post(DISABLE_EMAIL, &RIGHT).await);
+    assert!(!methods(&app, ada).is_on());
 }
 
 /// The codes of a method that was on before stay, and are not shown again.
@@ -231,7 +354,7 @@ async fn a_second_method() {
     browser.post("/login/2fa", &form).await;
     let page = browser.get(PAGE).await;
     assert!(page.body.contains(&say("security.row.email_desc")));
-    assert!(!page.body.contains("/settings/security/email"), "not built");
+    assert!(page.body.contains(DISABLE_EMAIL));
     let key = key(&browser.get(SCAN).await);
     let mut copy = Browser::new(&app);
     copy.cookies = browser.cookies.clone();

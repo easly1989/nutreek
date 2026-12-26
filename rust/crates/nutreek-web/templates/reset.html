@@ -1,0 +1,12 @@
+<div class="auth-box">
+  <div class="text-center">
+    <h1 class="h1">{{ f.t("auth.reset.title") }}</h1>
+    <p class="text-muted mt-1">{{ f.t("auth.reset.subtitle") }}</p>
+  </div>
+  {% if !error.is_empty() %}<p role="alert" class="rounded-xl bg-danger-soft text-danger px-4 py-2.5">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ action|url }}" class="card">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">{% if !mark.is_empty() %}<input type="hidden" name="link" value="{{ mark }}">{% endif %}
+    <label class="lab">{{ f.t("auth.reset.title") }}<span class="field-pw"><input id="password" name="password" type="password" required autofocus minlength="8" maxlength="72" autocomplete="new-password" class="field field-lg"> {% include "password_toggle.html" %} </span><span class="text-muted text-sm font-normal">{{ f.t("auth.register.password_hint") }}</span></label>
+    <button class="btn-primary btn-block">{{ f.t("auth.reset.submit") }}</button>
+  </form>
+</div>

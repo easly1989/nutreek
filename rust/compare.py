@@ -15,8 +15,10 @@ Then both apps run as they are, without the skeleton: home, sign-in and registra
 and in several themes, with and without a mail server, a provider and passkeys, and each form with
 everything that can be wrong in it: page, status and address must be the same. So must the settings of
 the account, with the change of its password, its tokens for the API and its end, the second step of the
-sign-in with its settings, and the passkeys, made by rust/authenticator.py. /healthz and /static must
-answer the same, and the file the Rust app read must not change. Exit status 1 on any difference.
+sign-in with its settings, the passkeys, made by rust/authenticator.py, and the link for a new password.
+Each app has a mail server here that keeps what it gets: the mails must be the same too. /healthz and
+/static must answer the same, and the file the Rust app read must not change. Exit status 1 on any
+difference.
 
 Response headers are not compared, except Content-Type; for /static not even that one when Go runs
 on Windows, which takes the type of .js from the registry.
@@ -28,6 +30,8 @@ directory outside the repository; passwords and keys are random and never printe
 import argparse
 import base64
 import datetime as dt
+import email
+import email.policy
 import hashlib
 import hmac
 import html.parser
@@ -40,11 +44,13 @@ import re
 import secrets
 import shutil
 import socket
+import socketserver
 import sqlite3
 import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -173,22 +179,130 @@ def get(opener, url):
         return e.code, e.headers.get("Content-Type"), e.read()
 
 
-class Server:
-    """One of the two apps, as a process or as a container, on a loopback port."""
+class Sink:
+    """A mail server that keeps what it gets: (sender, recipient, mail), the first one first."""
 
-    def __init__(self, name, target, image, data, env):
+    def __init__(self, images):
+        self.mails = mails = []
+
+        class Talk(socketserver.StreamRequestHandler):
+            timeout = 60
+
+            def handle(self):
+                say = lambda line: self.wfile.write(line + b"\r\n")
+                say(b"220 sink")
+                sender = to = None
+                for line in self.rfile:
+                    word, _, rest = line.decode().strip().partition(" ")
+                    word = word.upper()
+                    if word == "MAIL":
+                        sender = re.search("<(.*)>", rest)[1]
+                    elif word == "RCPT":
+                        to = re.search("<(.*)>", rest)[1]
+                    elif word == "DATA":
+                        say(b"354 go on")
+                        lines = iter(self.rfile.readline, b".\r\n")
+                        mail = b"".join(x.removeprefix(b".") for x in lines)
+                        mails.append((sender, to, email.message_from_bytes(mail, policy=email.policy.default)))
+                    elif word == "QUIT":
+                        return say(b"221 bye")
+                    say(b"250 ok")
+
+        class Listen(socketserver.ThreadingTCPServer):
+            daemon_threads = True
+
+        # A container gets here through the address of its host.
+        self.server = Listen(("0.0.0.0" if images else "127.0.0.1", 0), Talk)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.settings = {
+            "NUTREEK_SMTP_TLS": "none",
+            "NUTREEK_SMTP_PORT": str(self.server.server_address[1]), "NUTREEK_SMTP_FROM": "Càsa <a@example.com>"}
+
+    def last(self, to, count=1):
+        """The text of the last mail to an address that must have got `count` of them. Some come after the answer."""
+        for _ in range(100):
+            mine = [mail for _, address, mail in list(self.mails) if address == to]
+            if len(mine) >= count:
+                break
+            time.sleep(0.1)
+        if len(mine) != count:
+            fail(f"{len(mine)} mails to {to}, not {count}")
+        return mine[-1].get_body(("plain",)).get_content()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+SINKS = {}  # by the address of the app that sends
+
+
+def mailed_link(v, to, count=1):
+    return re.search(r"/reset/[\w-]{43}(?=\s)", SINKS[v.base].last(to, count))[0]
+
+
+def mailed_code(v, to, count=1):
+    return re.search(r"\b\d{6}\b", SINKS[v.base].last(to, count))[0]
+
+
+def new_password(page, password):
+    """What the form for a new password sends. That of the app in Rust also names its link (DV-71)."""
+    link = re.search(rb'name="link" value="([0-9a-f]{64})"', page)
+    return {"password": password, **({"link": link[1].decode()} if link else {})}
+
+
+def compare_mails(go, rust):
+    """What a person reads, and who it is from and to; then the number of differences."""
+    def read(mail):
+        sender, to, mail = mail
+        if not (mail["Date"] and re.fullmatch(r"<[0-9a-f]{24}@example\.com>", mail["Message-ID"])):
+            fail(f"a mail without its date or id: {mail.items()}")
+        known = lambda text: re.sub(r"\b\d{6}\b", "code", re.sub(r"/reset/[\w-]{43}", "/reset/token", text))
+        text, page = (part for part in mail.iter_parts())
+        kinds = [(p.get_content_type(), p.get_content_charset(), p["Content-Transfer-Encoding"]) for p in (text, page)]
+        heads = [mail[name] for name in ("From", "To", "Subject", "Auto-Submitted", "MIME-Version")]
+        return [to, sender, *heads, mail.get_content_type(), kinds, known(text.get_content()),
+                Page(known(page.get_content()), False).tokens]
+
+    for _ in range(50):  # the last ones may still be on their way
+        if len(go.mails) == len(rust.mails):
+            break
+        time.sleep(0.1)
+    # In the order of each address: those of two people may cross.
+    a, b = (sorted(map(read, sink.mails), key=lambda mail: mail[0]) for sink in (go, rust))
+    bad = abs(len(a) - len(b))
+    if bad:
+        print(f"DIFFERENT number of mails: Go {[x[0] for x in a]}, Rust {[x[0] for x in b]}")
+    for x, y in zip(a, b):
+        if x != y:
+            print(f"DIFFERENT mail:\n  Go   {x}\n  Rust {y}")
+            bad += 1
+    if not a:
+        fail("no mails: nothing was compared")
+    print(f"{len(a)} mails compared")
+    return bad
+
+
+class Server:
+    """One of the two apps, as a process or as a container, on a loopback port. It mails to `sink`."""
+
+    def __init__(self, name, target, image, data, env, sink=None):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         self.base = f"http://127.0.0.1:{port}"
         self.container = None
+        if sink:
+            SINKS[self.base] = sink
+            env = {**env, **sink.settings, "NUTREEK_SMTP_HOST": "host.docker.internal" if image else "127.0.0.1"}
         self.log = open(data.parent / f"{name}-{port}.log", "w+b")
         if image:
             self.container = f"nutreek-compare-{name}-{port}"
             command = ["docker", "run", "--rm", "--name", self.container]
             if name == "go":  # the oracle is amd64, whatever this machine is
                 command += ["--platform", "linux/amd64"]
-            command += ["-p", f"127.0.0.1:{port}:8080", "-v", f"{data}:/data"]
+            command += ["-p", f"127.0.0.1:{port}:8080", "-v", f"{data}:/data",
+                        "--add-host", "host.docker.internal:host-gateway"]
             command += [x for key in env for x in ("-e", key)] + [target]
             env = {**os.environ, **env}
         else:
@@ -315,16 +429,6 @@ def turn_on(v, password):
     return key, step, v.post(SECURITY + "/totp/confirm", {"code": app_code(key, step), "password": password})
 
 
-def without_unbuilt(text, lang):
-    """The security page of Go with mail, without the form that is not built yet (DV-91): it must be there once."""
-    off = json.loads((REPO / f"internal/i18n/locales/{lang}/security.json").read_text("utf-8"))["security.off"]
-    form = r'<form method="post" action="/settings/security/email/start">.*?</form>'
-    text, n = re.subn(form, lambda _: f'<span class="chip">{off}</span>', text, flags=re.S)
-    if n != 1:
-        fail(f"{n} forms for the email on the security page of Go")
-    return text
-
-
 def recovery_codes(answer):
     return re.findall(RECOVERY_CODE, answer[2].decode())
 
@@ -358,6 +462,9 @@ def differences(path, go, rust, images, tokens=True):
     def known(text):
         text = re.sub(r"nutreek_[0-9a-f]{64}", "nutreek_new", text)
         text = re.sub(APP_KEY, "app key", text)
+        # The link, in the forms of the page and of the language. DV-71: the app in Rust shows it at /reset.
+        text = re.sub(r'<input type="hidden" name="link" value="[0-9a-f]{64}">', "", text)  # DV-71
+        text = re.sub(r' (action|value)="/reset/[\w-]{43}"', r' \1="/reset"', text)
         text = re.sub(r' d="(M\d+ \d+h1v1h-1z){200,}"', ' d="modules"', text)
         return re.sub(RECOVERY_CODE, "<li>code</li>", text)
     texts = (known(x[2].decode()) for x in (go, rust))
@@ -483,12 +590,11 @@ def compare_dataset(name, source, logins, today, work, args):
 
 THEMES = [{}, {"tema_modo": "scuro", "tema_colore": "mare"}, {"tema_modo": "chiaro", "tema_colore": "grafite"},
           {"theme": "sunset"}, {"theme": "mono", "tema_modo": "?", "tema_colore": "\\"}]
-# What puts the reset link, the provider and the passkeys on the sign-in page, and takes the tokens of the
-# API from who has no premium. Nothing is reached.
+# What puts the provider and the passkeys on the sign-in page, and takes the tokens of the API from who has
+# no premium. The provider is not reached. A mail server comes with them.
 EXTRAS = {
     "NUTREEK_BASE_URL": ORIGIN, "NUTREEK_OIDC_ISSUER": "http://127.0.0.1:9", "NUTREEK_OIDC_CLIENT_ID": "x",
-    "NUTREEK_OIDC_CLIENT_SECRET": "made up", "NUTREEK_OIDC_NAME": "Casa <b>&\"", "NUTREEK_SMTP_HOST": "127.0.0.1",
-    "NUTREEK_SMTP_PORT": "9", "NUTREEK_SMTP_FROM": "a@example.com",
+    "NUTREEK_OIDC_CLIENT_SECRET": "made up", "NUTREEK_OIDC_NAME": "Casa <b>&\"",
     "NUTREEK_PREMIUM_ENABLED": "true",
 }
 # Tokens for the first account, whose page never sleeps.
@@ -597,10 +703,16 @@ def account_steps(lang, premium):
     yield from second_steps(step, lambda v, account: sign_in(v, account, password), password)
     yield step("the account", 200, show)
     if premium:
-        yield from passkey_steps(step, lambda v: Visitor(v.base, v.ip, {"lang": lang}), password)
+        another = lambda v: Visitor(v.base, v.ip, {"lang": lang})
+        yield from passkey_steps(step, another, password)
+        yield from email_steps(step, another, password)
+        yield from reset_steps(step, another, password)
         yield step("a token without the feature, page", 303, lambda v, _: create(v, Accept="text/html"))
         yield step("a token without the feature, program", 403, lambda v, _: create(v))
         return
+    for path in ("/email/start", "/email/confirm"):
+        yield step(f"{path} without a mail server", 303, lambda v, _, p=path: v.post(SECURITY + p, {}))
+    yield step("the code by email without a mail server", 303, lambda v, _: v.ask(SECURITY + "/email"))
     yield step("the account, slash", 200, lambda v, _: v.ask(page + "/"))
     yield step("the account, another message", 200, lambda v, _: v.ask(page + "?ok=x&ok=password"))
     yield step("the account after the sign-in", 200, lambda v, a: sign_in(v, a, password)[0].ask(page))
@@ -635,7 +747,7 @@ def account_steps(lang, premium):
 def second_steps(step, sign_in, password):
     """The second step of the sign-in and its settings. Not here: an account that is deleted or has another
     password meanwhile (DV-85), a secret that cannot be read (DV-86, DV-88), a first account still signed in
-    (DV-87), another session (DV-89, DV-90) and an account that has only the code by email (DV-92)."""
+    (DV-87) and another session (DV-89, DV-90). The code by email is in `email_steps`."""
     page, second = "/settings/sicurezza", "/login/2fa"
     settings = lambda path, form={}: lambda v: v.post(SECURITY + path, form)
     right, wrong = {"password": password}, {"password": "wrong"}
@@ -810,6 +922,154 @@ def passkey_steps(step, another, password):
     yield step("passkey kept, page", 200, added(lambda v, *_: remove(v, "wrong") and v.ask(page)))
 
 
+def email_steps(step, another, password):
+    """The code by email. Not here: a mail that fails (DV-110) and no mail server any more (DV-111)."""
+    page, second = "/settings/sicurezza", "/login/2fa"
+    start = lambda v: v.post(SECURITY + "/email/start", {})
+    off = lambda v, given=password: v.post(SECURITY + "/email/disable", {"password": given})
+
+    def confirm(v, account, code=None, given=password):
+        return v.post(SECURITY + "/email/confirm", {"code": code or mailed_code(v, account["email"]), "password": given})
+
+    def started(then):
+        return lambda v, account: start(v) and then(v, account)
+
+    def on(then):
+        """With the code by email turned on; `then` gets the answer too."""
+        def ask(v, account):
+            start(v)
+            answer = confirm(v, account)
+            if answer[0] not in (200, 303):
+                fail(f"the code by email is not on: {answer}")
+            return then(v, account, answer)
+        return ask
+
+    def asked(then, want="?m=email", before=lambda v: None):
+        """After the password: `then` gets another browser and the code that was mailed, if one was."""
+        def ask(v, account, _):
+            before(v)
+            other = another(v)
+            to = other.post("/login", account)
+            if to[:2] != (303, second + want):
+                fail(f"no second step: {to[:2]}")
+            return then(other, mailed_code(v, account["email"], 2) if want else account)
+        return on(ask)
+
+    def give(v, code, method="email"):
+        return v.post(second, {"code": code, "method": method})
+
+    def with_app(then):
+        return asked(then, "", lambda v: turn_on(v, password))
+
+    again = lambda v: v.post(second + "/email", {})
+    yield step("a code by email", 303, lambda v, _: start(v))
+    yield step("a code by email, twice", 303, started(lambda v, _: start(v)))
+    yield step("a code by email, page", 200, started(lambda v, _: v.ask(SECURITY + "/email")))
+    yield step("a code by email, wrong", 422, started(lambda v, a: confirm(v, a, "12345")))
+    yield step("a code by email, wrong password", 422, started(lambda v, a: confirm(v, a, given="wrong")))
+    yield step("a code by email that nobody sent", 422, lambda v, a: confirm(v, a, "123456"))
+    yield step("email on", 200, on(lambda v, a, answer: answer))
+    yield step("email on, page", 200, on(lambda v, *_: v.ask(page)))
+    yield step("email on, another code", 303, on(lambda v, *_: start(v)))
+    yield step("email on after the app", 303, lambda v, a: turn_on(v, password) and start(v) and confirm(v, a))
+    yield step("email on after the app, page", 200,
+               lambda v, a: turn_on(v, password) and start(v) and confirm(v, a) and v.ask(page))
+    yield step("email off", 303, on(lambda v, *_: off(v)))
+    yield step("email off, page", 200, on(lambda v, *_: off(v) and v.ask(page)))
+    yield step("email off, wrong password", 303, on(lambda v, *_: off(v, "wrong")))
+    yield step("email off, wrong password, page", 200, on(lambda v, *_: off(v, "wrong") and v.ask(page)))
+    for path in ("", "?m=email", "?m=totp", "?m=recovery", "?m=email&sent=1"):
+        yield step(f"second step by email {path}", 200, asked(lambda v, _, p=path: v.ask(second + p)))
+        yield step(f"second step by app or email {path}", 200, with_app(lambda v, _, p=path: v.ask(second + p)))
+    yield step("another code, nothing asked", 303, lambda v, _: again(v))
+    yield step("another code", 303, with_app(lambda v, _: again(v)))
+    yield step("another code, the first", 303, with_app(
+        lambda v, a: again(v) and give(v, mailed_code(v, a["email"], 2))))
+    yield step("another code, too soon", 303, asked(lambda v, _: again(v)))
+    yield step("another code, too soon, the first works", 303, asked(lambda v, code: again(v) and give(v, code)))
+    yield step("wrong code by email", 401, asked(lambda v, _: give(v, "12345")))
+    yield step("right code by email", 303, asked(lambda v, code: give(v, f" {code[:3]} {code[3:]} ")))
+    yield step("right code by email, page", 200, asked(lambda v, code: give(v, code) and v.ask(page)))
+    yield step("right code by email, unknown method", 303, asked(lambda v, code: give(v, code, "x")))
+    yield step("right code by email, as a recovery code", 401, asked(lambda v, code: give(v, code, "recovery")))
+
+
+def reset_steps(step, another, password):
+    """A new password through a link by mail. The app in Rust answers to the link with another address, without
+    it (DV-71): here that is followed. Not here: a mail server that does not work (DV-107, DV-108)."""
+    new = "another made-up one"
+    ask = lambda v, to: v.post("/forgot", {"email": to})
+
+    def open_link(v, path):
+        """The page, and the address of its form."""
+        answer = v.ask(path)
+        return (v.ask("/reset"), "/reset") if answer[:2] == (303, "/reset") else (answer, path)
+
+    def linked(then):
+        """With a link: `then` gets the browser of the account, another one, the link and the account."""
+        def run(v, account):
+            other = another(v)
+            ask(other, account["email"])
+            return then(v, other, mailed_link(v, account["email"]), account)
+        return run
+
+    def choose(v, link, password=new):
+        page, to = open_link(v, link)
+        return v.post(to, new_password(page[2], password))
+
+    def used(then):
+        def run(v, other, link, account):
+            answer = choose(other, link)
+            if answer[:2] != (303, "/login"):
+                fail(f"no new password: {answer}")
+            return then(v, other, link, account)
+        return linked(run)
+
+    def after_a_second_step(v, account):
+        turn_on(v, password)
+        return used(lambda v, other, link, a: other.post("/login", {**a, "password": new}))(v, account)
+
+    def after_a_passkey(v, account):
+        key, _ = add_passkey(v, password)
+        return used(lambda v, other, *_: use_passkey(another(v), key))(v, account)
+
+    def many(v, _):
+        for _ in range(5):
+            ask(v, "")
+        return ask(v, "someone@example.com")
+
+    yield step("a link when signed in, page", 303, lambda v, _: v.ask("/forgot"))
+    yield step("a link when signed in", 303, lambda v, a: ask(v, a["email"]))
+    yield step("a link when signed in, sent", 200, lambda v, _: v.ask("/forgot/sent"))
+    yield step("a link that does not work, signed in", 410, lambda v, _: v.ask("/reset/x"))
+    for given in ("", 'x"><b>', "a@b@c"):
+        yield step(f"a link to {given!r}", 422, lambda v, _, g=given: ask(another(v), g))
+    yield step("a link to nobody", 303, lambda v, _: ask(another(v), "nobody@example.com"))
+    yield step("too many links", 429, many)
+    yield step("a link", 303, lambda v, a: ask(another(v), f" {a['email'].upper()} "))
+    yield step("a link, twice", 303, linked(lambda v, other, _, a: ask(other, a["email"])))
+    yield step("a link, page", 200, linked(lambda v, other, link, _: open_link(other, link)[0]))
+    yield step("a link, page when signed in", 200, linked(lambda v, other, link, _: open_link(v, link)[0]))
+    for given in ("1234567", "è" * 37):
+        yield step(f"a new password of {len(given)}", 422, linked(
+            lambda v, other, link, _, g=given: choose(other, link, g)))
+    yield step("a new password after a short one", 303, linked(
+        lambda v, other, link, _: choose(other, link, "x") and choose(other, link)))
+    yield step("a new password", 303, linked(lambda v, other, link, _: choose(other, link)))
+    yield step("a new password when signed in", 303, linked(lambda v, other, link, _: choose(v, link)))
+    yield step("a new password when signed in, then", 303, linked(
+        lambda v, other, link, _: choose(v, link) and v.ask("/settings/account")))
+    yield step("a new password, then", 200, used(lambda v, other, *_: other.ask("/login")))
+    yield step("a new password, sign-in", 303, used(
+        lambda v, other, _, a: other.post("/login", {**a, "password": new})))
+    yield step("a new password, sign-in with the old one", 401, used(lambda v, other, _, a: other.post("/login", a)))
+    yield step("a new password, another session", 303, used(lambda v, *_: v.ask("/settings/account")))
+    yield step("a new password, the link again", 410, used(lambda v, other, link, _: other.ask(link)))
+    yield step("a new password, the form again", 410, used(lambda v, other, link, _: other.post(link, {"password": new})))
+    yield step("a new password for who has a second step", 303, after_a_second_step)
+    yield step("a new password for who has a passkey", 401, after_a_passkey)
+
+
 def compare_server(today, work, args):
     """The number of differences on the pages of the two apps as they are."""
     images = bool(args.go_image)
@@ -829,6 +1089,7 @@ def compare_server(today, work, args):
     bad = count = 0
     for extras in ({}, EXTRAS):
         servers = []
+        sinks = [Sink(images) for _ in range(2)] if extras else [None, None]
         ips = iter(range(1, 1000))
         key = secrets.token_hex(32)
 
@@ -837,15 +1098,13 @@ def compare_server(today, work, args):
             n = next(ips)
             a, b = (ask(Visitor(s.base, f"198.51.{n // 250}.{n % 250 + 1}", cookies)) for s in servers)
             what = f"{what}, {cookies}{', all sign-ins' if extras else ''}"
-            if extras and b'id="sicurezza"' in a[2]:
-                a = (*a[:2], without_unbuilt(a[2].decode(), cookies["lang"]).encode())
             bad += differences(what, a, b, images)
             if a[0] != want:
                 fail(f"{what}: Go answers {a[0]}, not {want}: nothing was compared")
             count += 1
 
         try:
-            for app in ("go", "rust"):
+            for app, sink in zip(("go", "rust"), sinks):
                 data = work / f"signed-out-{app}-{bool(extras)}"
                 data.mkdir()
                 shutil.copy(source, data / "nutreek.db")
@@ -857,17 +1116,22 @@ def compare_server(today, work, args):
                     "NUTREEK_ENV": "dev", "NUTREEK_SESSION_KEY": secrets.token_hex(32), "NUTREEK_SECRET_KEY": key,
                     "NUTREEK_OFF_SYNC_ENABLED": "false", "NUTREEK_RECONCILE_ENABLED": "false",
                     "NUTREEK_UPDATE_CHECK": "false", **({"NUTREEK_TRUSTED_PROXIES": "172.16.0.0/12,192.168.0.0/16"} if images else {}),
-                    **extras}))
-            for path in ("/", "/login", "/login/", "/register", "/register/"):
+                    **extras}, sink))
+            pages = ["/", "/login", "/login/", "/register", "/register/"]
+            pages += ["/forgot", "/forgot/", "/forgot/sent", "/reset/x"] if extras else []
+            for path in pages:
+                want = 410 if path == "/reset/x" else 200
                 for lang in ("it", "en"):
                     for theme in THEMES:
-                        both(f"GET {path}", 200, lambda v: v.ask(path), {"lang": lang, **theme})
+                        both(f"GET {path}", want, lambda v: v.ask(path), {"lang": lang, **theme})
                 for wish in ("it-IT,it;q=0.9,en;q=0.5", "en-GB", "fr"):
-                    both(f"GET {path} for {wish}", 200, lambda v: v.ask(path, **{"Accept-Language": wish}), {})
+                    both(f"GET {path} for {wish}", want, lambda v: v.ask(path, **{"Accept-Language": wish}), {})
             for lang in ("it", "en"):
                 for what, want, ask in account_steps(lang, bool(extras)):
                     both(what, want, ask, {"lang": lang})
-            if not extras:
+            if extras:
+                bad += compare_mails(*sinks)
+            else:
                 mine = {"email": login[1], "password": login[2]}
                 for theme in THEMES:
                     both("an account with tokens", 200,
@@ -878,6 +1142,8 @@ def compare_server(today, work, args):
         finally:
             for server in servers:
                 server.stop()
+            for sink in filter(None, sinks):
+                sink.close()
     print(f"the server: {count} answers compared, {bad} differences")
     return bad
 

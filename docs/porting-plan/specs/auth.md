@@ -26,7 +26,7 @@ Consequence: a CSRF failure answers before the user, the API token or the route 
 |---|---|
 | `X-Frame-Options` | `DENY` |
 | `X-Content-Type-Options` | `nosniff` |
-| `Referrer-Policy` | `strict-origin-when-cross-origin`; `same-origin` on GET and POST `/reset/{token}` (`app/recovery_handlers.go:177,198`) |
+| `Referrer-Policy` | `strict-origin-when-cross-origin`; `same-origin` on GET and POST `/reset` and `/reset/{token}` (`app/recovery_handlers.go:177,198`) |
 | `Permissions-Policy` | `camera=(self), microphone=()` |
 | `Content-Security-Policy` | `default-src 'self'`; `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'`; `style-src 'self' 'unsafe-inline'`; `img-src 'self' data: https://<OFF thumb host>`; `font-src 'self'` (take the exact string from the code) |
 
@@ -129,10 +129,9 @@ Fixed window, in memory, per process. For key `k`:
 
 Middleware limiters answer 429 plain text; login, forgot and the second step render their page with 429. DV-13: in the rewrite wrong passwords are also counted per typed email, survive a restart, and after 10 make the next try wait.
 
-**Known browsers** (DV-13, new). Every answer that gives a session also sets the cookie `nutreek_device` (`Devices::remember` in `rust/crates/nutreek-web/src/devices.rs`); a password sign-in with a valid one for the typed email is counted by it and not by the email. Built for sign-in, registration, the second step (section 8: once the code is right, not after the password), passkey (section 9) and password change (section 13), with the stamp of the new password. The slices to come must do the same:
+**Known browsers** (DV-13, new). Every answer that gives a session also sets the cookie `nutreek_device` (`Devices::remember` in `rust/crates/nutreek-web/src/devices.rs`); a password sign-in with a valid one for the typed email is counted by it and not by the email. Built for sign-in, registration, the second step (section 8: once the code is right, not after the password), passkey (section 9) and password change (section 13), with the stamp of the new password. The password reset (section 7) gives it too, without a session: who used the link has the mailbox. The slice to come must do the same:
 
-- SSO (section 10): with the session;
-- password reset (section 7): it gives no session, but who used the link has the mailbox: set it with the stamp of the new password. Otherwise the browser is unknown, since the old stamp is void.
+- SSO (section 10): with the session.
 
 **Client IP** (`:126-164`): peer not trusted -> peer. Else walk `X-Forwarded-For` from the right: an entry that does not parse -> peer; the first untrusted one -> that address (4-in-6 unmapped); all trusted -> the leftmost. Trusted = configured list, or loopback only when none is configured (`:187-198`); an empty variable counts as unset. `none` trusts nobody; a `/0` range is refused at startup (`internal/config/config.go:257-294`).
 **Bucket** (`:114-124`): IPv6 is grouped by /64; IPv4 is whole.
@@ -198,6 +197,8 @@ Mounted only when mail and the resets store are configured (`app/router.go:35,12
 
 Not one transaction. No limiter on `/reset`.
 
+**In the rewrite** (`rust/crates/nutreek-web/src/auth/recovery.rs`): the link moves its hash into the session, which gets a new token, and goes on to `/reset`, whose form names the link by a hash of that hash (DV-71). A new session, as at any sign-in, drops the link. `/forgot` asks the mail server first and then makes the link (DV-107, DV-108). The new password and all that ends with it are one transaction (DV-109). A page open from Go can still be sent to `/reset/{token}`.
+
 > **Crash, confirmed by a scratch test.** `App.Identities` is set only when OIDC is configured (`cmd/nutreek/main.go:221-222`). With mail on and OIDC off, step 4 calls `UnlinkAll` on a nil store (`app/recovery_handlers.go:235`, `db/identities.go:52-54`) and panics. Observed end state: status 500; the **new password works**; the link is spent; API tokens are revoked; **the second step is still on and the passkeys are not deleted** (passkeys by reading order), although the password has already changed: a passkey added by an intruder still signs in. Existing tests miss it because the helper always sets `Identities` (`app/testhelper_test.go:62`). OQ-28 excludes crashes from replication: proposed target behaviour is step 4 skipping the store that is not configured. Decided: DV-18.
 
 ## 8. Second step (`app/twofactor_handlers.go`, `internal/mfa/mfa.go`, `db/two_factor.go`, migration 0054)
@@ -232,7 +233,7 @@ It checks neither `mfa_stamp` nor the lock: a locked account, or one whose passw
 
 Locked while `locked_until > now`, strict (`:38`).
 
-**In the rewrite** (`rust/crates/nutreek-web/src/auth/second_step.rs`): TOTP and recovery codes are built; the code by email comes with the mailer, and until then an account that has only that uses a recovery code (DV-92). What is pending is one key of a session of nobody, which any sign-in ends (DV-84); the first account is signed out by then (DV-87). The check, the try and the new session are one transaction. DV-85 covers an account that changes meanwhile.
+**In the rewrite** (`rust/crates/nutreek-web/src/auth/second_step.rs`): a code that could not be mailed is said (`sent=0`), and another may go at once (DV-110, DV-112); without a mail server a recovery code is asked for (DV-111). What is pending is one key of a session of nobody, which any sign-in ends (DV-84); the first account is signed out by then (DV-87). The check, the try and the new session are one transaction. DV-85 and DV-114 cover an account that changes meanwhile.
 
 ### 8.1 TOTP (`internal/mfa/mfa.go`)
 
@@ -262,7 +263,7 @@ Defect: TOTP on and the secret key later removed -> the page opens, but a code o
 | Single use | compare and clear in one UPDATE |
 | Sending | in the request, 30 s limit; account language, else English |
 
-Turning it on or off clears the stored code. Confirm order: password, IP limiter, code; errors 422.
+Turning it on or off clears the stored code. Confirm order: password, IP limiter, code; errors 422. New app: when the code is spent, as after turning the email off, a new one to turn it on still waits for the 60 s (DV-116); turning it on gives the session a new token and ends the others of the account, as for the app (DV-115).
 
 ### 8.3 Recovery codes (`internal/mfa/mfa.go:105-134`)
 
@@ -335,7 +336,7 @@ Middleware order: token, then feature `api_access` (refusal as in premium-coach.
 
 ## 13. Settings and admin
 
-**Change password** (`app/settings_handlers.go:275-329`): limiter of the password checks (section 4) 429; wrong current 422; new < 8 bytes 422; no match 422; new > 72 bytes -> **500** (defect, `:308,317-320`). Other sessions end through the stamp; API tokens, passkeys, identities and the second step stay. A pending reset link stays too (new app: it stops working, DV-83; with the reset pages).
+**Change password** (`app/settings_handlers.go:275-329`): limiter of the password checks (section 4) 429; wrong current 422; new < 8 bytes 422; no match 422; new > 72 bytes -> **500** (defect, `:308,317-320`). Other sessions end through the stamp; API tokens, passkeys, identities and the second step stay. A pending reset link stays too (new app: it stops working, DV-83).
 **Delete account** (`:242-273`): password + limiter; one DELETE relying on cascades (DV-04 for accounts with own ingredients); `Destroy`.
 **Owner** (`app/owner_handlers.go:18-23`): `EqualFold(trim(user email), configured owner email)`. The configured value is not trimmed (`internal/config/config.go:172`), so a stray space disables the owner. Others get 404.
 **Admin token** (`app/admin_handlers.go:13-27`): limiter first; none configured -> 404; wrong -> 403 `invalid admin token`; constant-time.

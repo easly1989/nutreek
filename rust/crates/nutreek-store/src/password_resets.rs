@@ -34,6 +34,13 @@ pub fn create(
     Ok(())
 }
 
+/// The link of an account works no more.
+pub(crate) fn void(tx: &Write<'_>, user: UserId) -> Result<()> {
+    let sql = "DELETE FROM password_resets WHERE user_id = ?";
+    exec(tx, sql, [user.get()])?;
+    Ok(())
+}
+
 /// Whether a link still works. It stays usable.
 pub fn is_valid(c: &Connection, token_hash: &str, now: Timestamp) -> Result<bool> {
     let sql = "SELECT 1 FROM password_resets WHERE token_hash = ? AND expires_at > ?";
