@@ -274,7 +274,8 @@ async fn a_start_that_waits() {
 async fn two_clicks() {
     let (_dir, app, _, fake) = with(false, Settings::default()).await;
     let slow_by = |ms| fake.change(|s| s.slow = Duration::from_millis(ms));
-    for (slow, then) in [(300, 0), (0, 300)] {
+    // Neither is answered at once: the second click has to be read while the first one still waits.
+    for (slow, then) in [(600, 200), (200, 600)] {
         write(&app, |tx| Ok(tx.execute(SIGN_OUT, [])?));
         slow_by(0);
         let mut first = Browser::new(&app);
