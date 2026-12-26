@@ -315,8 +315,7 @@ pub(crate) async fn open(
             if let Some(user) = user {
                 let id = id(&user)?;
                 if sessions::still_in(tx, old, id, &user.password_hash, now)? {
-                    let stamp = password::stamp(&user.password_hash);
-                    seconds = Some(sessions::sign_in(tx, Some(old), &new, id, &stamp, now)?);
+                    seconds = sessions::rotate(tx, old, &new, now)?;
                 }
             }
             sessions::delete(tx, old)?; // of nobody: nothing in it goes on

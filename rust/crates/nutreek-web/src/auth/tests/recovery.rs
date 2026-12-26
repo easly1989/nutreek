@@ -460,8 +460,23 @@ async fn somebody_signed_in() {
     let mut pages = vec![browser.get("/forgot/sent").await];
     let mut copy = Browser::new(&app);
     copy.cookies = browser.cookies.clone();
-    assert_eq!(browser.get(&link(&log)).await.location, "/reset");
+    // Near the end of the 30 days, which a link must not start again.
+    let end = Timestamp::now().as_second() + 600;
+    write(&app, |tx| {
+        tx.execute(
+            "UPDATE user_sessions SET deadline = ?, expires_at = ?",
+            [end, end],
+        )?;
+        Ok(())
+    });
+    let opened = browser.get(&link(&log)).await;
+    assert_eq!(opened.location, "/reset");
     assert!(browser.is_in().await && !copy.is_in().await, "a new token");
+    let kept = write(&app, |tx| {
+        let sql = "SELECT max(deadline) FROM user_sessions WHERE user_id IS NOT NULL";
+        Ok(tx.query_row(sql, [], |r| r.get::<_, i64>(0))?)
+    });
+    assert_eq!(kept, end);
     pages.push(browser.get("/reset").await);
     pages.push(browser.get("/reset/x").await);
     pages.push(browser.post("/forgot", &[]).await);

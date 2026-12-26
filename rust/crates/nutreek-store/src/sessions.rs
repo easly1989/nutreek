@@ -90,6 +90,18 @@ pub fn sign_in(
     start(tx, old, hash, Some(user), stamp, now, LIFETIME)
 }
 
+/// Gives the session `old` of an account the token `hash` and the seconds it still lasts. Nobody proved
+/// anything, so its end stays where the sign-in put it. A second step and an opened link do not go on.
+/// `None`: it had ended.
+pub fn rotate(tx: &Write<'_>, old: &str, hash: &str, now: Timestamp) -> Result<Option<i64>> {
+    let sql = "UPDATE user_sessions SET token_hash = ?, expires_at = min(deadline, ?),
+                   data = json_remove(data, '$.second_step', '$.reset')
+               WHERE token_hash = ? AND expires_at > ? RETURNING expires_at";
+    let (idle, now) = ((now + IDLE).as_second(), now.as_second());
+    let end: Option<i64> = first(tx, sql, params![hash, idle, old, now], |r| r.get(0))?;
+    Ok(end.map(|end| end - now))
+}
+
 /// Starts the short session `hash` of nobody, for a visitor with something to [`put`] in it, and gives the
 /// seconds it lasts. `None`: `old` goes on, as it is of somebody or lasts long enough.
 pub fn open(tx: &Write<'_>, old: Option<&str>, hash: &str, now: Timestamp) -> Result<Option<i64>> {

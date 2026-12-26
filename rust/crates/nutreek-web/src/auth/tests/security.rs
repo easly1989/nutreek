@@ -276,7 +276,8 @@ async fn the_code_by_email() {
     assert_eq!(codes_left(&app, ada), 0, "they go with the last method");
 }
 
-/// DV-116: whoever registered with the address of somebody else cannot fill their mailbox.
+/// DV-116: turning the email off and on does not send mails one after the other to an address that
+/// somebody else may have registered.
 #[tokio::test]
 async fn turning_the_email_off_does_not_hurry_the_next_mail() {
     let (mailer, log) = working().await;
