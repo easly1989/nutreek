@@ -9,7 +9,7 @@
     <p class="text-muted mt-1">{{ f.t("security.passkey.add_text") }}</p>
   </header>
   <p role="alert" hidden data-passkey-error data-default="{{ f.t("security.passkey.err_failed") }}" class="rounded-xl bg-danger-soft text-danger px-4 py-2.5"></p>
-  <form class="card" data-passkey-add action="/settings/security/passkeys/begin" method="post">
+  <form class="card p-4 flex flex-col gap-3" data-passkey-add action="/settings/security/passkeys/begin" method="post">
     <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
     <label class="lab">{{ f.t("security.passkey.name") }}<input name="name" required maxlength="64" autocomplete="off" class="field field-lg"></label>
     <label class="lab">{{ f.t("security.password") }}<input name="password" type="password" required autocomplete="current-password" class="field field-lg"></label>
