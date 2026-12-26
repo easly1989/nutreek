@@ -1,12 +1,14 @@
 //! The pages of who is not signed in: home, sign-in and registration (specs/auth.md), in `sso` the
-//! sign-in with a provider, and in `account`, `security` and `passkeys` the settings of the account. Their
-//! templates are those of the Go app, with its markup and classes.
+//! sign-in with a provider, in `account`, `security` and `passkeys` the settings of the account, and in
+//! `settings` the other ones and the You page. Their templates are those of the Go app, with its markup
+//! and classes.
 
 pub(crate) mod account;
 pub(crate) mod passkeys;
 pub(crate) mod recovery;
 pub(crate) mod second_step;
 pub(crate) mod security;
+pub(crate) mod settings;
 pub(crate) mod sso;
 
 use std::convert::Infallible;
@@ -118,7 +120,7 @@ impl Frame {
     pub fn section(&self) -> &'static str {
         match self.path.split('/').nth(1) {
             Some("") => "week",
-            Some("settings") => "you",
+            Some("settings" | "tu") => "you",
             _ => "",
         }
     }

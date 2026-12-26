@@ -96,9 +96,6 @@ async fn the_page() {
     assert!(!again.body.contains(&changed));
     let page = browser.get("/settings/account?ok=password").await;
     assert!(page.body.contains(&changed));
-    for path in ["/settings", "/settings/app"] {
-        assert_eq!(browser.get(path).await.status, 501, "{path}");
-    }
 }
 
 /// The checks in their order, and the limit that both forms share.

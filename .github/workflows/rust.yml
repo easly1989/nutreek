@@ -107,3 +107,26 @@ jobs:
         run: |
           go run ./oracle/gen --seed 1 --n 1000 --out "$RUNNER_TEMP/vectors"
           cd rust && NUTREEK_VECTORS="$RUNNER_TEMP/vectors" cargo test --locked -p nutreek-domain --test oracle_vectors
+
+      # The accessibility gate of P11 (rust/a11y), on the image built above with an empty database.
+      - uses: actions/setup-node@v7
+        if: matrix.arch == 'amd64'
+        with:
+          node-version: 24
+
+      - name: Accessibility of the pages of the Rust app
+        if: matrix.arch == 'amd64'
+        run: |
+          mkdir "$RUNNER_TEMP/a11y" && chmod 777 "$RUNNER_TEMP/a11y"
+          docker run -d --name a11y -p 127.0.0.1:8080:8080 -v "$RUNNER_TEMP/a11y:/data" \
+            -e NUTREEK_ENV=dev -e NUTREEK_UPDATE_CHECK=false \
+            -e NUTREEK_OFF_SYNC_ENABLED=false -e NUTREEK_RECONCILE_ENABLED=false \
+            -e NUTREEK_SESSION_KEY="$(openssl rand -hex 32)" -e NUTREEK_SECRET_KEY="$(openssl rand -hex 32)" \
+            -e NUTREEK_BASE_URL=http://localhost:8080 -e NUTREEK_SMTP_HOST=127.0.0.1 -e NUTREEK_SMTP_PORT=1 \
+            -e NUTREEK_SMTP_TLS=none -e NUTREEK_SMTP_FROM=a@example.com \
+            nutreek-rust:ci
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/healthz || { docker logs a11y; exit 1; }
+          cd rust/a11y
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+          node check.mjs http://127.0.0.1:8080 || { docker logs a11y; exit 1; }
