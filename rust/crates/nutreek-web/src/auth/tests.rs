@@ -22,6 +22,7 @@ mod passkeys;
 mod recovery;
 mod second_step;
 mod security;
+mod sso;
 
 const PASSWORD: &str = "a made-up password";
 const KEY: [u8; 32] = [3; 32];
@@ -896,7 +897,7 @@ async fn every_post_needs_the_token() {
     let (_dir, app, _) = site(Settings {
         passkeys: Some(passkeys::with()),
         mail: Some(crate::mail::tests::broken()),
-        oidc: true,
+        oidc: Some(crate::oidc::tests::provider("http://127.0.0.1:9", false)),
         admin_token: "a made-up admin token".into(),
         ..Settings::default()
     });

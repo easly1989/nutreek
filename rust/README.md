@@ -5,8 +5,10 @@ binary starts in one of two ways:
 
 - **The server** (P09): the variables of [env-vars.md](../docs/env-vars.md), every route behind its
   guards, `/api/v1`, backups, registration, sign-in with a password and a second step (authenticator
-  app, code by email or recovery code) or with a passkey, the settings of all three, and a new password
-  through a link by email. What is not built answers 501, as do the other pages after the sign-in (P11).
+  app, code by email or recovery code), with a passkey or with an OpenID Connect provider, the settings
+  of the first two, and a new password through a link by email. The provider makes accounts only with
+  `NUTREEK_OIDC_AUTO_CREATE=true`, whatever `NUTREEK_REGISTRATION_OPEN` says. What is not built answers
+  501, as do the other pages after the sign-in (P11).
   It creates its database; one of the Go app is refused until `nutreek-migrate` (P14) has backed it up
   and migrated it.
 - **The walking skeleton** (P04a), with `NUTREEK_USER_ID`: the Today page of that user, read only, on
@@ -20,7 +22,7 @@ Flags: `-healthcheck`, `-version` and `--allow-unreadable-sealed`, which starts 
 |---|---|
 | `nutreek-domain` | the rules, number and date formats, readers of typed text, translations (embedded from `internal/`), sealed secrets and the address guard, checked on the vectors of `oracle/samples` |
 | `nutreek-store` | the SQLite file: connections, migrations, backup, the queries of every table and the services on top of them (`planning`, `shopping_plan`, `onboarding`, `report`, `export`, `features`), each one transaction. The page still uses the read-only connection of `src/skeleton.rs` |
-| `nutreek-web` | the server: limits, routes and guards, the API, templates and `/static` (embedded from `internal/`); `egress`, the only way out to other machines, and `mail`, which sends through it |
+| `nutreek-web` | the server: limits, routes and guards, the API, templates and `/static` (embedded from `internal/`); `egress`, the only way out to other machines, with `mail`, which sends through it, and `oidc`, which asks the sign-in provider |
 | `nutreek` | the binary: configuration, start, backups and shutdown |
 
 ```bash

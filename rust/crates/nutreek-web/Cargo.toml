@@ -25,6 +25,9 @@ lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs
 nutreek-domain.workspace = true
 nutreek-store.workspace = true
 # Decides who signs in: reviewed at this version, and again before any other one
+# (docs/porting-plan/spikes/outbound.md). Without its HTTP clients: `src/egress.rs` makes every call.
+openidconnect = { version = "=4.1.0", default-features = false, features = ["accept-rfc3339-timestamps"] }
+# Decides who signs in: reviewed at this version, and again before any other one
 # (docs/porting-plan/spikes/passkeys.md).
 passkey-auth = { version = "=0.3.2", features = ["es384", "es512", "rs384", "rs512", "rsa-pss"] }
 # Without `system-proxy`: the proxy follows Go's rule (`src/egress/proxy.rs`).
@@ -42,6 +45,8 @@ tower-http = { version = "0.7.1", features = ["catch-panic", "compression-gzip",
 url = "2.5.8"
 
 [dev-dependencies]
+# Signs as a sign-in provider does; the one of `rustls`.
+aws-lc-rs = "1.20.0"
 flate2 = "1.1.11"
 hyper = { version = "1.13.1", features = ["http2"] }
 # Signs as an authenticator does; the one `passkey-auth` uses.

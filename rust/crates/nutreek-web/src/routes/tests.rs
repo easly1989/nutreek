@@ -36,7 +36,7 @@ fn settings(passkeys: bool, mail: bool, oidc: bool) -> Settings {
     Settings {
         passkeys: passkeys.then(|| crate::Passkeys::new("https://a.example").unwrap()),
         mail: mail.then(crate::mail::tests::broken),
-        oidc,
+        oidc: oidc.then(|| crate::oidc::tests::provider("http://127.0.0.1:9", false)),
         admin_token: format!(" {TOKEN} "),
         owner_email: "owner@example.com".into(),
         ..Settings::default()
@@ -95,7 +95,7 @@ fn the_table_is_the_contract() {
                 "-" => true,
                 "NUTREEK_BASE_URL" => settings.passkeys.is_some(),
                 "NUTREEK_SMTP_HOST" => settings.mail.is_some(),
-                "NUTREEK_OIDC_ISSUER" => settings.oidc,
+                "NUTREEK_OIDC_ISSUER" => settings.oidc.is_some(),
                 n => panic!("{n}"),
             })
         };

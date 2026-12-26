@@ -1,12 +1,13 @@
-//! The pages of who is not signed in: home, sign-in and registration (specs/auth.md), and in
-//! `account`, `security` and `passkeys` the settings of the account. Their templates are those of the Go app, with
-//! its markup and classes.
+//! The pages of who is not signed in: home, sign-in and registration (specs/auth.md), in `sso` the
+//! sign-in with a provider, and in `account`, `security` and `passkeys` the settings of the account. Their
+//! templates are those of the Go app, with its markup and classes.
 
 pub(crate) mod account;
 pub(crate) mod passkeys;
 pub(crate) mod recovery;
 pub(crate) mod second_step;
 pub(crate) mod security;
+pub(crate) mod sso;
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -35,7 +36,7 @@ use crate::devices::Devices;
 use crate::escape::filters;
 use crate::layers::{log_path, see_other, text};
 use crate::log::{Level, log};
-use crate::session::{self, Session};
+use crate::session::{self, Fresh, Session};
 use crate::{App, Client, assets, cookies, csrf};
 use second_step::{Code, Way};
 
@@ -309,7 +310,7 @@ impl Visit {
             f: self.frame(app).await,
             error: self.error(error),
             email,
-            sso: app.settings.oidc.then_some(&*app.settings.oidc_name),
+            sso: app.settings.oidc.as_ref().map(|p| &*p.config.name),
             mail: app.settings.mail.is_some(),
             passkeys: app.settings.passkeys.is_some(),
         };
@@ -391,101 +392,171 @@ pub(crate) async fn login(
     // The list of a form can be far bigger than its body: not kept while waiting.
     drop(fields);
 
-    // Before the try is counted: one that is refused here was none.
-    let turn = match app.passwords.turn().await {
-        Ok(turn) => turn,
-        Err(e) => return visit.failed(&app, &e).await,
-    };
-    let found = if email.len() > mail::MAX_ADDRESS {
-        Ok(Some(None)) // nobody has it (DV-73): not worth a call to the database
-    } else {
-        let typed = email.clone();
-        let device = visit.devices.find(&app.keys, &typed, Timestamp::now());
-        let find = app.db.write(move |tx| {
-            let find = || match users::by_email(tx, &typed) {
-                Err(Error::NotFound(What::User)) => Ok(None),
-                user => user.map(Some),
-            };
-            // A browser that signed in before has a count of its own. For every other one that of the
-            // email comes first, and nothing is looked up when it has to wait.
-            let known = match device {
-                Some(device) => find()?
-                    .filter(|u| password::stamp(&u.password_hash) == device.stamp)
-                    .map(|_| Counter::device(&device.id)),
-                None => None,
-            };
-            let counter = known.unwrap_or_else(|| Counter::email(&typed));
-            if !login_failures::begin(tx, &counter, Timestamp::now())? {
-                return Ok(None);
-            }
-            Ok(Some(find()?.map(|user| (user, counter))))
-        });
-        find.await
-    };
-    let found = match found {
-        Ok(Some(found)) => found,
-        Ok(None) => return too_many("too many wrong passwords for the account").await,
-        Err(e) => return visit.failed(&app, &e).await,
-    };
-    let hash = found.as_ref().map(|(u, _)| u.password_hash.clone());
-    let right = match app.passwords.verify(turn, given, hash).await {
-        Ok(right) => right,
-        Err(_) => return visit.failed(&app, &Error::Invalid("password hash")).await,
-    };
-    let Some((user, counter)) = found.filter(|_| right) else {
-        event(
-            Level::Warn,
-            "sign-in refused",
-            client,
-            "wrong email or password",
-        );
-        let status = StatusCode::UNAUTHORIZED;
-        return visit
-            .login(&app, status, "invalid_credentials", &email)
-            .await;
-    };
-
-    let fresh = app.keys.fresh();
-    let (old, new) = (visit.session.clone(), fresh.hash.clone());
-    let stamp = password::stamp(&user.password_hash);
-    let stamped = stamp.clone();
-    let site = app.clone();
-    let done = app.db.write(move |tx| {
-        login_failures::clear(tx, &counter)?;
-        let id = id(&user)?;
-        let (old, now) = (old.as_deref(), Timestamp::now());
-        let methods = two_factor::get(tx, id)?;
-        if methods.is_on() {
-            let seconds = sessions::ask_second_step(tx, old, &new, id, &stamped, now)?;
-            let by_email = Way::of(&site, &methods, "") == Way::Email;
-            let code = by_email.then(|| Code::new(tx, id, &methods, now));
-            return Ok((Some(code.transpose()?), user, seconds));
+    match visit.typed(&app, email.clone(), given).await {
+        Ok(Typed::Right(user, counter)) => match visit.enter(&app, user, counter, None).await {
+            Ok(Some(res)) => res,
+            Ok(None) => unreachable!("there is no link to refuse"),
+            Err(e) => visit.failed(&app, &e).await,
+        },
+        Ok(Typed::Wrong | Typed::Nobody) => {
+            let why = "wrong email or password";
+            event(Level::Warn, "sign-in refused", client, why);
+            let status = StatusCode::UNAUTHORIZED;
+            visit
+                .login(&app, status, "invalid_credentials", &email)
+                .await
         }
-        let seconds = sessions::sign_in(tx, old, &new, id, &stamped, now)?;
-        sessions::put(tx, &new, "flash", "auth.flash.logged_in")?;
-        Ok((None, user, seconds))
-    });
-    match done.await {
-        Ok((None, user, seconds)) => {
-            log(Level::Info, "signed in", &[("user_id", user.id.into())]);
-            let mut res = see_other("/");
-            fresh.set(&app, &mut res, seconds);
-            visit.devices.remember(&app, &mut res, &email, &stamp);
-            res
-        }
-        // Nobody is in yet, and the browser does not become a known one.
-        Ok((Some(code), user, seconds)) => {
-            let mut res = match code {
-                None => see_other("/login/2fa"),
-                Some(code) => match second_step::mail_code(&app, &user, code).await {
-                    true => see_other("/login/2fa?m=email"),
-                    false => see_other("/login/2fa?m=email&sent=0"),
-                },
-            };
-            fresh.set(&app, &mut res, seconds);
-            res
-        }
+        Ok(Typed::Wait) => too_many("too many wrong passwords for the account").await,
         Err(e) => visit.failed(&app, &e).await,
+    }
+}
+
+/// Gives the browser the session of `user`, and makes it a known one.
+fn signed_in(
+    app: &App,
+    visit: &Visit,
+    fresh: &Fresh,
+    user: &User,
+    seconds: i64,
+    to: &str,
+) -> Response {
+    log(Level::Info, "signed in", &[("user_id", user.id.into())]);
+    let mut res = see_other(to);
+    fresh.set(app, &mut res, seconds);
+    let stamp = password::stamp(&user.password_hash);
+    visit.devices.remember(app, &mut res, &user.email, &stamp);
+    res
+}
+
+/// How the password typed for an email was.
+enum Typed {
+    /// With what counts the wrong ones.
+    Right(Box<User>, Counter),
+    Wrong,
+    /// Nobody has the email: not to be told to who typed it.
+    Nobody,
+    /// Too many wrong ones before: it was not looked at.
+    Wait,
+}
+
+impl Visit {
+    /// Checks the password of the account of `email`, with the same work when there is none.
+    async fn typed(&self, app: &App, email: String, given: String) -> Result<Typed, Error> {
+        // Before the try is counted: one that is refused here was none.
+        let turn = app.passwords.turn().await?;
+        let found = if email.len() > mail::MAX_ADDRESS {
+            None // nobody has it (DV-73): not worth a call to the database
+        } else {
+            let device = self.devices.find(&app.keys, &email, Timestamp::now());
+            let find = app.db.write(move |tx| {
+                let find = || match users::by_email(tx, &email) {
+                    Err(Error::NotFound(What::User)) => Ok(None),
+                    user => user.map(Some),
+                };
+                // A browser that signed in before has a count of its own. For every other one that of the
+                // email comes first, and nothing is looked up when it has to wait.
+                let known = match device {
+                    Some(device) => find()?
+                        .filter(|u| password::stamp(&u.password_hash) == device.stamp)
+                        .map(|_| Counter::device(&device.id)),
+                    None => None,
+                };
+                let counter = known.unwrap_or_else(|| Counter::email(&email));
+                if !login_failures::begin(tx, &counter, Timestamp::now())? {
+                    return Ok(None);
+                }
+                Ok(Some(find()?.map(|user| (user, counter))))
+            });
+            match find.await? {
+                Some(found) => found,
+                None => return Ok(Typed::Wait),
+            }
+        };
+        let hash = found.as_ref().map(|(u, _)| u.password_hash.clone());
+        let right = app.passwords.verify(turn, given, hash).await;
+        let right = right.map_err(|_| Error::Invalid("password hash"))?;
+        Ok(match found {
+            Some((user, counter)) if right => Typed::Right(user.into(), counter),
+            Some(_) => Typed::Wrong,
+            None => Typed::Nobody,
+        })
+    }
+
+    /// After the right password: signs in, or asks for the second step. `link` is made with the sign-in and
+    /// not before: a linked identity gets in without the second step, so the password alone must not make
+    /// one (DV-117). `None`: it cannot be made, and nobody is in. One that ended while the password was
+    /// checked leads to the sign-in page.
+    async fn enter(
+        &self,
+        app: &Arc<App>,
+        user: Box<User>,
+        counter: Counter,
+        link: Option<sso::Link>,
+    ) -> Result<Option<Response>, Error> {
+        enum Done {
+            Ended,
+            Taken,
+            In(Box<User>, i64),
+            /// For the second step, with the code when it goes by email.
+            Asked(Option<Option<Code>>, Box<User>, i64),
+        }
+        let fresh = app.keys.fresh();
+        let (old, new) = (self.session.clone(), fresh.hash.clone());
+        let site = app.clone();
+        let done = app.db.write(move |tx| {
+            login_failures::clear(tx, &counter)?;
+            let id = id(&user)?;
+            let (old, now) = (old.as_deref(), Timestamp::now());
+            if let Some(link) = &link
+                && !link.is_open(tx, old, now)?
+            {
+                return Ok(Done::Ended);
+            }
+            // It outlives the session, so not for a password that was changed while it was checked.
+            let mut link = link;
+            if link.is_some() && users::get(tx, id)?.password_hash != user.password_hash {
+                link = None;
+            }
+            if let Some(link) = &link
+                && !link.is_free(tx, id)?
+            {
+                return Ok(Done::Taken);
+            }
+            let stamp = password::stamp(&user.password_hash);
+            let methods = two_factor::get(tx, id)?;
+            if methods.is_on() {
+                let seconds = sessions::ask_second_step(tx, old, &new, id, &stamp, now)?;
+                if let Some(link) = &link {
+                    sessions::put(tx, &new, second_step::LINK, &sso::to_text(link))?;
+                }
+                let by_email = Way::of(&site, &methods, "") == Way::Email;
+                let code = by_email.then(|| Code::new(tx, id, &methods, now));
+                return Ok(Done::Asked(code.transpose()?, user, seconds));
+            }
+            if let Some(link) = &link {
+                link.make(tx, id)?;
+            }
+            let seconds = sessions::sign_in(tx, old, &new, id, &stamp, now)?;
+            sessions::put(tx, &new, "flash", "auth.flash.logged_in")?;
+            Ok(Done::In(user, seconds))
+        });
+        Ok(match done.await? {
+            Done::Ended => Some(see_other("/login")),
+            Done::Taken => None,
+            Done::In(user, seconds) => Some(signed_in(app, self, &fresh, &user, seconds, "/")),
+            // Nobody is in yet, and the browser does not become a known one.
+            Done::Asked(code, user, seconds) => {
+                let mut res = match code {
+                    None => see_other("/login/2fa"),
+                    Some(code) => match second_step::mail_code(app, &user, code).await {
+                        true => see_other("/login/2fa?m=email"),
+                        false => see_other("/login/2fa?m=email&sent=0"),
+                    },
+                };
+                fresh.set(app, &mut res, seconds);
+                Some(res)
+            }
+        })
     }
 }
 

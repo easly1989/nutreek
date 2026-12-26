@@ -10,7 +10,8 @@ Go left it, Rust then checks it, searches it and writes rows. The Go app opens t
 those rows, find the same products in the same order, and write a row, which Rust reads back. The Go
 app also works out a shopping list on the copy with the migrations (DV-51). There, Rust signs in an
 account of Go and registers one, which signs in to Go; no app takes the session of the other. An
-authenticator app set up in one signs in to the other, and so do its recovery codes and a passkey. A code
+authenticator app set up in one signs in to the other, and so do its recovery codes, a passkey and an
+identity of a sign-in provider (rust/provider.py) that was linked there. A code
 that one mails and the link it mails for a new password work in the other.
 Exit status 1 on any difference.
 """
@@ -31,7 +32,9 @@ from pathlib import Path
 
 from authenticator import ORIGIN
 from compare import (EXE, REPO, SECURITY, Server, Sink, Visitor, add_passkey, fail, generate, get, mailed_code,
-                     mailed_link, new_password, next_code, recovery_codes, sign_in, the_day, turn_on, use_passkey)
+                     mailed_link, new_password, next_code, recovery_codes, sign_in, the_day, turn_on, use_passkey,
+                     with_provider)
+from provider import Provider
 
 
 def rust(mode, file):
@@ -78,7 +81,7 @@ def regenerate(go, adopted, email, password):
            [(i, round(q, 6), *own) for i, q, *own in want])
 
 
-def accounts(go, adopted, email, password, secret_key, sink):
+def accounts(go, adopted, email, password, secret_key, sink, provider):
     """The accounts and the passwords are the same for both apps, the sessions are not (DV-10)."""
     subprocess.run(["cargo", "build", "--locked", "-p", "nutreek"], cwd=REPO / "rust", check=True)
     binary = Path(os.environ.get("CARGO_TARGET_DIR", REPO / "rust/target")) / f"debug/nutreek{EXE}"
@@ -126,6 +129,23 @@ def accounts(go, adopted, email, password, secret_key, sink):
         key.count -= 1
         expect(f"{what}, an old count", use_passkey(Visitor(server.base, "198.51.100.3"), key)[0], 401)
 
+    def with_identity(server, name):
+        """Somebody at the provider, linked to a new account of the server."""
+        form = {"email": f"{name}-sso@example.com", "display_name": "SSO", "password": new["password"]}
+        visit(server, form, "/register", "/onboarding")
+        person = {"sub": f"{name} person", "email": form["email"], "email_verified": True}
+        identity(server, person, "/auth/oidc/link", form["password"])
+        return person
+
+    def identity(server, person, want="/", password=None):
+        """Comes from the provider; `password` links it."""
+        visitor = Visitor(server.base, f"198.51.101.{next(ips)}")
+        expect(f"{person['sub']} from the provider", with_provider(visitor, provider, person)[:2], (303, want))
+        if password:
+            page = visitor.ask(want)[2]
+            expect(f"{person['sub']} linked", visitor.post(want, new_password(page, password))[:2], (303, "/"))
+        expect(f"{person['sub']} signed in", visitor.ask("/login")[0], 303)
+
     def with_mails(server, name):
         """Two accounts of the server: one has a code by mail to confirm, one a link for a new password."""
         code, link = ({"email": f"{name}-{what}@example.com", "display_name": "Mail", "password": new["password"]}
@@ -162,6 +182,7 @@ def accounts(go, adopted, email, password, secret_key, sink):
     server = go(adopted)
     try:
         mails_of_go = with_mails(server, "go")
+        identity_of_go = with_identity(server, "go")
         key_of_go, unused_of_go = with_passkey(server, "go"), with_passkey(server, "go-unused")
         passkey(server, key_of_go, "a passkey of Go in Go")
         app_of_go = with_app(server, "go")
@@ -170,10 +191,12 @@ def accounts(go, adopted, email, password, secret_key, sink):
         server.stop()
     server = Server("rust", binary, False, adopted, {
         "NUTREEK_ENV": "dev", "NUTREEK_SESSION_KEY": secrets.token_hex(32), "NUTREEK_SECRET_KEY": secret_key,
-        "NUTREEK_BASE_URL": ORIGIN}, sink)
+        "NUTREEK_BASE_URL": ORIGIN, **provider.settings}, sink)
     try:
         use_mails(server, *mails_of_go)
         mails_of_rust = with_mails(server, "rust")
+        identity(server, identity_of_go)
+        identity_of_rust = with_identity(server, "rust")
         of_go.base = server.base
         expect("a session of Go in Rust", of_go.ask("/login")[0], 200)
         visit(server, {"email": email, "password": password}, "/login", "/")
@@ -189,6 +212,8 @@ def accounts(go, adopted, email, password, secret_key, sink):
     server = go(adopted)
     try:
         use_mails(server, *mails_of_rust)
+        identity(server, identity_of_rust)
+        identity(server, identity_of_go)
         by_mail(server, mails_of_go[0], 3)
         visit(server, mails_of_go[2], "/login", "/")
         of_rust.base = server.base
@@ -238,7 +263,7 @@ def main():
             (adopted / "nutreek.db").chmod(0o666)
 
         secret_key = secrets.token_hex(32)
-        sink = Sink(bool(image))
+        sink, provider = Sink(bool(image)), Provider(bool(image))
 
         def start(folder):
             return Server("go", image or binary, bool(image), folder, {
@@ -246,6 +271,7 @@ def main():
                 "NUTREEK_SESSION_KEY": secrets.token_hex(32),
                 "NUTREEK_SECRET_KEY": secret_key,
                 "NUTREEK_BASE_URL": ORIGIN,
+                **provider.settings,
                 "NUTREEK_OFF_SYNC_ENABLED": "false",
                 "NUTREEK_RECONCILE_ENABLED": "false",
                 "NUTREEK_UPDATE_CHECK": "false",
@@ -254,7 +280,7 @@ def main():
             }, sink)
 
         regenerate(start, adopted, email, password)
-        accounts(start, adopted, email, password, secret_key, sink)
+        accounts(start, adopted, email, password, secret_key, sink, provider)
         go = start(data)
         try:
             browser = sign_in(go.base, email, password)

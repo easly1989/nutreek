@@ -15,7 +15,8 @@ Then both apps run as they are, without the skeleton: home, sign-in and registra
 and in several themes, with and without a mail server, a provider and passkeys, and each form with
 everything that can be wrong in it: page, status and address must be the same. So must the settings of
 the account, with the change of its password, its tokens for the API and its end, the second step of the
-sign-in with its settings, the passkeys, made by rust/authenticator.py, and the link for a new password.
+sign-in with its settings, the passkeys, made by rust/authenticator.py, the link for a new password and the
+sign-in with a provider, rust/provider.py, which both apps ask.
 Each app has a mail server here that keeps what it gets: the mails must be the same too. /healthz and
 /static must answer the same, and the file the Rust app read must not change. Exit status 1 on any
 difference.
@@ -58,6 +59,7 @@ import urllib.request
 from pathlib import Path
 
 from authenticator import ORIGIN, Key
+from provider import Provider
 
 REPO = Path(__file__).resolve().parent.parent
 STATIC = REPO / "internal/web/static"
@@ -246,7 +248,8 @@ def mailed_code(v, to, count=1):
 
 
 def new_password(page, password):
-    """What the form for a new password sends. That of the app in Rust also names its link (DV-71)."""
+    """What the form for a new password sends, and that which links an identity. Those of the app in Rust also
+    name their link (DV-71, DV-118)."""
     link = re.search(rb'name="link" value="([0-9a-f]{64})"', page)
     return {"password": password, **({"link": link[1].decode()} if link else {})}
 
@@ -463,7 +466,7 @@ def differences(path, go, rust, images, tokens=True):
         text = re.sub(r"nutreek_[0-9a-f]{64}", "nutreek_new", text)
         text = re.sub(APP_KEY, "app key", text)
         # The link, in the forms of the page and of the language. DV-71: the app in Rust shows it at /reset.
-        text = re.sub(r'<input type="hidden" name="link" value="[0-9a-f]{64}">', "", text)  # DV-71
+        text = re.sub(r'<input type="hidden" name="link" value="[0-9a-f]{64}">', "", text)  # DV-71, DV-118
         text = re.sub(r' (action|value)="/reset/[\w-]{43}"', r' \1="/reset"', text)
         text = re.sub(r' d="(M\d+ \d+h1v1h-1z){200,}"', ' d="modules"', text)
         return re.sub(RECOVERY_CODE, "<li>code</li>", text)
@@ -591,12 +594,11 @@ def compare_dataset(name, source, logins, today, work, args):
 THEMES = [{}, {"tema_modo": "scuro", "tema_colore": "mare"}, {"tema_modo": "chiaro", "tema_colore": "grafite"},
           {"theme": "sunset"}, {"theme": "mono", "tema_modo": "?", "tema_colore": "\\"}]
 # What puts the provider and the passkeys on the sign-in page, and takes the tokens of the API from who has
-# no premium. The provider is not reached. A mail server comes with them.
+# no premium. A mail server and the settings of the provider come with them.
 EXTRAS = {
-    "NUTREEK_BASE_URL": ORIGIN, "NUTREEK_OIDC_ISSUER": "http://127.0.0.1:9", "NUTREEK_OIDC_CLIENT_ID": "x",
-    "NUTREEK_OIDC_CLIENT_SECRET": "made up", "NUTREEK_OIDC_NAME": "Casa <b>&\"",
-    "NUTREEK_PREMIUM_ENABLED": "true",
+    "NUTREEK_BASE_URL": ORIGIN, "NUTREEK_OIDC_NAME": "Casa <b>&\"", "NUTREEK_PREMIUM_ENABLED": "true",
 }
+NEW_ACCOUNTS = {**EXTRAS, "NUTREEK_OIDC_AUTO_CREATE": "true"}
 # Tokens for the first account, whose page never sleeps.
 TOKENS = """
 UPDATE users SET keep_awake = 1 WHERE id = {0};
@@ -651,7 +653,7 @@ def signed_out_steps(login, broken):
     yield "home after the language", 200, after("/language", {"lang": "en"}, lambda v: v.ask("/"))
 
 
-def account_steps(lang, premium):
+def account_steps(lang, provider):
     """The same for the settings of the account. Each step makes an account of its own, in both apps:
     the passwords of one are limited, and some end it. Not here: a password over 72 bytes (DV-72), the
     tokens on a page with an error (DV-77), the tries of a second session (DV-81) and the most tokens (DV-82)."""
@@ -702,11 +704,12 @@ def account_steps(lang, premium):
     show = lambda v, _: v.ask(page)
     yield from second_steps(step, lambda v, account: sign_in(v, account, password), password)
     yield step("the account", 200, show)
-    if premium:
+    if provider:
         another = lambda v: Visitor(v.base, v.ip, {"lang": lang})
         yield from passkey_steps(step, another, password)
         yield from email_steps(step, another, password)
         yield from reset_steps(step, another, password)
+        yield from sso_steps(step, another, password, provider)
         yield step("a token without the feature, page", 303, lambda v, _: create(v, Accept="text/html"))
         yield step("a token without the feature, program", 403, lambda v, _: create(v))
         return
@@ -1070,6 +1073,126 @@ def reset_steps(step, another, password):
     yield step("a new password for who has a passkey", 401, after_a_passkey)
 
 
+def with_provider(v, provider, person, bare=False):
+    """To the provider, where `person` signs in, and back."""
+    return v.ask(provider.approve(v.ask("/auth/oidc/start")[1], person, bare))
+
+
+def sso_steps(step, another, password, provider):
+    """The sign-in with a provider. Not here: the code left alone after the password (DV-117), another trip under
+    an open form (DV-118) and what the provider can get wrong, which the tests of each app have."""
+    link = "/auth/oidc/link"
+    of = lambda a, **claims: {"sub": a["email"], "email": a["email"], "email_verified": True, "name": "A", **claims}
+
+    def start(v, _):
+        """Its address, without what is random."""
+        status, to, body = another(v).ask("/auth/oidc/start")
+        address, query = to.split("?")
+        random = {"state", "nonce", "code_challenge"}
+        query = sorted((k, k in random or v) for k, v in urllib.parse.parse_qsl(query))
+        return status, f"{address} {query}", body
+
+    def back(change):
+        """The way back, spoiled."""
+        def ask(v, account):
+            v = another(v)
+            return v.ask(change(provider.approve(v.ask("/auth/oidc/start")[1], of(account))))
+        return ask
+
+    def asked(then, bare=False):
+        """Before the password of the account: `then` gets its browser and the one that waits."""
+        def ask(v, account):
+            other = another(v)
+            to = with_provider(other, provider, of(account), bare)
+            if to[:2] != (303, link):
+                fail(f"no password asked for: {to[:2]}")
+            return then(v, other, account)
+        return ask
+
+    def give(v, given=password):
+        return v.post(link, new_password(v.ask(link)[2], given))
+
+    def refused(answer):
+        """Go forgets the email in the subtitle of these (DV-121)."""
+        return *answer[:2], re.sub(rb'<p class="text-muted mt-1">.*?</p>', b"", answer[2])
+
+    def linked(then):
+        def ask(v, other, account):
+            answer = give(other)
+            if answer[:2] != (303, "/"):
+                fail(f"not linked: {answer[:2]}")
+            return then(v, other, account)
+        return asked(ask)
+
+    def another_identity(v, _, account):
+        other = another(v)
+        with_provider(other, provider, of(account, sub="another " + account["email"]))
+        return refused(give(other))
+
+    def many(v, other, _):
+        for _ in range(5):
+            give(other, "wrong")
+        return refused(give(other))
+
+    def second_step(then):
+        """With the app turned on, after the password; `then` gets a right code too."""
+        def ask(v, account):
+            key, last, _ = turn_on(v, password)
+
+            def go_on(v, other, account):
+                to = give(other)
+                if to[:2] != (303, "/login/2fa"):
+                    fail(f"no second step: {to[:2]}")
+                code = {"method": "totp", "code": next_code(key, last)[0]}
+                return then(v, other, account, lambda: other.post("/login/2fa", code))
+            return asked(go_on)(v, account)
+        return ask
+
+    page = "/settings/account"
+    again = lambda v, _, account: with_provider(another(v), provider, of(account))
+    yield step("to the provider", 303, start)
+    yield step("to the provider when signed in", 303, lambda v, _: v.ask("/auth/oidc/start"))
+    yield step("back without a trip", 401, lambda v, _: another(v).ask("/auth/oidc/callback?code=x&state=x"))
+    yield step("back with another state", 401, back(lambda path: path + "x"))
+    yield step("back without a code", 401, back(lambda path: path.replace("code=", "x=")))
+    yield step("back with a wrong code", 401, back(lambda path: path.replace("code=", "code=x")))
+    yield step("back with an error", 401, back(lambda path: path + "&error=access_denied"))
+    for claims in ({"email_verified": False}, {"email_verified": None}, {"email": ""}):
+        yield step(f"back with {claims}", 401, lambda v, a, c=claims: with_provider(another(v), provider, of(a, **c)))
+    yield step("a link, nothing asked", 303, lambda v, _: another(v).ask(link))
+    yield step("a link, nothing asked, form", 303, lambda v, _: another(v).post(link, {"password": password}))
+    yield step("a link, page", 200, asked(lambda v, other, _: other.ask(link)))
+    yield step("a link, page, email from userinfo", 200, asked(lambda v, other, _: other.ask(link), bare=True))
+    yield step("a link, wrong password", 401, asked(lambda v, other, _: refused(give(other, "wrong"))))
+    yield step("a link, too many passwords", 429, asked(many))
+    yield step("a link", 303, asked(lambda v, other, _: give(other)))
+    yield step("a link, then", 200, linked(lambda v, other, _: other.ask(page)))
+    yield step("linked", 303, linked(again))
+    yield step("linked, another email", 303, linked(
+        lambda v, _, a: with_provider(another(v), provider, of(a, email="other@example.com"))))
+    yield step("linked, past the second step", 303, linked(lambda v, _, a: turn_on(v, password) and again(v, _, a)))
+    yield step("another identity of a linked account", 409, linked(another_identity))
+    yield step("an identity with no account", 401,
+               lambda v, a: with_provider(another(v), provider, of(a, sub="x", email="nobody@example.com")))
+    yield step("a link and a second step", 303, second_step(lambda v, other, a, code: code()))
+    yield step("a link and a second step, then", 200, second_step(lambda v, other, a, code: code() and other.ask(page)))
+    yield step("a link and a second step, linked", 303, second_step(lambda v, other, a, code: code() and again(v, other, a)))
+
+
+def new_account_steps(lang, provider):
+    """Who has no account gets one. Not here: a name of more than 64 bytes (DV-70), an address that is none."""
+    person = {"sub": f"new {lang}", "email": f"New-{lang}@example.com", "email_verified": True, "name": " <i>&\"' "}
+    enter = lambda v, **claims: with_provider(v, provider, {**person, **claims})
+    yield "a new account", 303, enter
+    yield "a new account, again", 303, enter
+    yield "a new account, page", 200, lambda v: enter(v) and v.ask("/settings/account")
+    unnamed = {"sub": f"unnamed {lang}", "email": f"unnamed-{lang}@example.com", "name": "", "preferred_username": "nick"}
+    yield "a new account, another name", 200, lambda v: enter(v, **unnamed) and v.ask("/settings/account")
+    taken = lambda v: enter(v, sub=f"another {lang}")
+    yield "a new account, its email again", 303, taken
+    yield "a new account, its email again, page", 200, lambda v: taken(v) and v.ask("/auth/oidc/link")
+
+
 def compare_server(today, work, args):
     """The number of differences on the pages of the two apps as they are."""
     images = bool(args.go_image)
@@ -1087,9 +1210,10 @@ def compare_server(today, work, args):
     subprocess.run(["cargo", "run", "--quiet", "--locked", "-p", "nutreek-store", "--example", "roundtrip",
                     "--", "adopt", str(source)], cwd=REPO / "rust", check=True)
     bad = count = 0
-    for extras in ({}, EXTRAS):
+    for name, extras in {"": {}, ", all sign-ins": EXTRAS, ", accounts from the provider": NEW_ACCOUNTS}.items():
         servers = []
-        sinks = [Sink(images) for _ in range(2)] if extras else [None, None]
+        sinks = [Sink(images) for _ in range(2)] if extras is EXTRAS else [None, None]
+        provider = Provider(images) if extras else None
         ips = iter(range(1, 1000))
         key = secrets.token_hex(32)
 
@@ -1097,7 +1221,7 @@ def compare_server(today, work, args):
             nonlocal bad, count
             n = next(ips)
             a, b = (ask(Visitor(s.base, f"198.51.{n // 250}.{n % 250 + 1}", cookies)) for s in servers)
-            what = f"{what}, {cookies}{', all sign-ins' if extras else ''}"
+            what = f"{what}, {cookies}{name}"
             bad += differences(what, a, b, images)
             if a[0] != want:
                 fail(f"{what}: Go answers {a[0]}, not {want}: nothing was compared")
@@ -1105,7 +1229,7 @@ def compare_server(today, work, args):
 
         try:
             for app, sink in zip(("go", "rust"), sinks):
-                data = work / f"signed-out-{app}-{bool(extras)}"
+                data = work / f"signed-out-{app}-{len(extras)}"
                 data.mkdir()
                 shutil.copy(source, data / "nutreek.db")
                 if images:  # the containers do not run as this user
@@ -1116,7 +1240,16 @@ def compare_server(today, work, args):
                     "NUTREEK_ENV": "dev", "NUTREEK_SESSION_KEY": secrets.token_hex(32), "NUTREEK_SECRET_KEY": key,
                     "NUTREEK_OFF_SYNC_ENABLED": "false", "NUTREEK_RECONCILE_ENABLED": "false",
                     "NUTREEK_UPDATE_CHECK": "false", **({"NUTREEK_TRUSTED_PROXIES": "172.16.0.0/12,192.168.0.0/16"} if images else {}),
-                    **extras}, sink))
+                    **extras, **(provider.settings if provider else {})}, sink))
+            if provider:  # before Go keeps what it says (DV-119)
+                provider.down = True
+                both("the provider is down", 401, lambda v: v.ask("/auth/oidc/start"), {"lang": "en"})
+                provider.down = False
+            if extras is NEW_ACCOUNTS:
+                for lang in ("it", "en"):
+                    for what, want, ask in new_account_steps(lang, provider):
+                        both(what, want, ask, {"lang": lang})
+                continue
             pages = ["/", "/login", "/login/", "/register", "/register/"]
             pages += ["/forgot", "/forgot/", "/forgot/sent", "/reset/x"] if extras else []
             for path in pages:
@@ -1127,7 +1260,7 @@ def compare_server(today, work, args):
                 for wish in ("it-IT,it;q=0.9,en;q=0.5", "en-GB", "fr"):
                     both(f"GET {path} for {wish}", want, lambda v: v.ask(path, **{"Accept-Language": wish}), {})
             for lang in ("it", "en"):
-                for what, want, ask in account_steps(lang, bool(extras)):
+                for what, want, ask in account_steps(lang, provider):
                     both(what, want, ask, {"lang": lang})
             if extras:
                 bad += compare_mails(*sinks)
@@ -1142,8 +1275,8 @@ def compare_server(today, work, args):
         finally:
             for server in servers:
                 server.stop()
-            for sink in filter(None, sinks):
-                sink.close()
+            for helper in filter(None, [*sinks, provider]):
+                helper.close()
     print(f"the server: {count} answers compared, {bad} differences")
     return bad
 

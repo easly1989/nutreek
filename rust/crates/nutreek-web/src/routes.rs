@@ -66,7 +66,7 @@ impl Needs {
             Self::Always => true,
             Self::BaseUrl => settings.passkeys.is_some(),
             Self::Mail => settings.mail.is_some(),
-            Self::Oidc => settings.oidc,
+            Self::Oidc => settings.oidc.is_some(),
             Self::Registration => !settings.registration_closed,
         }
     }

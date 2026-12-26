@@ -2,7 +2,7 @@
 //! `/static`. Of the pages there are those before the sign-in and the settings of the account; the
 //! others come with later phases. Until then their routes answer 501 behind the guards, and
 //! [`skeleton`] shows the week of the walking skeleton (P04a). [`egress`] is the way out to other
-//! machines, and [`mail`] sends through it.
+//! machines: [`mail`] sends through it, and [`oidc`] asks the sign-in provider.
 #![forbid(unsafe_code)]
 
 mod api;
@@ -17,6 +17,7 @@ pub mod escape;
 mod layers;
 pub mod log;
 pub mod mail;
+pub mod oidc;
 mod page;
 mod passwords;
 mod pwa;
@@ -45,6 +46,7 @@ pub use client::{Client, Proxies};
 pub use layers::wrap;
 use log::Level;
 use mail::Mailer;
+use oidc::Provider;
 pub use routes::assemble;
 pub use server::{Limits, serve};
 
@@ -59,10 +61,8 @@ pub struct Settings {
     pub mail: Option<Arc<Mailer>>,
     /// The public address without a slash at the end, for the links in mails.
     pub base_url: String,
-    /// There is a sign-in provider.
-    pub oidc: bool,
-    /// The label of its button.
-    pub oidc_name: String,
+    /// The sign-in provider.
+    pub oidc: Option<Arc<Provider>>,
     /// `NUTREEK_REGISTRATION_OPEN` is false: there is no `/register`.
     pub registration_closed: bool,
     /// `NUTREEK_SESSION_KEY`: missing only in dev.

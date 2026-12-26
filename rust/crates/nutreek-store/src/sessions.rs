@@ -76,8 +76,8 @@ pub fn still_in(
 
 /// Starts the session `hash` of an account and gives the seconds it lasts. The one the browser had,
 /// `old`, ends: a token known before the sign-in is worth nothing after it. Its data goes on in the
-/// new one, but not that of another account (DV-75), a second step that waits for its code (DV-84) nor
-/// the link for a new password that was opened in it (DV-71).
+/// new one, but not that of another account (DV-75), a second step that waits for its code (DV-84),
+/// the link for a new password that was opened in it (DV-71) nor a sign-in begun with the provider (DV-118).
 /// A change of the password does the same (DV-79).
 pub fn sign_in(
     tx: &Write<'_>,
@@ -91,11 +91,11 @@ pub fn sign_in(
 }
 
 /// Gives the session `old` of an account the token `hash` and the seconds it still lasts. Nobody proved
-/// anything, so its end stays where the sign-in put it. A second step and an opened link do not go on.
-/// `None`: it had ended.
+/// anything, so its end stays where the sign-in put it. What [`sign_in`] leaves behind does not go on here
+/// either. `None`: it had ended.
 pub fn rotate(tx: &Write<'_>, old: &str, hash: &str, now: Timestamp) -> Result<Option<i64>> {
     let sql = "UPDATE user_sessions SET token_hash = ?, expires_at = min(deadline, ?),
-                   data = json_remove(data, '$.second_step', '$.reset')
+                   data = json_remove(data, '$.second_step', '$.reset', '$.sso')
                WHERE token_hash = ? AND expires_at > ? RETURNING expires_at";
     let (idle, now) = ((now + IDLE).as_second(), now.as_second());
     let end: Option<i64> = first(tx, sql, params![hash, idle, old, now], |r| r.get(0))?;
@@ -160,7 +160,7 @@ fn start(
     let user = user.map(UserId::get);
     let sql = "DELETE FROM user_sessions WHERE token_hash = ?
                RETURNING iif(expires_at > ? AND (user_id IS NULL OR user_id = ?),
-                             json_remove(data, '$.second_step', '$.reset'), '{}')";
+                             json_remove(data, '$.second_step', '$.reset', '$.sso'), '{}')";
     let found = params![old, now.as_second(), user];
     let data: Option<String> = first(tx, sql, found, |r| r.get(0))?;
     let deadline = (now + lifetime).as_second();
@@ -181,7 +181,7 @@ pub fn refresh(tx: &Write<'_>, hash: &str, now: Timestamp) -> Result<Option<i64>
     Ok(end.map(|end| end - now))
 }
 
-/// Keeps `value` in a session under `key`, a plain word.
+/// Keeps `value` in a session under `key`: a plain word, or two with a dot for a part of another value.
 pub fn put(tx: &Write<'_>, hash: &str, key: &str, value: &str) -> Result<()> {
     let sql = "UPDATE user_sessions SET data = json_set(data, '$.' || ?, ?) WHERE token_hash = ?";
     exec(tx, sql, [key, value, hash])?;

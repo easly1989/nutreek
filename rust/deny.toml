@@ -3,11 +3,17 @@
 # `CDLA-Permissive-2.0`: certificates that `rustls-platform-verifier` has for some systems, not Linux.
 allow = ["0BSD", "AGPL-3.0-only", "Apache-2.0", "BSD-3-Clause", "CDLA-Permissive-2.0", "ISC", "MIT", "Unicode-3.0", "Zlib"]
 
+[advisories]
+ignore = [
+    { id = "RUSTSEC-2023-0071", reason = "timing of the private key: `openidconnect` only verifies with public ones. Accepted by the owner (docs/porting-plan/spikes/outbound.md)" },
+]
+
 [bans]
 # What decides on the signatures of the passkeys (docs/porting-plan/spikes/passkeys.md).
 deny = [
     { crate = "p521:<0.14.1", reason = "the source review of passkey-auth" },
     { crate = "ecdsa:<0.17.1", reason = "the source review of passkey-auth" },
+    { crate = "rsa:<0.10", wrappers = ["openidconnect"], reason = "RUSTSEC-2023-0071 is ignored for this use only" },
 ]
 multiple-versions = "warn"
 wildcards = "deny"

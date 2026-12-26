@@ -20,6 +20,7 @@ use nutreek_store::{Db, Options, Store, backup, login_failures, sessions, users}
 use nutreek_web::egress::{Egress, system_roots};
 use nutreek_web::log::{self, Level, log};
 use nutreek_web::mail::Mailer;
+use nutreek_web::oidc::Provider;
 use nutreek_web::{Limits, Passkeys, Settings};
 use tokio::net::TcpListener;
 use tokio::time::{Instant, MissedTickBehavior, interval_at};
@@ -138,12 +139,15 @@ async fn run(allow_unreadable_sealed: bool) -> Result<(), Box<dyn Error>> {
     }
 
     let passkeys = config.base_url.as_deref().map(Passkeys::new).transpose()?;
-    // Nothing calls out yet. A setup that does not work stops the start, not the first mail.
+    // A setup that does not work stops the start, not the first mail or sign-in.
     let operator = Egress::operator(system_roots());
-    operator.http(Duration::from_secs(10), 10)?;
     let mailer = config.smtp.clone();
     let mailer = mailer.map(|smtp| Mailer::new(smtp, operator.clone()));
     let mailer = mailer.transpose()?;
+    let base_url = config.base_url.clone().unwrap_or_default();
+    let provider = config.oidc.clone();
+    let provider = provider.map(|oidc| Provider::new(oidc, &base_url, &operator));
+    let provider = provider.transpose()?;
     let mut options = Options::new(&config.backup_dir);
     options.secret = config.secret.clone();
     options.allow_unreadable_sealed = allow_unreadable_sealed;
@@ -186,12 +190,8 @@ async fn run(allow_unreadable_sealed: bool) -> Result<(), Box<dyn Error>> {
         prod: config.prod,
         passkeys,
         mail: mailer.map(Arc::new),
-        base_url: config.base_url.clone().unwrap_or_default(),
-        oidc: config.oidc.is_some(),
-        oidc_name: config
-            .oidc
-            .as_ref()
-            .map_or_else(String::new, |o| o.name.clone()),
+        base_url,
+        oidc: provider.map(Arc::new),
         registration_closed: !config.registration_open,
         session_key: config.session_key.clone(),
         secret: config.secret.clone(),
