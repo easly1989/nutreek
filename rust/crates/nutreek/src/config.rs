@@ -13,6 +13,7 @@ use nutreek_domain::mail::{self, Security};
 use nutreek_domain::sealed::SecretBox;
 use nutreek_web::Proxies;
 use nutreek_web::mail::Smtp;
+use nutreek_web::oidc::Oidc;
 
 pub struct Config {
     pub addr: String,
@@ -56,14 +57,6 @@ pub struct Config {
 
     /// Variables that nobody reads: a typing error, as a rule.
     pub unknown: Vec<String>,
-}
-
-pub struct Oidc {
-    pub issuer: String,
-    pub client_id: String,
-    pub client_secret: String,
-    pub name: String,
-    pub auto_create: bool,
 }
 
 /// Read by the demo build only.

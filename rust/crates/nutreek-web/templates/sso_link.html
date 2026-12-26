@@ -1,0 +1,16 @@
+{% extends "signed_out.html" %}
+{% block title %}{{ f.t("auth.link.title") }} — Nutreek{% endblock %}
+{% block content %}
+<div class="auth-box">
+  <div class="text-center">
+    <h1 class="h1">{{ f.t("auth.link.title") }}</h1>
+    <p class="text-muted mt-1">{{ subtitle }}</p>
+  </div>
+  {% if !error.is_empty() %}<p role="alert" class="rounded-xl bg-danger-soft text-danger px-4 py-2.5">{{ error }}</p>{% endif %}
+  <form method="post" action="/auth/oidc/link" class="card">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}"><input type="hidden" name="link" value="{{ mark }}">
+    <label class="lab">{{ f.t("auth.field.password") }}<span class="field-pw"><input id="password" name="password" type="password" required autofocus autocomplete="current-password" class="field field-lg"> {% include "password_toggle.html" %} </span></label>
+    <button class="btn-primary btn-block">{{ f.t("auth.link.submit") }}</button>
+  </form>
+  <p class="text-center"><a href="/login" class="text-accent font-semibold hover:underline">{{ f.t("auth.link.cancel") }}</a></p>
+</div>{% endblock %}

@@ -12,6 +12,8 @@ use crate::session::random;
 /// How long the request waits for the mail with a code.
 const SEND: Duration = Duration::from_secs(30);
 const CODE_LASTS: SignedDuration = SignedDuration::from_mins(10);
+/// Where a session keeps the identity to link once the code is right: it ends with the step.
+pub(super) const LINK: &str = "second_step.link";
 
 #[derive(Template)]
 #[template(path = "second_step.html")]
@@ -172,6 +174,8 @@ enum Done {
     Nobody,
     Refused(StatusCode, &'static str, Methods, Box<User>),
     In(Box<User>, i64),
+    /// The code was right, but the identity to link, or the account, got another link meanwhile.
+    Linked,
 }
 
 /// The secret of the app that is on, or with `on` false of one that is not confirmed yet. `None` too
@@ -327,19 +331,26 @@ pub(crate) async fn check(
             ));
         }
         two_factor::reset_failures(tx, id)?;
+        if let Some(text) = sessions::peek(tx, &old, LINK)? {
+            let link = serde_json::from_str::<sso::Link>(&text);
+            let link = link.map_err(|_| Error::Invalid("identity to link"))?;
+            if !link.is_free(tx, id)? {
+                sessions::delete(tx, &old)?;
+                return Ok(Done::Linked);
+            }
+            link.make(tx, id)?;
+        }
         let stamp = password::stamp(&user.password_hash);
         let seconds = sessions::sign_in(tx, Some(&old), &new, id, &stamp, now)?;
         sessions::put(tx, &new, "flash", "auth.flash.logged_in")?;
         Ok(Done::In(user.into(), seconds))
     });
     match done.await {
-        Ok(Done::In(user, seconds)) => {
-            log(Level::Info, "signed in", &[("user_id", user.id.into())]);
-            let mut res = see_other("/");
-            fresh.set(&app, &mut res, seconds);
-            let stamp = password::stamp(&user.password_hash);
-            visit.devices.remember(&app, &mut res, &user.email, &stamp);
-            res
+        Ok(Done::In(user, seconds)) => signed_in(&app, &visit, &fresh, &user, seconds, "/"),
+        Ok(Done::Linked) => {
+            event(Level::Warn, "link refused", client, "already linked");
+            let status = StatusCode::CONFLICT;
+            visit.login(&app, status, "sso_already_linked", "").await
         }
         Ok(Done::Refused(status, why, methods, user)) => {
             event(Level::Warn, "sign-in refused", client, why);

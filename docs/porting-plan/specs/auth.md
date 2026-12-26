@@ -129,9 +129,7 @@ Fixed window, in memory, per process. For key `k`:
 
 Middleware limiters answer 429 plain text; login, forgot and the second step render their page with 429. DV-13: in the rewrite wrong passwords are also counted per typed email, survive a restart, and after 10 make the next try wait.
 
-**Known browsers** (DV-13, new). Every answer that gives a session also sets the cookie `nutreek_device` (`Devices::remember` in `rust/crates/nutreek-web/src/devices.rs`); a password sign-in with a valid one for the typed email is counted by it and not by the email. Built for sign-in, registration, the second step (section 8: once the code is right, not after the password), passkey (section 9) and password change (section 13), with the stamp of the new password. The password reset (section 7) gives it too, without a session: who used the link has the mailbox. The slice to come must do the same:
-
-- SSO (section 10): with the session.
+**Known browsers** (DV-13, new). Every answer that gives a session also sets the cookie `nutreek_device` (`Devices::remember` in `rust/crates/nutreek-web/src/devices.rs`); a password sign-in with a valid one for the typed email is counted by it and not by the email. Built for sign-in, registration, the second step (section 8: once the code is right, not after the password), passkey (section 9) and password change (section 13), with the stamp of the new password. The password reset (section 7) gives it too, without a session: who used the link has the mailbox. A sign-in with the provider (section 10) gives it with the session.
 
 **Client IP** (`:126-164`): peer not trusted -> peer. Else walk `X-Forwarded-For` from the right: an entry that does not parse -> peer; the first untrusted one -> that address (4-in-6 unmapped); all trusted -> the leftmost. Trusted = configured list, or loopback only when none is configured (`:187-198`); an empty variable counts as unset. `none` trusts nobody; a `/0` range is refused at startup (`internal/config/config.go:257-294`).
 **Bucket** (`:114-124`): IPv6 is grouped by /64; IPv4 is whole.
@@ -304,6 +302,8 @@ On when `NUTREEK_BASE_URL` is set and not in the demo; RP id = its host name, or
 **POST `/auth/oidc/link`**: login limiter 429; wrong password 401; identity already taken 409; then the second step if on, else sign in.
 
 An account is found by (issuer, subject) and never by email after the first link.
+
+**In the rewrite** (`rust/crates/nutreek-web/src/auth/sso.rs`, and `oidc.rs` for the provider): `openidconnect` 4.1 as [the spike](../spikes/outbound.md) proved it, every call through `egress`. What is pending is one key of a session of nobody, new at the start and again when a password is asked for; any sign-in ends it, and the last write checks that it is still there (DV-118). With a second step the identity is linked once the code is right (DV-117). The description and the keys of the provider are read at each sign-in, by at most 8 requests at once (DV-119). The secret does not follow a redirect (DV-124). DV-121 is what becomes of an odd email, name or `sub`; DV-120 is `NUTREEK_OIDC_AUTO_CREATE` beside a closed registration; DV-123 is the count of wrong passwords.
 
 ## 11. Secret envelope (`internal/stores/secret.go`)
 

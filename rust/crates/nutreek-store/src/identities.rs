@@ -21,6 +21,13 @@ pub fn link(tx: &Write<'_>, user: UserId, issuer: &str, subject: &str) -> Result
     Ok(())
 }
 
+/// Whether [`link`] would work.
+pub fn is_free(c: &Connection, user: UserId, issuer: &str, subject: &str) -> Result<bool> {
+    let sql = "SELECT 1 FROM user_identities WHERE issuer = ?1 AND (subject = ?2 OR user_id = ?3)";
+    let of = params![issuer, subject, user.get()];
+    Ok(first(c, sql, of, |_| Ok(()))?.is_none())
+}
+
 pub fn unlink_all(tx: &Write<'_>, user: UserId) -> Result<()> {
     let sql = "DELETE FROM user_identities WHERE user_id = ?";
     exec(tx, sql, [user.get()])?;

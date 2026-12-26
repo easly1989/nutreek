@@ -228,7 +228,8 @@ pub(crate) fn not_found() -> Response {
     text(StatusCode::NOT_FOUND, "404 page not found")
 }
 
-/// Goes on with a GET, as after a form. `to` is a path of this app.
+/// Goes on with a GET, as after a form. `to` is a path of this app, or the page of the
+/// sign-in provider.
 pub(crate) fn see_other(to: &str) -> Response {
     match HeaderValue::from_str(to) {
         Ok(to) => (StatusCode::SEE_OTHER, [(LOCATION, to)]).into_response(),

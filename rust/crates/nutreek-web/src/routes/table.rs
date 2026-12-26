@@ -7,7 +7,7 @@ use super::Guard::{self, *};
 use super::Limit::*;
 use super::Needs::{self, *};
 use super::{Build, healthz, pending};
-use crate::auth::{account, passkeys, recovery, second_step, security};
+use crate::auth::{account, passkeys, recovery, second_step, security, sso};
 use crate::cookies::language;
 use crate::{api, assets, auth, pwa};
 
@@ -51,10 +51,10 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("GET", "/api/v1/week", API, Always, |m| on(m, api::week)),
     ("POST", "/api/v1/weight", API, Always, |m| on(m, api::log_weight)),
     ("POST", "/api/v1/workout", API, Always, |m| on(m, api::log_workout)),
-    ("GET", "/auth/oidc/callback", &[Limit(SignIn)], Oidc, pending),
-    ("GET", "/auth/oidc/link", OPEN, Oidc, pending),
-    ("POST", "/auth/oidc/link", OPEN, Oidc, pending),
-    ("GET", "/auth/oidc/start", &[Limit(SignIn)], Oidc, pending),
+    ("GET", "/auth/oidc/callback", &[Limit(SignIn)], Oidc, |m| on(m, sso::callback)),
+    ("GET", "/auth/oidc/link", OPEN, Oidc, |m| on(m, sso::link_form)),
+    ("POST", "/auth/oidc/link", OPEN, Oidc, |m| on(m, sso::link)),
+    ("GET", "/auth/oidc/start", &[Limit(SignIn)], Oidc, |m| on(m, sso::start)),
     ("GET", "/coach", COACH, Always, pending),
     ("POST", "/coach/clients", COACH, Always, pending),
     ("POST", "/coach/clients/{id}/assign-plan", COACH, Always, pending),
