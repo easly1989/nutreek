@@ -464,6 +464,9 @@ def differences(path, go, rust, images, tokens=True):
         return int(a != b)
     # What is new and random; that both pages show it is compared. The QR code has the key of the app.
     def known(text):
+        # The Go of CI is the image of the oracle, which links the tour's stylesheet after the app's (DV-135).
+        app, tour = (rf'<link rel="stylesheet" href="/static/css/{name}\.css[^"]*">' for name in ("tailwind", "shepherd"))
+        text = re.sub(rf"({app})(.*?)({tour})", r"\3\n\1\2", text, flags=re.S)
         text = re.sub(r"nutreek_[0-9a-f]{64}", "nutreek_new", text)
         text = re.sub(APP_KEY, "app key", text)
         # The link, in the forms of the page and of the language. DV-71: the app in Rust shows it at /reset.
