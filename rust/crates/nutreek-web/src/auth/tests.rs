@@ -24,6 +24,7 @@ mod second_step;
 mod security;
 mod settings;
 mod sso;
+mod week;
 
 const PASSWORD: &str = "a made-up password";
 const KEY: [u8; 32] = [3; 32];
@@ -212,13 +213,11 @@ impl<'a> Browser<'a> {
         self.post("/login", &fields).await
     }
 
-    /// The week is not built yet: 501 is what somebody signed in gets.
+    /// Who is signed in gets the week at `/`, and nobody the home page.
     async fn is_in(&mut self) -> bool {
-        match self.get("/").await.status {
-            501 => true,
-            200 => false,
-            status => panic!("{status}"),
-        }
+        let page = self.get("/").await;
+        assert_eq!(page.status, 200);
+        page.body.contains("id=\"day-panel\"")
     }
 }
 

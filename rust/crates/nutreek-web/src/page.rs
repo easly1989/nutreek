@@ -1,19 +1,24 @@
-//! The Today page: what the templates need, from a week of the store.
+//! The week page: what the templates need, from a week of the store.
 //!
-//! The templates are those of the Go app for a signed-in user, with its markup and classes. Left
-//! out because the walking skeleton cannot reach them: the household, the tour, the demo, update
-//! notices and the empty week. The CSRF inputs stay, empty: there is no POST.
+//! The templates are those of the Go app for a signed-in user, with its markup and classes, for the
+//! page and for the parts of it that change. Left out: the demo and the update notices. The walking
+//! skeleton renders the same page for who is not signed in, with empty CSRF inputs: it has no POST.
+
+use std::collections::HashMap;
 
 use askama::Template;
 use axum::http::HeaderMap;
 use jiff::{ToSpan, civil::Date};
 use nutreek_domain::format::{Lang, ring_dash};
+use nutreek_domain::household::{self as rules, ratio};
 use nutreek_domain::nutrition::{self, Adherence, Macros, Meal, MealItem};
 use nutreek_domain::progress::{Bar, Progress, Water};
 use nutreek_domain::{date, i18n};
+use nutreek_store::household::{Changes, Person};
+use nutreek_store::templates::Template as MealTemplate;
 use nutreek_store::{Week, Workout};
 
-use crate::auth::Frame;
+use crate::auth::{Frame, initial};
 use crate::cookies::Appearance;
 use crate::escape::filters;
 
@@ -46,6 +51,155 @@ struct Day {
     workouts: Vec<Workout>,
     workout_kcal: f64,
     water: Water,
+    /// The owner and each other person; empty without a household.
+    people: Vec<Share>,
+}
+
+/// What a person of the household eats, of a day or of a meal, against their goal of the day.
+struct Share {
+    name: String,
+    /// 0 is the owner.
+    color: usize,
+    macros: Macros,
+    target: f64,
+}
+
+impl Share {
+    fn pct(&self) -> i64 {
+        rules::bar(self.macros.kcal, self.target).0
+    }
+
+    fn over(&self) -> bool {
+        rules::bar(self.macros.kcal, self.target).1
+    }
+}
+
+/// Whether a person eats a meal.
+struct Skip {
+    person: i64,
+    name: String,
+    color: usize,
+    skipped: bool,
+}
+
+/// What a person eats of a row.
+struct Portion {
+    name: String,
+    color: usize,
+    quantity: f64,
+    unit: String,
+    /// Set by hand.
+    manual: bool,
+    macros: Macros,
+}
+
+impl Portion {
+    fn weighed(&self) -> bool {
+        self.unit == "g" || self.unit == "ml"
+    }
+}
+
+/// The people who share the week of the account, and what each eats of it.
+#[derive(Default)]
+pub struct Household {
+    days: [Vec<Share>; 7],
+    /// By meal, without the reminders; the owner first.
+    totals: HashMap<i64, Vec<Share>>,
+    skips: HashMap<i64, Vec<Skip>>,
+    /// By row, of the meals without cheats.
+    rows: HashMap<i64, Vec<Portion>>,
+}
+
+impl Household {
+    /// `owner` and `base` are the name and the kcal goal of the account; `units` those the rows are
+    /// kept in.
+    pub fn new(
+        lang: Lang,
+        owner: &str,
+        base: f64,
+        people: &[Person],
+        mut changes: Changes,
+        units: &HashMap<i64, String>,
+        week: &[Vec<Meal>; 7],
+    ) -> Self {
+        let mut out = Self::default();
+        if people.is_empty() {
+            return out;
+        }
+        let people: Vec<_> = people
+            .iter()
+            .map(|p| {
+                let rule = rules::Person {
+                    ratio: ratio(p.target_kcal, base),
+                    quantities: changes.quantities.remove(&p.id).unwrap_or_default(),
+                    skipped: changes.skipped.remove(&p.id).unwrap_or_default(),
+                };
+                (p, rule)
+            })
+            .collect();
+        let share = |name: &str, color, macros, target| Share {
+            name: name.to_owned(),
+            color,
+            macros,
+            target,
+        };
+        let shares = |own: Macros, of: &dyn Fn(&rules::Person) -> Macros| {
+            let mut all = vec![share(owner, 0, own, base)];
+            let others = people.iter().enumerate();
+            all.extend(others.map(|(i, (p, rule))| share(&p.name, i + 1, of(rule), p.target_kcal)));
+            all
+        };
+        for (day, meals) in week.iter().enumerate() {
+            out.days[day] = shares(nutrition::day_total(meals), &|rule| rule.day_macros(meals));
+            for meal in meals.iter().filter(|m| !m.is_reminder) {
+                let totals = shares(meal.macros(), &|rule| rule.meal_macros(meal));
+                out.totals.insert(meal.id, totals);
+                let skips = people.iter().enumerate();
+                let skips = skips.map(|(i, (p, rule))| Skip {
+                    person: p.id,
+                    name: p.name.clone(),
+                    color: i + 1,
+                    skipped: rule.skipped.contains(&meal.id),
+                });
+                out.skips.insert(meal.id, skips.collect());
+                // What was eaten instead counts by the ratio: the rows are nobody's.
+                if !meal.cheats.is_empty() {
+                    continue;
+                }
+                for item in &meal.items {
+                    let unit = if item.recipe().is_some() {
+                        i18n::t(lang, "picker.servings_unit")
+                    } else if item.pieces {
+                        i18n::t(lang, "picker.piece")
+                    } else {
+                        units.get(&item.id).cloned().unwrap_or_default()
+                    };
+                    let portions = people.iter().enumerate();
+                    let portions = portions.map(|(i, (p, rule))| Portion {
+                        name: p.name.clone(),
+                        color: i + 1,
+                        quantity: rule.quantity(meal.id, item),
+                        unit: unit.clone(),
+                        manual: rule.quantities.contains_key(&item.id),
+                        macros: rule.item_macros(meal.id, item),
+                    });
+                    out.rows.insert(item.id, portions.collect());
+                }
+            }
+        }
+        out
+    }
+}
+
+/// The ways to fill a week without food.
+pub struct EmptyWeek {
+    pub templates: Vec<MealTemplate>,
+    /// The meals of the week before that are not reminders.
+    pub prev_meals: i64,
+    /// There is a nutrition plan to make the week from.
+    pub generate: bool,
+    /// The account has the feature that does it.
+    pub auto_plan: bool,
 }
 
 impl Day {
@@ -70,7 +224,7 @@ impl Day {
 #[derive(Template)]
 #[template(path = "today.html")]
 pub struct Today {
-    f: Frame,
+    pub f: Frame,
     week_start: Date,
     prev_week: Date,
     next_week: Date,
@@ -78,6 +232,25 @@ pub struct Today {
     total: Macros,
     /// Days with at least one meal that is not a reminder.
     planned_days: usize,
+    /// A part sent after a change: the tab and the totals replace those on the page.
+    pub oob: bool,
+    pub empty: Option<EmptyWeek>,
+    totals: HashMap<i64, Vec<Share>>,
+    skips: HashMap<i64, Vec<Skip>>,
+    rows: HashMap<i64, Vec<Portion>>,
+}
+
+/// What a change of a day answers: its card, its tab and the totals of the week.
+#[derive(Template)]
+#[template(path = "day_mutation.html")]
+pub struct DayMutation(pub Today);
+
+impl std::ops::Deref for DayMutation {
+    type Target = Today;
+
+    fn deref(&self) -> &Today {
+        &self.0
+    }
 }
 
 impl Today {
@@ -116,6 +289,7 @@ impl Today {
                 workouts: workouts.next().unwrap_or_default(),
                 workout_kcal,
                 water: Water::new(week.water_ml[i], user.water_target_ml),
+                people: Vec::new(),
             }
         });
         Self {
@@ -129,6 +303,7 @@ impl Today {
                 registration: false,
                 name: user.display_name,
                 keep_awake: user.keep_awake,
+                tour: false,
             },
             week_start: monday,
             prev_week: monday.saturating_sub(7.days()),
@@ -136,7 +311,62 @@ impl Today {
             planned_days: days.iter().filter(|d| d.has_food()).count(),
             days,
             total,
+            oob: false,
+            empty: None,
+            totals: HashMap::new(),
+            skips: HashMap::new(),
+            rows: HashMap::new(),
         }
+    }
+
+    pub fn set_household(&mut self, household: Household) {
+        for (day, people) in self.days.iter_mut().zip(household.days) {
+            day.people = people;
+        }
+        self.totals = household.totals;
+        self.skips = household.skips;
+        self.rows = household.rows;
+    }
+
+    fn meal_totals(&self, meal: &i64) -> &[Share] {
+        self.totals.get(meal).map_or(&[], Vec::as_slice)
+    }
+
+    fn meal_skips(&self, meal: &i64) -> &[Skip] {
+        self.skips.get(meal).map_or(&[], Vec::as_slice)
+    }
+
+    /// Cheats have their own ids: none of them has portions.
+    fn portions(&self, item: &i64, cheat: &bool) -> &[Portion] {
+        let rows = (!*cheat).then(|| self.rows.get(item)).flatten();
+        rows.map_or(&[], Vec::as_slice)
+    }
+
+    /// Any meal, a reminder too.
+    fn has_meals(&self) -> bool {
+        self.days.iter().any(|d| !d.meals.is_empty())
+    }
+
+    fn letter(&self, name: &str) -> String {
+        initial(name)
+    }
+
+    fn dec(&self, v: impl Number) -> String {
+        self.f.lang.dec(v.get(), 1)
+    }
+
+    /// The week before, as "12–18 ottobre".
+    fn prev_range(&self) -> String {
+        date::weeks_range(self.f.lang, self.prev_week, 1)
+    }
+
+    fn copy_desc(&self, count: &i64) -> String {
+        let count = count.to_string();
+        i18n::fill(
+            self.f.lang,
+            "week.copy_desc",
+            &[("Range", &self.prev_range()), ("Count", &count)],
+        )
     }
 
     fn selected(&self) -> &Day {

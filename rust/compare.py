@@ -384,7 +384,7 @@ class Visitor:
             for line in r.headers.get_all("Set-Cookie") or []:
                 for name, morsel in http.cookies.SimpleCookie(line).items():
                     self.cookies[name] = morsel.value
-            location = r.headers.get("Location")
+            location = r.headers.get("Location") or r.headers.get("HX-Redirect")
             return r.status, location or r.headers.get("Content-Type"), b"" if location else r.read()
 
     def post(self, path, form, **headers):
@@ -609,6 +609,25 @@ INSERT INTO api_tokens (user_id, name, token_hash, created_at, last_used_at) VAL
 """
 
 
+# The people who share the week of an account, what some of them skip and what they eat by hand. The account
+# has no subscription, so that the week to fill says which of its ways is premium.
+HOUSEHOLD = """
+INSERT INTO household_people (user_id, name, target_kcal, sort_order) VALUES
+    ({0}, 'Ada <b>"&''', 1350, 0), ({0}, 'èva', 2650, 1);
+INSERT OR IGNORE INTO household_meal_skips (person_id, meal_id)
+    SELECT p.id, m.id FROM household_people p, meals m JOIN weekly_plans w ON w.id = m.weekly_plan_id
+    WHERE p.user_id = {0} AND w.user_id = {0} AND (m.id + p.id) % 7 = 0;
+INSERT OR IGNORE INTO household_item_quantities (person_id, meal_item_id, quantity)
+    SELECT p.id, i.id, (i.id % 3) * 1.25 FROM household_people p, meal_items i
+    JOIN meals m ON m.id = i.meal_id JOIN weekly_plans w ON w.id = m.weekly_plan_id
+    WHERE p.user_id = {0} AND w.user_id = {0} AND (i.id + p.id) % 5 = 0;
+UPDATE meal_items SET quantity_unit = 'pz' WHERE recipe_id IS NULL AND id % 6 = 0
+    AND ingredient_id IN (SELECT id FROM ingredients WHERE unit_weight_g > 0);
+UPDATE meal_items SET quantity_unit = 'ml' WHERE recipe_id IS NULL AND id % 13 = 0;
+DELETE FROM subscriptions WHERE user_id = {0};
+"""
+
+
 def signed_out_steps(login, broken):
     """(name, status, what a visitor asks last) for the forms. Each has a visitor of its own."""
     _, email, password = login
@@ -654,7 +673,7 @@ def signed_out_steps(login, broken):
     yield "home after the language", 200, after("/language", {"lang": "en"}, lambda v: v.ask("/"))
 
 
-def account_steps(lang, provider):
+def account_steps(lang, provider, today):
     """The same for the settings of the account. Each step makes an account of its own, in both apps:
     the passwords of one are limited, and some end it. Not here: a password over 72 bytes (DV-72), the
     tokens on a page with an error (DV-77), the tries of a second session (DV-81) and the most tokens (DV-82)."""
@@ -715,6 +734,7 @@ def account_steps(lang, provider):
         yield step("a token without the feature, program", 403, lambda v, _: create(v))
         return
     yield from settings_steps(step, password)
+    yield from week_steps(step, today)
     for path in ("/email/start", "/email/confirm"):
         yield step(f"{path} without a mail server", 303, lambda v, _, p=path: v.post(SECURITY + p, {}))
     yield step("the code by email without a mail server", 303, lambda v, _: v.ask(SECURITY + "/email"))
@@ -857,6 +877,185 @@ def settings_steps(step, password):
     for path in ("/settings/meal-times", "/settings/meal-times/delete"):
         yield step(f"{path} without a token", 403, then(lambda v, p=path: v.ask(p, {"name": "x"})))
         yield step(f"{path} of nobody", 303, then(out, lambda v, p=path: v.post(p, {"name": "x"})))
+
+
+def week_steps(step, today):
+    """The week of a new account: the empty page and the tour, the dialogs, and the meals and reminders added,
+    moved in time, ordered and removed. Not here: a week of reminders only, which the app in Rust shows as
+    one to fill (DV-130), a date without `start` in the request of a dialog (DV-129), and a session that ends
+    while a request waits (DV-131)."""
+    monday = today - dt.timedelta(days=today.weekday())
+    day = monday + dt.timedelta(days=2)
+    at = f"?start={monday}"
+    page = f"/{at}&day={day}"
+    htmx = {"HX-Request": "true"}
+    queued = {**htmx, "X-Week-Queue": "1"}
+    kinds = {"htmx": (htmx, 200), "a plain form": ({}, 303), "the queue": (queued, 204)}
+    refused = {"htmx": (htmx, 204), "a plain form": ({}, 303), "the queue": (queued, 422)}
+    get = lambda path, **headers: lambda v: v.ask(path, **headers)
+    send = lambda path, form, **headers: lambda v: v.post(path, form, **headers)
+    meal = lambda name="Lunch", start="12:30", on=2, **headers: send(
+        f"/meals{at}", {"start": str(monday), "day_of_week": str(on), "name": name, "start_time": start}, **headers)
+    reminder = lambda name="Pill", start="08:00", end="", note="a & <b>", on=2, **headers: send(
+        f"/reminders{at}", {"day_of_week": str(on), "name": name, "note": note, "start_time": start, "end_time": end},
+        **headers)
+
+    def then(*first):
+        """Does each of `first` with the browser, then answers as the last."""
+        def ask(v, _):
+            for one in first[:-1]:
+                one(v)
+            return first[-1](v)
+        return ask
+
+    def ids(v):
+        return re.findall(r'<article [^>]*data-id="(\d+)"', v.ask(page)[2].decode())
+
+    def with_ids(then_ask, *first):
+        """`then_ask` gets the ids of the meals of the day, by time."""
+        def ask(v, _):
+            for one in first:
+                one(v)
+            return then_ask(v, ids(v))
+        return ask
+
+    def status_only(ask):
+        """Go draws its page of the 404 in the layout; not built yet (DV-98)."""
+        return lambda v, a: (ask(v, a)[0], None, b"")
+
+    for path in ("/", page, f"/?start={monday + dt.timedelta(days=3)}", "/?start=nonsense&day=x",
+                 f"/?start=%20{monday}%20&day={day}"):
+        yield step(f"the empty week {path}", 200, then(get(path)))
+    yield step("the tour dismissed", 204, then(send("/tour/dismiss", {})))
+    yield step("after the tour", 200, then(send("/tour/dismiss", {}), get("/")))
+    yield step("the tour again", 303, then(send("/tour/dismiss", {}), send("/tour/restart", {})))
+    yield step("the tour again, page", 200, then(send("/tour/dismiss", {}), send("/tour/restart", {}), get("/")))
+
+    for path, want in ((f"/days/{day}", 200), (f"/days/{monday - dt.timedelta(days=30)}", 200)):
+        yield step(path, want, then(get(path, **htmx)))
+        yield step(f"{path} of a plain visit", want, then(get(path)))
+        yield step(f"{path} after a meal", want, then(meal(), reminder(), get(path, **htmx)))
+    for path in ("/days/x", "/days/2026-02-30", "/days/2026-1-1"):
+        yield step(path, 404, status_only(then(get(path))))
+
+    for kind, (headers, want) in kinds.items():
+        yield step(f"a meal from {kind}", want, then(meal(**headers)))
+        yield step(f"a meal without a time from {kind}", want, then(meal(start="", **headers)))
+        yield step(f"a reminder from {kind}", want, then(meal(), reminder(end="09:00", **headers)))
+    yield step("meals, page", 200, then(
+        meal('Cena <b>"&\' ', " 20:00 "), meal("è" * 200, "07:00"), reminder(), meal("Spuntino", ""), get(page)))
+    yield step("meals, another day", 200, then(meal(on=0), meal(on=6), get(f"/{at}&day={monday}")))
+
+    for label, form in {
+        "no day": meal(on=""), "a day past the week": meal(on=7), "no name": meal(" "), "a long name": meal("x" * 201),
+        "a wrong time": meal(start="25:00"), "a reminder without a day": reminder(on=-1),
+        "a reminder without a name": reminder(" "), "a reminder with a long name": reminder("x" * 201),
+        "a reminder without a time": reminder(start=""), "a reminder that ends before": reminder(end="07:00"),
+        "a reminder with a long note": reminder(note="x" * 201),
+    }.items():
+        for kind, (headers, want) in refused.items():
+            def ask(v, form=form, headers=headers):
+                plain = v.post
+                v.post = lambda path, fields, **more: plain(path, fields, **{**more, **headers})
+                try:
+                    return form(v)
+                finally:
+                    v.post = plain
+            one = step(f"{label} from {kind}", want, then(ask))
+            if kind != "the queue" and label not in ("no day", "a day past the week", "a reminder without a day"):
+                one[2].go_goes = (f"/?start={monday}", page)  # DV-134
+            yield one
+            yield step(f"{label} from {kind}, page", 200, then(ask, get(page)))
+
+    two = (meal("Breakfast", "08:00"), meal("Lunch", "12:30"))
+    for kind, (headers, want) in kinds.items():
+        move = lambda v, found, headers=headers: v.post(
+            f"/meals/{found[0]}/time{at}", {"start_time": "21:00", "end_time": "22:00"}, **headers)
+        remove = lambda v, found, headers=headers: v.post(f"/meals/{found[1]}/delete{at}", {}, **headers)
+        order = lambda v, found, headers=headers: v.post(
+            f"/meals/reorder{at}&day_of_week=2", {"ids": f" {found[1]}, {found[0]} "}, **headers)
+        for label, change in (("a new time", move), ("a meal removed", remove), ("a new order", order)):
+            yield step(f"{label} from {kind}", want, with_ids(change, *two))
+    for label, change in {
+        "a new time": lambda v, f: v.post(f"/meals/{f[0]}/time{at}", {"start_time": "21:00"}),
+        "a meal removed": lambda v, f: v.post(f"/meals/{f[0]}/delete{at}", {}),
+        "a new order": lambda v, f: v.post(f"/meals/reorder{at}&day_of_week=2", {"ids": f"{f[1]},{f[0]}"}),
+    }.items():
+        yield step(f"{label}, page", 200, with_ids(lambda v, f, c=change: c(v, f) and v.ask(page), *two))
+    for kind, (headers, want) in refused.items():
+        one = step(f"a wrong new time from {kind}", want, with_ids(
+            lambda v, f, h=headers: v.post(f"/meals/{f[0]}/time{at}", {"start_time": "x"}, **h), *two))
+        if kind != "the queue":
+            one[2].go_goes = (f"/?start={monday}", page)  # DV-134
+        yield one
+
+    for path, want in (("/meals/999999/delete", 404), ("/meals/999999/time", 404)):
+        form = {"start_time": "10:00"}
+        yield step(path, want, then(send(path + at, form)))
+    yield step("a wrong time of no meal", 303, then(send(f"/meals/999999/time{at}", {"start_time": "x"})))
+    for path in ("/meals/x/delete", "/meals/9223372036854775808/time"):
+        yield step(path, 404, status_only(then(send(path + at, {}))))
+
+    def of_another(path, form):
+        def ask(v, account):
+            two[0](v)
+            found = ids(v)[0]
+            other = Visitor(v.base, v.ip, {"lang": v.cookies["lang"]})
+            other.post("/register", {**account, "email": f"other-{account['email']}"})
+            answer = other.post(path.format(found) + at, form)
+            # What the owner sees afterwards shows that nothing changed.
+            return (answer[0], None, answer[2] + v.ask(page)[2])
+        return ask
+
+    yield step("a meal of another, removed", 404, of_another("/meals/{}/delete", {}))
+    yield step("a meal of another, moved", 404, of_another("/meals/{}/time", {"start_time": "10:00"}))
+    for label, query, form, want in (
+        ("no day", at, {"ids": "1"}, 400), ("a day past the week", f"{at}&day_of_week=7", {"ids": "1"}, 400),
+        ("no ids", f"{at}&day_of_week=2", {}, 400), ("ids that are none", f"{at}&day_of_week=2", {"ids": "1,x"}, 400),
+        ("an empty list", f"{at}&day_of_week=2", {"ids": " , "}, 400),
+        ("another meal", f"{at}&day_of_week=2", {"ids": "999999"}, 409),
+    ):
+        yield step(f"an order with {label}", want, then(*two, send(f"/meals/reorder{query}", form)))
+
+    for path in (f"/week/add?start={monday}&date={day}", f"/week/add?start={monday}&day=2",
+                 f"/week/meal?day=6&start={monday}", f"/week/reminder?day=0&start={monday}"):
+        yield step(path, 200, then(get(path, **htmx)))
+        yield step(f"{path} of a plain visit", 303, then(get(path)))
+        yield step(f"{path} of nobody", 303, then(send("/logout", {}), get(path, **htmx)))
+    for path in (f"/week/add?start={monday}", f"/week/add?start={monday}&date=x&day=1",
+                 f"/week/add?start={monday}&date={monday - dt.timedelta(days=1)}",
+                 f"/week/meal?day=7&start={monday}", f"/week/reminder?start={monday}&date={day}"):
+        yield step(path, 400, then(get(path, **htmx)))
+    for path in ("/meals", "/meals/reorder", "/meals/1/delete", "/meals/1/time", "/reminders", "/tour/dismiss",
+                 "/tour/restart"):
+        yield step(f"{path} without a token", 403, then(lambda v, p=path: v.ask(p, {"name": "x"})))
+        yield step(f"{path} of nobody", 303, then(send("/logout", {}), send(path, {})))
+
+
+def household_steps(login, today):
+    """The week of the account of the data set, with the people of its household, its cheats, its workouts
+    and a template; then a week without food, to fill."""
+    user_id, email, password = login
+    monday = today - dt.timedelta(days=today.weekday())
+
+    def step(name, want, ask):
+        def run(v):
+            if v.post("/login", {"email": email, "password": password})[0] != 303:
+                fail(f"{name}: no sign-in")
+            v.post("/language", {"lang": v.cookies["lang"], "next": "/"})
+            v.ask("/")  # the message of the sign-in
+            return ask(v)
+        return name, want, run
+
+    days = [monday - dt.timedelta(days=7) + dt.timedelta(days=i) for i in range(14)]
+    for d in days:
+        start = d - dt.timedelta(days=d.weekday())
+        yield step(f"household {d}", 200, lambda v, d=d, s=start: v.ask(f"/?start={s}&day={d}"))
+        yield step(f"household, card of {d}", 200, lambda v, d=d: v.ask(f"/days/{d}", **{"HX-Request": "true"}))
+    for weeks in (1, 2, -20):
+        start = monday + dt.timedelta(weeks=weeks)
+        yield step(f"a week to fill, {weeks} from now", 200, lambda v, s=start: v.ask(f"/?start={s}"))
+        yield step(f"a day to fill, {weeks} from now", 200, lambda v, s=start: v.ask(f"/days/{s}"))
 
 
 def message(lang, key):
@@ -1322,6 +1521,8 @@ def compare_server(today, work, args):
     login, (_, broken, _) = generate(source, today, "--users", "2")
     db = sqlite3.connect(source)
     db.execute("UPDATE users SET password_hash = 'broken' WHERE email = ?", (broken,))
+    db.executescript(VARIED)
+    db.executescript(HOUSEHOLD.format(login[0]))
     db.executescript(TOKENS.format(login[0]))
     db.commit()
     db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -1335,7 +1536,7 @@ def compare_server(today, work, args):
         servers = []
         sinks = [Sink(images) for _ in range(2)] if extras is EXTRAS else [None, None]
         provider = Provider(images) if extras else None
-        ips = iter(range(1, 1000))
+        ips = iter(range(1, 10_000))
         key = secrets.token_hex(32)
 
         def both(what, want, ask, cookies):
@@ -1348,6 +1549,11 @@ def compare_server(today, work, args):
                 if old not in a[2]:
                     fail(f"{what}: Go does not say {old!r}")
                 a = (*a[:2], a[2].replace(old, new))
+            if hasattr(ask, "go_goes"):  # an intended difference: Go must go where it is replaced from
+                old, new = ask.go_goes
+                if a[1] != old:
+                    fail(f"{what}: Go goes to {a[1]!r}, not {old!r}")
+                a = (a[0], new, a[2])
             bad += differences(what, a, b, images)
             if a[0] != want:
                 fail(f"{what}: Go answers {a[0]}, not {want}: nothing was compared")
@@ -1387,7 +1593,7 @@ def compare_server(today, work, args):
                 for wish in ("it-IT,it;q=0.9,en;q=0.5", "en-GB", "fr"):
                     both(f"GET {path} for {wish}", want, lambda v: v.ask(path, **{"Accept-Language": wish}), {})
             for lang in ("it", "en"):
-                for what, want, ask in account_steps(lang, provider):
+                for what, want, ask in account_steps(lang, provider, today):
                     both(what, want, ask, {"lang": lang})
             if extras:
                 bad += compare_mails(*sinks)
@@ -1400,6 +1606,8 @@ def compare_server(today, work, args):
                         both(f"{path} of the owner", 200, lambda v: v.post("/login", mine) and v.ask(path), theme)
                 for lang in ("it", "en"):
                     for what, want, ask in signed_out_steps(login, broken):
+                        both(what, want, ask, {"lang": lang})
+                    for what, want, ask in household_steps(login, today):
                         both(what, want, ask, {"lang": lang})
         finally:
             for server in servers:

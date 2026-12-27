@@ -10,6 +10,7 @@ pub(crate) mod second_step;
 pub(crate) mod security;
 pub(crate) mod settings;
 pub(crate) mod sso;
+pub(crate) mod week;
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -17,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use askama::Template;
 use axum::extract::rejection::FormRejection;
-use axum::extract::{FromRequestParts, OriginalUri, State};
+use axum::extract::{FromRequestParts, OriginalUri, RawQuery, State};
 use axum::http::header::RETRY_AFTER;
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
@@ -96,6 +97,8 @@ pub(crate) struct Frame {
     /// Of who is signed in, empty for nobody.
     pub name: String,
     pub keep_awake: bool,
+    /// The guided tour starts: the first visit of the week by who did not dismiss it.
+    pub tour: bool,
 }
 
 impl Frame {
@@ -127,16 +130,20 @@ impl Frame {
 
     /// The letter of the avatar.
     pub fn initial(&self) -> String {
-        let first = self.name.trim().chars().next();
-        let Some(first) = first else {
-            return "?".to_owned();
-        };
-        // Go maps one letter to one letter: "ß" stays, it does not become "SS".
-        let mut upper = first.to_uppercase();
-        match (upper.next(), upper.next()) {
-            (Some(c), None) => c.to_string(),
-            _ => first.to_string(),
-        }
+        initial(&self.name)
+    }
+}
+
+/// The first letter of a name, "?" for none.
+pub(crate) fn initial(name: &str) -> String {
+    let Some(first) = name.trim().chars().next() else {
+        return "?".to_owned();
+    };
+    // Go maps one letter to one letter: "ß" stays, it does not become "SS".
+    let mut upper = first.to_uppercase();
+    match (upper.next(), upper.next()) {
+        (Some(c), None) => c.to_string(),
+        _ => first.to_string(),
     }
 }
 
@@ -254,18 +261,27 @@ impl Visit {
             }
             None => None,
         };
+        Frame {
+            flash: flash
+                .map(|key| i18n::t(self.lang, &key))
+                .unwrap_or_default(),
+            ..self.fragment(app)
+        }
+    }
+
+    /// The frame of a part of a page: it takes no message, which is for the next whole page.
+    fn fragment(&self, app: &App) -> Frame {
         let user = self.user.as_ref();
         Frame {
             lang: self.lang,
             look: self.look,
             csrf: self.csrf.masked(),
             path: self.path.clone(),
-            flash: flash
-                .map(|key| i18n::t(self.lang, &key))
-                .unwrap_or_default(),
+            flash: String::new(),
             registration: !app.settings.registration_closed,
             name: user.map(|u| u.display_name.clone()).unwrap_or_default(),
             keep_awake: user.is_some_and(|u| u.keep_awake),
+            tour: self.path == "/" && user.is_some_and(|u| u.tour_dismissed_at.is_none()),
         }
     }
 
@@ -345,7 +361,7 @@ impl Visit {
     }
 }
 
-/// The week comes with P11. So do these pages for who is signed in: Go draws its layout around them.
+/// These pages for who is signed in come with P11: Go draws its layout around them.
 fn not_built() -> Response {
     text(StatusCode::NOT_IMPLEMENTED, "not built yet")
 }
@@ -356,9 +372,12 @@ fn event(level: Level, what: &str, client: Client, why: &str) {
     log(level, what, &fields);
 }
 
-pub(crate) async fn home(State(app): Shared, visit: Visit) -> Response {
-    if visit.user.is_some() {
-        return not_built();
+/// `GET /`: the week of who is signed in.
+pub(crate) async fn home(State(app): Shared, visit: Visit, RawQuery(query): RawQuery) -> Response {
+    if let Some(user) = visit.user.clone() {
+        let query = query.unwrap_or_default();
+        let page = week::dashboard(&app, &user, &visit, &query).await;
+        return page.unwrap_or_else(|refused| refused);
     }
     let page = Home {
         f: visit.frame(&app).await,

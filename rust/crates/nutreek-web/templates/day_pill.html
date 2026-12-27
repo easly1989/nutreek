@@ -4,7 +4,7 @@
    hx-push-url="/?start={{ week_start }}&day={{ day.date }}"
    aria-selected="{{ day.selected }}" aria-controls="day-panel" tabindex="{% if day.selected %}0{% else %}-1{% endif %}"
    data-day="{{ day.date }}" data-state="{{ day.state }}" data-title="{{ self.day_title(day) }}"
-   class="day-tab">
+   class="day-tab"{% if oob %} hx-swap-oob="true"{% endif %}>
   <span class="flex items-center gap-1 text-[11px] sm:text-[12.5px] font-semibold">
     <span class="sm:hidden">{{ self.day_name(day, 1) }}</span>
     <span class="hidden sm:inline">{% if day.state == "today" %}{{ self.t("week.today") }}{% else %}{{ self.day_name(day, 3) }} {{ day.date.day() }}{% endif %}</span>
