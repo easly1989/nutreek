@@ -7,11 +7,7 @@
   <header class="flex flex-wrap items-center justify-between gap-3">
     <div class="min-w-0">
       <h1 class="text-[20px] lg:text-[22px] leading-tight font-bold">{{ self.title() }}</h1>
-<p id="week-totals" class="mt-0.5 text-muted"
-   title="{{ self.week_total_title() }}">
-  {%- if planned_days > 0 %}{{ self.week_summary() }}
-  {%- else %}{{ self.t("week.no_meals_planned") }}{% endif -%}
-</p>
+      {% include "week_totals.html" %}
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <div id="week-nav" class="inline-flex rounded-[10px] border border-border bg-surface overflow-hidden">
@@ -23,15 +19,17 @@
       <div class="relative">
         <button type="button" class="btn-secondary btn-icon" data-popover="week-menu" aria-expanded="false" aria-controls="week-menu" aria-label="{{ self.t("week.more_actions") }}" title="{{ self.t("week.more_actions") }}">{% call ui::icon("i-dots") %}{% endcall %}</button>
         <div id="week-menu" class="menu-panel hidden absolute right-0 top-full mt-2 w-[290px] z-40 p-1.5 flex flex-col">
+          {% if self.has_meals() %}
           <form method="post" action="/week/reset" data-confirm="{{ self.t("week.reset_confirm") }}">
-            <input type="hidden" name="csrf_token" value="">
+            <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
             <input type="hidden" name="start" value="{{ week_start }}">
             <button class="nav-link w-full text-danger">{{ self.t("week.reset") }}</button>
           </form>
+          {% endif %}
           <a href="/week/{{ week_start }}/export" class="nav-link">{{ self.t("week.export_csv") }}</a>
           <form method="post" action="/week/{{ week_start }}/import" enctype="multipart/form-data"
                 class="mt-1 pt-2 px-2.5 pb-1 border-t border-border flex flex-col gap-2">
-            <input type="hidden" name="csrf_token" value="">
+            <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
             <label for="csv-file" class="font-semibold">{{ self.t("week.import_csv") }}</label>
             <input id="csv-file" type="file" name="csv_file" accept=".csv" required
                    class="text-[12.5px] text-muted file:mr-2 file:h-8 file:px-2.5 file:rounded-lg file:border file:border-border file:bg-surface file:text-text file:font-semibold">
@@ -42,6 +40,71 @@
       <button type="button" class="btn-primary" data-add-day hx-get="/week/add?start={{ week_start }}" hx-target="#modal-host" hx-swap="innerHTML" aria-haspopup="dialog">{% call ui::icon("i-plus") %}{% endcall %}{{ self.t("week.add") }}</button>
     </div>
   </header>
+
+  {% if let Some(empty) = &empty %}
+    <div class="grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,250px),1fr))]">
+      {% if !empty.templates.is_empty() %}
+      <form method="post" action="/week/apply-template" class="card p-4 flex flex-col gap-3">
+        <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+        <input type="hidden" name="start" value="{{ week_start }}">
+        <div class="flex items-start gap-3">
+          <span class="thumb w-10 h-10 rounded-xl bg-accent-soft text-accent shrink-0">{% call ui::icon("i-week") %}{% endcall %}</span>
+          <div class="min-w-0">
+            <h2 class="font-bold text-[15px]">{{ self.t("week.template_title") }}</h2>
+            <p class="text-muted">{{ self.t("week.template_desc") }}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 mt-auto">
+          <select name="template_id" required aria-label="{{ self.t("week.template") }}" class="field">
+            <option value="">{{ self.t("week.template_choose") }}</option>
+            {% for template in empty.templates %}<option value="{{ template.id }}" {% if template.is_active %}selected{% endif %}>{{ template.name }}{% if template.is_active %} {{ self.t("week.template_active") }}{% endif %}</option>{% endfor %}
+          </select>
+          <button class="btn-primary shrink-0">{{ self.t("week.apply") }}</button>
+        </div>
+      </form>
+      {% else %}
+      <div class="card p-4 flex flex-col gap-3">
+        <div class="flex items-start gap-3">
+          <span class="thumb w-10 h-10 rounded-xl bg-accent-soft text-accent shrink-0">{% call ui::icon("i-week") %}{% endcall %}</span>
+          <div class="min-w-0">
+            <h2 class="font-bold text-[15px]">{{ self.t("week.no_template_title") }}</h2>
+            <p class="text-muted">{{ self.t("week.no_template_desc") }}</p>
+          </div>
+        </div>
+        <a href="/templates/new" class="btn-secondary self-start mt-auto">{% call ui::icon_sm("i-plus") %}{% endcall %}{{ self.t("week.create_template") }}</a>
+      </div>
+      {% endif %}
+      <form method="post" action="/week/copy-previous" class="card p-4 flex flex-col gap-3">
+        <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+        <input type="hidden" name="start" value="{{ week_start }}">
+        <div class="flex items-start gap-3">
+          <span class="thumb w-10 h-10 rounded-xl bg-accent-soft text-accent shrink-0">{% call ui::icon("i-copy") %}{% endcall %}</span>
+          <div class="min-w-0">
+            <h2 class="font-bold text-[15px]">{{ self.t("week.copy_previous") }}</h2>
+            <p id="copy-prev-desc" class="text-muted">{% if empty.prev_meals > 0 %}{{ self.copy_desc(empty.prev_meals) }}{% else %}{{ self.t("week.copy_empty") }}{% endif %}</p>
+          </div>
+        </div>
+        <button class="btn-primary self-start mt-auto disabled:opacity-50 disabled:cursor-not-allowed" aria-describedby="copy-prev-desc"{% if empty.prev_meals == 0 %} disabled{% endif %}>{{ self.t("week.copy_btn") }}</button>
+      </form>
+      {% if empty.generate %}
+      <form method="post" action="/week/generate" class="card p-4 flex flex-col gap-3">
+        <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+        <input type="hidden" name="start" value="{{ week_start }}">
+        <div class="flex items-start gap-3">
+          <span class="thumb w-10 h-10 rounded-xl bg-accent-soft text-accent shrink-0">{% call ui::icon("i-refresh") %}{% endcall %}</span>
+          <div class="min-w-0">
+            <h2 class="font-bold text-[15px] flex items-center gap-2">{{ self.t("week.generate_title") }}
+              {% if !empty.auto_plan %}<span class="chip bg-warn-bg text-warn-fg">{{ self.t("week.premium") }}</span>{% endif %}
+            </h2>
+            <p class="text-muted">{{ self.t("week.generate_desc") }}</p>
+          </div>
+        </div>
+        <button class="btn-primary self-start mt-auto">{{ self.t("week.generate") }}<span class="htmx-indicator htmx-spinner" aria-hidden="true"></span></button>
+      </form>
+      {% endif %}
+    </div>
+  {% endif %}
+
   <div id="timeline-pills" role="tablist" aria-label="{{ self.t("week.days") }}" class="grid grid-cols-7 gap-1 sm:gap-1.5">
     {% for day in days %}
     {% include "day_pill.html" %}

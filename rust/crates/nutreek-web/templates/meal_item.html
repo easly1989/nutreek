@@ -1,6 +1,6 @@
 {% import "ui.html" as ui %}
-{% let macros = item.macros() %}{% let customized = item.is_customized() %}{% let scaled = item.scaled_ingredients() %}
-<li class="item-grid group grid gap-x-2.5 max-sm:data-[hh-s]:gap-x-1 gap-y-1.5 items-center min-h-[44px] py-0.5 border-t border-border first:border-t-0" data-id="{{ item.id }}">
+{% let macros = item.macros() %}{% let customized = item.is_customized() %}{% let scaled = item.scaled_ingredients() %}{% let portions = self.portions(item.id, cheat) %}
+<li class="item-grid group grid gap-x-2.5 max-sm:data-[hh-s]:gap-x-1 gap-y-1.5 items-center min-h-[44px] py-0.5 border-t border-border first:border-t-0" data-id="{{ item.id }}"{% if !portions.is_empty() %} data-hh style="--n:{{ portions.len() }}"{% if portions.len() <= 3 %} data-hh-s{% endif %}{% endif %}>
   <div class="col-start-1 min-w-0 flex items-start gap-1"{% if !cheat %} title="{{ self.t("common.protein_short") }} {{ self.num(macros.protein) }} g · {{ self.t("common.carbs_short") }} {{ self.num(macros.carbs) }} g · {{ self.t("common.fat_short") }} {{ self.num(macros.fat) }} g"{% endif %}>
     {% if !cheat %}<span data-item-grip class="relative max-lg:hidden grid w-4 h-6 -ml-4 place-items-center text-muted cursor-grab touch-none [@media(hover:hover)]:opacity-0 group-hover:opacity-100 before:content-[''] before:absolute before:-top-2 before:-bottom-2 before:-left-1 before:-right-1" aria-hidden="true"><svg class="w-3.5 h-3.5" fill="currentColor" aria-hidden="true"><use href="#i-grip"/></svg></span>{% endif %}
     <div class="min-w-0 {% if struck %}line-through text-muted{% endif %}">
@@ -19,17 +19,24 @@
   <button type="button" hx-get="/meal-items/{{ item.id }}/people?start={{ week_start }}" hx-target="#modal-host" hx-swap="innerHTML"{% if let Some(grams) = item.piece_grams() %} title="{{ self.num(grams) }} g"{% endif %}
           class="group/q col-start-2 justify-self-end inline-flex items-center gap-1 h-8 px-1.5 -mr-1.5 rounded-lg border border-dashed border-transparent text-muted tabular-nums whitespace-nowrap hover:border-border hover:text-text focus-visible:border-border {% if struck %}line-through{% endif %}">
     <span class="sr-only">{{ self.t1("picker.qty.change", "Name", item.name()) }}</span>
-    <span class="hh-q">{% if item.owner_skip %}—{% else %}{{ self.quantity(item) }}{% endif %}</span>
+    <span class="hh-q">{% if item.owner_skip %}—{% else %}{{ self.quantity(item) }}{% endif %}</span>{% if !portions.is_empty() %}<span class="hh-k">{{ self.num(macros.kcal) }}</span>{% endif %}
     <svg class="w-3.5 h-3.5 shrink-0 opacity-0 group-hover/q:opacity-100 group-focus-visible/q:opacity-100 [@media(hover:none)]:hidden" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-edit"/></svg>
   </button>
   {%- else %}
   <span class="col-start-2 text-right text-muted tabular-nums whitespace-nowrap {% if struck %}line-through{% endif %}"{% if let Some(grams) = item.piece_grams() %} title="{{ self.num(grams) }} g"{% endif %}>{% if item.owner_skip %}—{% else %}{{ self.quantity(item) }}{% endif %}</span>
   {%- endif %}
+
+  {% for person in portions %}
+  <button type="button" hx-get="/meal-items/{{ item.id }}/people?start={{ week_start }}" hx-target="#modal-host" hx-swap="innerHTML"
+          class="hh-cell justify-self-end items-center gap-0.5 h-8 px-1 -mr-1 rounded-lg text-[13px] tabular-nums whitespace-nowrap hover:bg-surface-2 hover:text-text {% if struck %}line-through{% endif %}">
+    <span class="sr-only">{{ person.name }}:</span><span class="hh-q">{% if person.quantity <= 0.0 %}<span class="text-muted">—</span>{% else %}<span class="text-muted">{% if person.weighed() %}{{ self.num(person.quantity) }}{% else %}{{ self.dec(person.quantity) }}{% endif %}</span><span class="sr-only"> {{ person.unit }}</span>{% endif %}</span><span class="hh-k">{{ self.num(person.macros.kcal) }}<span class="sr-only"> kcal</span></span>{% if person.manual %}<svg class="w-3 h-3 text-accent" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-edit"/></svg>{% endif %}
+  </button>
+  {% endfor %}
   <span class="item-kcal text-right tabular-nums {% if cheat %}text-danger{% endif %} {% if struck %}line-through text-muted{% endif %}">{{ self.num(macros.kcal) }}</span>
   {% if cheat %}
   <form method="post" action="/meal-cheat-items/{{ item.id }}/delete?start={{ week_start }}"
         hx-post="/meal-cheat-items/{{ item.id }}/delete?start={{ week_start }}" hx-target="closest section[data-day]" hx-swap="outerHTML" class="item-actions">
-    <input type="hidden" name="csrf_token" value="">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
     <button class="icon-action hover:text-danger" title="{{ self.t("week.delete") }}" aria-label="{{ self.t1("week.delete_named", "Name", item.name()) }}">{% call ui::icon("i-trash") %}{% endcall %}</button>
   </form>
   {% else %}
@@ -48,10 +55,17 @@
       <hr class="my-1 border-border">
       <form method="post" action="/meal-items/{{ item.id }}/delete?start={{ week_start }}"
             hx-post="/meal-items/{{ item.id }}/delete?start={{ week_start }}" hx-target="closest section[data-day]" hx-swap="outerHTML">
-        <input type="hidden" name="csrf_token" value="">
+        <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
         <button class="nav-link w-full text-danger" aria-label="{{ self.t1("week.delete_named", "Name", item.name()) }}">{% call ui::icon("i-trash") %}{% endcall %}{{ self.t("week.delete") }}</button>
       </form>
     </div>
   </div>
+  {% endif %}
+
+  {% if !portions.is_empty() %}
+  <button type="button" hx-get="/meal-items/{{ item.id }}/people?start={{ week_start }}" hx-target="#modal-host" hx-swap="innerHTML"
+          class="hh-chips col-span-full justify-self-start flex flex-wrap items-center gap-1.5 -ml-1 px-1 pb-1 rounded-lg hover:bg-surface-2" aria-label="{{ self.t1("household.item.change", "Name", item.name()) }}">
+    {% for person in portions %}<span class="hh-chip" style="--hh-c:var(--hh{{ person.color }})" title="{{ person.name }}"><span class="hh-dot" aria-hidden="true"></span><span class="sr-only">{{ person.name }}</span>{% if person.quantity <= 0.0 %}—{% else %}{% if person.weighed() %}{{ self.num(person.quantity) }}{% else %}{{ self.dec(person.quantity) }}{% endif %} {{ person.unit }}{% endif %}{% if person.manual %}<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-edit"/></svg>{% endif %}</span>{% endfor %}
+  </button>
   {% endif %}
 </li>

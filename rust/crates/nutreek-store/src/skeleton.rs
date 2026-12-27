@@ -10,7 +10,7 @@ use nutreek_domain::nutrition::Meal;
 use nutreek_domain::progress::Targets;
 use rusqlite::{Connection, OpenFlags, Transaction};
 
-use crate::{Error, household, users, water, weeks, workout};
+use crate::{Error, What, household, users, water, weeks, workout};
 
 /// The fields of the account the page uses.
 #[derive(Clone, Debug)]
@@ -39,6 +39,8 @@ pub struct Workout {
 #[derive(Clone, Debug)]
 pub struct Week {
     pub user: User,
+    /// The row of the week, when the user has one.
+    pub plan: Option<i64>,
     pub meals: [Vec<Meal>; 7],
     pub workouts: [Vec<Workout>; 7],
     pub workout_kcal: [f64; 7],
@@ -76,50 +78,60 @@ impl Store {
     /// must be in the file.
     pub fn week(&self, user: UserId, monday: Date) -> Result<Week, Error> {
         self.with(|tx| {
-            let account = users::get(tx, user).map_err(|e| match e {
-                Error::NotFound(_) => Error::NotInTheSkeleton("no user has the configured id"),
+            let week = week_page(tx, user, monday).map_err(|e| match e {
+                Error::NotFound(What::User) => {
+                    Error::NotInTheSkeleton("no user has the configured id")
+                }
                 e => e,
             })?;
             if !household::list(tx, user)?.is_empty() {
                 return Err(Error::NotInTheSkeleton("a household is not shown yet"));
             }
-            let meals = match weeks::find(tx, user, monday)? {
-                Some(week) => weeks::load(tx, user, week.id)?,
-                None => Default::default(),
-            };
-            if meals.iter().all(Vec::is_empty) {
+            if week.meals.iter().all(Vec::is_empty) {
                 return Err(Error::NotInTheSkeleton("no meals are planned in this week"));
-            }
-            let mut week = Week {
-                user: User {
-                    display_name: account.display_name,
-                    locale: account.locale,
-                    keep_awake: account.keep_awake,
-                    targets: account.profile.targets,
-                    water_target_ml: account.water_target_ml,
-                    workouts_in_goal: account.workouts_in_goal,
-                },
-                meals,
-                workouts: Default::default(),
-                workout_kcal: [0.0; 7],
-                water_ml: [0; 7],
-            };
-            for day in 0..7 {
-                let date = monday.saturating_add((day as i64).days());
-                let logs = workout::range(tx, user, date, date)?.into_iter();
-                week.workouts[day] = logs
-                    .map(|w| Workout {
-                        id: w.id,
-                        code: w.code,
-                        name: w.name,
-                        minutes: w.minutes,
-                        at_time: w.at_time,
-                    })
-                    .collect();
-                week.workout_kcal[day] = workout::kcal_burned(tx, user, date, date)?;
-                week.water_ml[day] = water::total(tx, user, date)?;
             }
             Ok(week)
         })
     }
+}
+
+/// The week of `user` that starts on `monday`, for the week page. It creates nothing (DV-09).
+pub fn week_page(c: &Connection, user: UserId, monday: Date) -> Result<Week, Error> {
+    let account = users::get(c, user)?;
+    let plan = weeks::find(c, user, monday)?.map(|week| week.id);
+    let meals = match plan {
+        Some(plan) => weeks::load(c, user, plan)?,
+        None => Default::default(),
+    };
+    let mut week = Week {
+        user: User {
+            display_name: account.display_name,
+            locale: account.locale,
+            keep_awake: account.keep_awake,
+            targets: account.profile.targets,
+            water_target_ml: account.water_target_ml,
+            workouts_in_goal: account.workouts_in_goal,
+        },
+        plan,
+        meals,
+        workouts: Default::default(),
+        workout_kcal: [0.0; 7],
+        water_ml: [0; 7],
+    };
+    for day in 0..7 {
+        let date = monday.saturating_add((day as i64).days());
+        let logs = workout::range(c, user, date, date)?.into_iter();
+        week.workouts[day] = logs
+            .map(|w| Workout {
+                id: w.id,
+                code: w.code,
+                name: w.name,
+                minutes: w.minutes,
+                at_time: w.at_time,
+            })
+            .collect();
+        week.workout_kcal[day] = workout::kcal_burned(c, user, date, date)?;
+        week.water_ml[day] = water::total(c, user, date)?;
+    }
+    Ok(week)
 }

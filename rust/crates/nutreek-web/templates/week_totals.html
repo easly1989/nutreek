@@ -1,0 +1,5 @@
+<p id="week-totals" class="mt-0.5 text-muted"{% if oob %} hx-swap-oob="true"{% endif %}
+   title="{{ self.week_total_title() }}">
+  {%- if planned_days > 0 %}{{ self.week_summary() }}
+  {%- else %}{{ self.t("week.no_meals_planned") }}{% endif -%}
+</p>

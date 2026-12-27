@@ -1,0 +1,75 @@
+{% import "ui.html" as ui -%}
+<dialog data-modal class="dialog-panel" aria-label="{{ f.t(title) }}">
+  <div class="flex items-center gap-3 pl-5 pr-4 pt-4 pb-3">
+    <h2 class="grow text-[17px] font-bold">{{ f.t(title) }}</h2>
+    <button type="button" data-modal-close class="btn-secondary btn-icon" aria-label="{{ f.t("common.close") }}">{% call ui::icon("i-close") %}{% endcall %}</button>
+  </div>
+  <div class="px-5 pb-5">
+    {% if kind == "reminder_form" %}
+<form method="post" action="/reminders?start={{ week_start }}"
+      hx-post="/reminders?start={{ week_start }}" hx-target="#day-panel section[data-day]" hx-swap="outerHTML" data-close-dialog
+      class="flex flex-col gap-3">
+  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+  <input type="hidden" name="day_of_week" value="{{ day }}">
+  <p class="text-muted">{{ self.date_text() }} · {{ f.t("meal_times.reminder_hint") }}</p>
+  <label class="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">{{ f.t("meal_times.name") }}
+    <input name="name" required maxlength="200" autofocus class="field font-normal text-text">
+  </label>
+  <label class="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">{{ f.t("meal_times.note") }}
+    <input name="note" maxlength="200" class="field font-normal text-text">
+  </label>
+  <div class="flex gap-2.5">
+    <label class="flex flex-col gap-1 grow text-[12.5px] font-semibold text-muted">{{ f.t("meal_times.start") }}
+      <input type="time" name="start_time" required class="field text-center tabular-nums font-normal text-text">
+    </label>
+    <label class="flex flex-col gap-1 grow text-[12.5px] font-semibold text-muted">{{ f.t("meal_times.end") }}
+      <input type="time" name="end_time" class="field text-center tabular-nums font-normal text-text">
+    </label>
+  </div>
+  <div class="flex items-center justify-end gap-2 pt-1">
+    <button type="button" data-modal-close class="btn-secondary">{{ f.t("common.cancel") }}</button>
+    <button class="btn-primary">{{ f.t("meal_times.add") }}</button>
+  </div>
+</form>
+    {% endif %}
+    {% if kind == "add_chooser" %}
+<p class="text-muted -mt-1 mb-2">{{ f.t1("week.add_for_day", "Day", self.date_text().as_str()) }}</p>
+<ul class="flex flex-col border-t border-border">
+  <li><button type="button" class="add-opt" hx-get="/week/meal?day={{ day }}&start={{ week_start }}" hx-target="#modal-host" hx-swap="innerHTML">
+    <span class="add-ic">{% call ui::icon("i-meal") %}{% endcall %}</span>
+    <span><b class="block">{{ f.t("week.add_meal_row") }}</b><span class="block text-[13.5px] text-muted font-normal">{{ f.t("week.add_meal_row_hint") }}</span></span>
+  </button></li>
+  <li><button type="button" class="add-opt" hx-get="/week/reminder?day={{ day }}&start={{ week_start }}" hx-target="#modal-host" hx-swap="innerHTML">
+    <span class="add-ic">{% call ui::icon("i-bell") %}{% endcall %}</span>
+    <span><b class="block">{{ f.t("week.add_reminder_row") }}</b><span class="block text-[13.5px] text-muted font-normal">{{ f.t("week.add_reminder_row_hint") }}</span></span>
+  </button></li>
+  <li><button type="button" class="add-opt" hx-get="/week/workout?day={{ day }}&start={{ week_start }}" hx-target="#modal-host" hx-swap="innerHTML">
+    <span class="add-ic">{% call ui::icon("i-gym") %}{% endcall %}</span>
+    <span><b class="block">{{ f.t("week.add_workout_row") }}</b><span class="block text-[13.5px] text-muted font-normal">{{ f.t("week.add_workout_row_hint") }}</span></span>
+  </button></li>
+</ul>
+<div class="pt-3"><button type="button" data-modal-close class="btn-secondary w-full h-12">{{ f.t("common.cancel") }}</button></div>
+    {% endif %}
+    {% if kind == "meal_form" %}
+<form method="post" action="/meals?start={{ week_start }}"
+      hx-post="/meals?start={{ week_start }}" hx-target="#day-panel section[data-day]" hx-swap="outerHTML" data-close-dialog
+      class="flex flex-col gap-3">
+  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+  <input type="hidden" name="start" value="{{ week_start }}">
+  <input type="hidden" name="day_of_week" value="{{ day }}">
+  <p class="text-muted">{{ self.date_text() }}</p>
+  <label class="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">{{ f.t("week.new_meal_label") }}
+    <input name="name" required maxlength="200" autofocus placeholder="{{ f.t("week.new_meal_placeholder") }}" class="field font-normal text-text">
+  </label>
+  <label class="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">{{ f.t("meal_times.time_optional") }}
+    <input type="time" name="start_time" title="{{ f.t("meal_times.time_hint") }}" class="field text-center tabular-nums font-normal text-text">
+  </label>
+  <div class="flex items-center justify-end gap-2 pt-1">
+    <button type="button" data-modal-close class="btn-secondary">{{ f.t("common.cancel") }}</button>
+    <button class="btn-primary">{{ f.t("week.add") }}</button>
+  </div>
+</form>
+    {% endif %}
+  </div>
+</dialog>
+

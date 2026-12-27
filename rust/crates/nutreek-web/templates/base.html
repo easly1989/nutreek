@@ -1,5 +1,5 @@
-{# The layout of internal/web/templates/layouts/base.html for who is signed in. Left out: the tour,
-   the demo and the news of an update. #}
+{# The layout of internal/web/templates/layouts/base.html for who is signed in. Left out: the demo
+   and the news of an update. #}
 {% import "ui.html" as ui %}
 <!doctype html>
 <html lang="{{ f.lang.code() }}" data-mode="{{ f.look.mode }}" data-accent="{{ f.look.accent }}">
@@ -44,8 +44,14 @@
   <script src="{{ f.asset("js/swipe.js") }}" defer></script>
   <script src="{{ f.asset("js/pwa.js") }}" defer></script>
   <script src="{{ f.asset("js/scanner.js") }}" defer></script>
+  {% if f.tour %}
+  {% include "tour_data.html" %}
+  <link rel="stylesheet" href="{{ f.asset("css/shepherd.css") }}">
+  <script src="{{ f.asset("js/shepherd.min.js") }}" defer></script>
+  <script src="{{ f.asset("js/tour.js") }}" defer></script>
+  {% endif %}
 </head>
-<body class="bg-bg text-text min-h-screen" data-build="{{ f.build() }}"{% if f.keep_awake %} data-keep-awake="1"{% endif %}
+<body class="bg-bg text-text min-h-screen" data-build="{{ f.build() }}"{% if f.tour %} data-show-tour="1"{% endif %}{% if f.keep_awake %} data-keep-awake="1"{% endif %}
       data-confirm-ok="{{ f.t("common.confirm") }}" data-confirm-cancel="{{ f.t("common.cancel") }}">
   {% include "icon_sprite.html" %}
   <input type="hidden" name="csrf_token" value="{{ f.csrf }}">

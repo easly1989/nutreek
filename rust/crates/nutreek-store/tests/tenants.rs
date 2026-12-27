@@ -390,6 +390,7 @@ fn reads() -> Vec<(&'static str, Call<bool>)> {
         categories::same_category => |c, u, t, _| Ok(!categories::same_category(c, u, t.ingredient)?.is_empty());
         household::changes => |c, u, t, _| Ok(!household::changes(c, u, t.week)?.quantities.is_empty());
         household::item => |c, u, t, _| household::item(c, u, date(2026, 12, 23), t.ingredient_row).map(|_| true);
+        household::units => |c, u, t, _| Ok(!household::units(c, u, t.week)?.is_empty());
         ingredients::uses_in_weeks => |c, u, t, _| Ok(!ingredients::uses_in_weeks(c, u, &[t.ingredient])?.is_empty());
         nutrition_plans::get => |c, u, t, _| nutrition_plans::get(c, u, t.plan).map(|_| true);
         nutrition_plans::load => |c, u, t, _| nutrition_plans::load(c, u, t.plan).map(|_| true);

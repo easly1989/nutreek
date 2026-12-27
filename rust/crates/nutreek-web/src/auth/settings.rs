@@ -103,7 +103,7 @@ pub(crate) struct Sent {
 
 impl Sent {
     /// The first one with that name, empty when there is none.
-    fn get(&self, name: &str) -> &str {
+    pub(super) fn get(&self, name: &str) -> &str {
         let found = self.fields.iter().find(|(n, _)| n == name);
         found.map_or("", |(_, value)| value)
     }
@@ -136,7 +136,7 @@ impl<S: Send + Sync> FromRequest<S> for Sent {
 
 /// The pairs, without those with a semicolon or a broken escape, as in Go; and whether none was left
 /// out.
-fn pairs(text: &[u8]) -> (Vec<(String, String)>, bool) {
+pub(super) fn pairs(text: &[u8]) -> (Vec<(String, String)>, bool) {
     let mut fields = Vec::new();
     let mut whole = true;
     for pair in text.split(|&b| b == b'&') {

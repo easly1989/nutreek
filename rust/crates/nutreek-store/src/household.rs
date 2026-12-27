@@ -116,6 +116,16 @@ pub fn changes(c: &Connection, user: UserId, plan: i64) -> Result<Changes> {
     Ok(out)
 }
 
+/// The unit each row of a week is kept in: "g", "ml" or "pz".
+pub fn units(c: &Connection, user: UserId, plan: i64) -> Result<HashMap<i64, String>> {
+    let sql = "SELECT i.id, i.quantity_unit FROM meal_items i
+               JOIN meals m ON m.id = i.meal_id
+               JOIN weekly_plans w ON w.id = m.weekly_plan_id
+               WHERE w.id = ? AND w.user_id = ?";
+    let rows = all(c, sql, [plan, user.get()], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.into_iter().collect())
+}
+
 /// Both the person and the row of the week must be the user's.
 fn owns_item(c: &Connection, user: UserId, person: i64, item: i64) -> Result<()> {
     let sql = "SELECT 1 FROM household_people p, meal_items i

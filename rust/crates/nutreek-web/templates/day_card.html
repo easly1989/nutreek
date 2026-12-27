@@ -1,4 +1,4 @@
-{% import "ui.html" as ui %}
+{% import "ui.html" as ui -%}
 <section data-day="{{ day.date }}" data-state="{{ day.state }}" aria-label="{{ self.day_title(day) }}"
          class="grid gap-3 lg:gap-[18px] items-start grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr]">
   <div class="flex flex-col gap-3 max-lg:pb-3.5 max-lg:border-b max-lg:border-border lg:card lg:p-4 lg:gap-3.5 lg:col-start-2 lg:row-start-1">
@@ -43,6 +43,21 @@
         <a href="/profile" class="mt-1 text-accent font-semibold hover:underline">{{ self.t("week.set_goals") }}</a>
       </div>
     {% endif %}
+
+    {% if !day.people.is_empty() %}
+    <div class="flex flex-col gap-2 pt-1 border-t border-border" role="group" aria-label="{{ self.t("household.day_label") }}">
+      {% for person in day.people %}
+      <div class="flex flex-col gap-1" style="--hh-c:var(--hh{{ person.color }})">
+        <div class="flex items-center justify-between gap-2">
+          <span class="inline-flex items-center gap-1.5 font-semibold min-w-0"><span class="hh-dot" aria-hidden="true"></span><span class="truncate">{{ person.name }}</span></span>
+          <span class="tabular-nums whitespace-nowrap"><strong class="{% if person.over() %}text-danger{% endif %}">{{ self.num(person.macros.kcal) }}</strong><span class="text-muted">{% if person.target != 0.0 %} / {{ self.num(person.target) }}{% endif %} kcal</span></span>
+        </div>
+        {% if person.target != 0.0 %}<span class="block h-1.5 rounded-full bg-track overflow-hidden" aria-hidden="true"><span class="hh-fill" style="width:{{ person.pct() }}%"></span></span>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
     {% if day.has_food() || day.workout_kcal > 0.0 %}
     <div class="flex flex-wrap gap-1.5">
       {% if day.has_food() %}
@@ -80,7 +95,7 @@
         <button type="button" class="icon-action" hx-get="/allenamento/{{ workout.id }}/edit?start={{ week_start }}" hx-target="#modal-host" hx-swap="innerHTML" title="{{ self.t("week.workout_edit") }}" aria-label="{{ self.t1("week.workout_edit_named", "Name", self.activity(workout)) }}">{% call ui::icon("i-edit") %}{% endcall %}</button>
         <form method="post" action="/allenamento/{{ workout.id }}/delete?start={{ week_start }}"
               hx-post="/allenamento/{{ workout.id }}/delete?start={{ week_start }}" hx-target="closest section[data-day]" hx-swap="outerHTML">
-          <input type="hidden" name="csrf_token" value="">
+          <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
           <button type="submit" class="icon-action hover:text-danger" title="{{ self.t("week.workout_delete") }}" aria-label="{{ self.t1("week.workout_delete_named", "Name", self.activity(workout)) }}">{% call ui::icon("i-trash") %}{% endcall %}</button>
         </form>
         </span>

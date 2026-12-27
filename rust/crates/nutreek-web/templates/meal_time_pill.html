@@ -5,7 +5,7 @@
   </button>
   <form id="meal-time-{{ meal.id }}" method="post" action="/meals/{{ meal.id }}/time?start={{ week_start }}" hx-post="/meals/{{ meal.id }}/time?start={{ week_start }}" hx-target="closest section[data-day]" hx-swap="outerHTML"
         class="menu-panel hidden absolute left-0 top-full mt-1 w-64 z-20 p-3 flex flex-col gap-2">
-    <input type="hidden" name="csrf_token" value="">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
     <div class="flex gap-2.5">
       <label class="flex flex-col gap-1 grow text-[12.5px] font-semibold text-muted">{{ self.t("meal_times.start") }}<input type="time" name="start_time" required value="{{ meal.start_time }}" class="field text-center tabular-nums font-normal text-text"></label>
       <label class="flex flex-col gap-1 grow text-[12.5px] font-semibold text-muted">{{ self.t("meal_times.end") }}<input type="time" name="end_time" value="{{ meal.end_time }}" class="field text-center tabular-nums font-normal text-text"></label>
