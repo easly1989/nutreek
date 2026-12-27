@@ -6,6 +6,7 @@
 .claude/
 bin/
 rust/target/
+rust/a11y/node_modules/
 data/
 scripts/
 *.db

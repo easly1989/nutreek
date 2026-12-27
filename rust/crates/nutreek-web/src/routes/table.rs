@@ -7,7 +7,7 @@ use super::Guard::{self, *};
 use super::Limit::*;
 use super::Needs::{self, *};
 use super::{Build, healthz, pending};
-use crate::auth::{account, passkeys, recovery, second_step, security, sso};
+use crate::auth::{account, passkeys, recovery, second_step, security, settings, sso};
 use crate::cookies::language;
 use crate::{api, assets, auth, pwa};
 
@@ -169,7 +169,7 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/reset", OPEN, Mail, |m| recovery::private(on(m, recovery::reset))),
     ("GET", "/reset/{token}", OPEN, Mail, |m| recovery::private(on(m, recovery::open))),
     ("POST", "/reset/{token}", OPEN, Mail, |m| recovery::private(on(m, recovery::reset_by_address))),
-    ("GET", "/settings", USER, Always, pending),
+    ("GET", "/settings", USER, Always, |m| on(m, settings::index)),
     ("POST", "/settings/api-tokens", &[Auth, Feature("api_access")], Always, |m| on(m, account::create_token)),
     ("POST", "/settings/api-tokens/{id}/revoke", USER, Always, |m| on(m, account::revoke_token)),
     ("POST", "/settings/delete-account", USER, Always, |m| on(m, account::delete)),
@@ -178,15 +178,15 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/settings/household", USER, Always, pending),
     ("POST", "/settings/household/{id}", USER, Always, pending),
     ("POST", "/settings/household/{id}/delete", USER, Always, pending),
-    ("POST", "/settings/keep-awake", USER, Always, pending),
-    ("POST", "/settings/meal-times", USER, Always, pending),
-    ("POST", "/settings/meal-times/delete", USER, Always, pending),
+    ("POST", "/settings/keep-awake", USER, Always, |m| on(m, settings::keep_awake)),
+    ("POST", "/settings/meal-times", USER, Always, |m| on(m, settings::save_meal_time)),
+    ("POST", "/settings/meal-times/delete", USER, Always, |m| on(m, settings::delete_meal_time)),
     ("GET", "/settings/notifications", USER, Always, pending),
     ("POST", "/settings/notifications/delete", USER, Always, pending),
     ("POST", "/settings/notifications/quiet", USER, Always, pending),
     ("POST", "/settings/notifications/reminder", USER, Always, pending),
     ("POST", "/settings/password", USER, Always, |m| on(m, account::change_password)),
-    ("POST", "/settings/recipe-photos", USER, Always, pending),
+    ("POST", "/settings/recipe-photos", USER, Always, |m| on(m, settings::recipe_photos)),
     ("POST", "/settings/security/codes", USER, Always, |m| on(m, security::new_codes)),
     ("GET", "/settings/security/email", USER, Always, |m| on(m, security::email_form)),
     ("POST", "/settings/security/email/confirm", USER, Always, |m| on(m, security::email_confirm)),
@@ -200,7 +200,7 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("GET", "/settings/security/totp/confirm", USER, Always, |m| on(m, security::confirm_form)),
     ("POST", "/settings/security/totp/confirm", USER, Always, |m| on(m, security::confirm)),
     ("POST", "/settings/security/totp/disable", USER, Always, |m| on(m, security::disable)),
-    ("POST", "/settings/show-meal-times", USER, Always, pending),
+    ("POST", "/settings/show-meal-times", USER, Always, |m| on(m, settings::show_meal_times)),
     ("GET", "/settings/stores", USER, Always, pending),
     ("POST", "/settings/stores", USER, Always, pending),
     ("POST", "/settings/stores/builtin/{id}", USER, Always, pending),
@@ -209,7 +209,7 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/settings/stores/{id}/delete", USER, Always, pending),
     ("POST", "/settings/stores/{id}/test", USER, Always, pending),
     ("POST", "/settings/stores/{key}/enabled", USER, Always, pending),
-    ("POST", "/settings/workouts-in-goal", USER, Always, pending),
+    ("POST", "/settings/workouts-in-goal", USER, Always, |m| on(m, settings::workouts_in_goal)),
     ("GET", "/settings/{section:(aspetto|orari|elenchi|app|account|sicurezza)}", USER, Always, |m| on(m, account::page)),
     ("GET", "/shopping-list", USER, Always, pending),
     ("POST", "/shopping-list/generate", USER, Always, pending),
@@ -247,7 +247,7 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/templates/{id}/slots/{slotID}/delete", USER, Always, pending),
     ("POST", "/tour/dismiss", USER, Always, pending),
     ("POST", "/tour/restart", USER, Always, pending),
-    ("GET", "/tu", USER, Always, pending),
+    ("GET", "/tu", USER, Always, |m| on(m, settings::you)),
     ("GET", "/upgrade", USER, Always, pending),
     ("POST", "/water", USER, Always, pending),
     ("POST", "/water/delete-last", USER, Always, pending),

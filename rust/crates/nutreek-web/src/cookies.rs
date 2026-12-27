@@ -41,7 +41,7 @@ pub(crate) fn set(name: &str, value: &str, max_age: u32, secure: bool) -> Header
 }
 
 /// The accents with their colour, as in web/tailwind/input.css.
-const ACCENTS: [(&str, &str); 4] = [
+pub(crate) const ACCENTS: [(&str, &str); 4] = [
     ("bosco", "#2F7A55"),
     ("mare", "#1D6FA5"),
     ("tramonto", "#B4511A"),

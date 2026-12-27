@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compares pages of the Rust app with the Go app's: Today of the walking skeleton (P04a), those
-before the sign-in and the settings of the account (P10).
+before the sign-in and the settings of the account (P10), the You page and the other settings (P11).
 
     python3 rust/compare.py                                       # builds both from this tree
     python3 rust/compare.py --go-image <image> --rust-image <image>
@@ -16,7 +16,8 @@ and in several themes, with and without a mail server, a provider and passkeys, 
 everything that can be wrong in it: page, status and address must be the same. So must the settings of
 the account, with the change of its password, its tokens for the API and its end, the second step of the
 sign-in with its settings, the passkeys, made by rust/authenticator.py, the link for a new password and the
-sign-in with a provider, rust/provider.py, which both apps ask.
+sign-in with a provider, rust/provider.py, which both apps ask. So must the You page, the index of Settings, its
+sections, their switches and the meal times.
 Each app has a mail server here that keeps what it gets: the mails must be the same too. /healthz and
 /static must answer the same, and the file the Rust app read must not change. Exit status 1 on any
 difference.
@@ -599,9 +600,9 @@ EXTRAS = {
     "NUTREEK_BASE_URL": ORIGIN, "NUTREEK_OIDC_NAME": "Casa <b>&\"", "NUTREEK_PREMIUM_ENABLED": "true",
 }
 NEW_ACCOUNTS = {**EXTRAS, "NUTREEK_OIDC_AUTO_CREATE": "true"}
-# Tokens for the first account, whose page never sleeps.
+# Tokens for the first account, a coach whose page never sleeps. It is the owner too.
 TOKENS = """
-UPDATE users SET keep_awake = 1 WHERE id = {0};
+UPDATE users SET keep_awake = 1, role = 'coach' WHERE id = {0};
 INSERT INTO api_tokens (user_id, name, token_hash, created_at, last_used_at) VALUES
     ({0}, 'Home <b>"&''Assistant', 'a', '2026-01-31 23:59:59', '2026-02-01 00:00:00'),
     ({0}, 'Never', 'b', '2025-12-09 10:00:00', NULL);
@@ -713,6 +714,7 @@ def account_steps(lang, provider):
         yield step("a token without the feature, page", 303, lambda v, _: create(v, Accept="text/html"))
         yield step("a token without the feature, program", 403, lambda v, _: create(v))
         return
+    yield from settings_steps(step, password)
     for path in ("/email/start", "/email/confirm"):
         yield step(f"{path} without a mail server", 303, lambda v, _, p=path: v.post(SECURITY + p, {}))
     yield step("the code by email without a mail server", 303, lambda v, _: v.ask(SECURITY + "/email"))
@@ -745,6 +747,125 @@ def account_steps(lang, provider):
     for token in ("x", "9223372036854775808"):
         yield step(f"revoke {token}", 404, lambda v, _, t=token: v.post(f"/settings/api-tokens/{t}/revoke", {}))
     yield step("revoke none", 303, lambda v, _: v.post("/settings/api-tokens/999999/revoke", {}))
+
+
+FORM = "application/x-www-form-urlencoded"
+
+
+def settings_steps(step, password):
+    """The You page, the index of Settings and the sections that are not of the account, the switches and the
+    meal times. Not here: a session that ends while a request waits (DV-126), a list of meal times that cannot
+    be read (DV-125), another address that is no section (DV-98)."""
+    def unnamed(step):
+        """A page where Go says that the time of a meal with a blank name is wrong: the app in Rust asks for
+        the name (DV-127)."""
+        step[2].go_says = ("meal_times.flash.invalid_time", "week.flash.meal_name_required")
+        return step
+
+    pages = ["/tu", "/settings", "/settings/aspetto", "/settings/orari", "/settings/elenchi", "/settings/app"]
+    out = lambda v: v.post("/logout", {})
+
+    def then(*first):
+        """Does each of `first` with the browser, then answers as the last."""
+        def ask(v, _):
+            for one in first[:-1]:
+                one(v)
+            return first[-1](v)
+        return ask
+
+    get = lambda path: lambda v: v.ask(path)
+    for path in pages:
+        yield step(path, 200, then(get(path)))
+        yield step(path + "/", 200, then(get(path + "/")))
+        yield step(f"{path} of nobody", 303, then(out, get(path)))
+    for theme in THEMES[1:]:
+        yield step(f"appearance with {theme}", 200, then(lambda v, t=theme: v.cookies.update(t), get("/settings/aspetto")))
+    for chosen in ("it", "en", ""):
+        choose = lambda v, c=chosen: v.post("/language", {"lang": c, "next": "/settings/aspetto"})
+        for path in ("/settings/aspetto", "/settings", "/tu"):
+            yield step(f"{path} after the choice of {chosen!r}", 200, then(choose, get(path)))
+
+    for path, name, page in (("/settings/keep-awake", "keep_awake", "/settings/aspetto"),
+                             ("/settings/show-meal-times", "show_meal_times", "/settings/orari"),
+                             ("/settings/recipe-photos", "show_recipe_photos", "/settings/elenchi"),
+                             ("/settings/workouts-in-goal", "workouts_in_goal", "/settings/elenchi")):
+        def send(*values, path=path, name=name, **headers):
+            return lambda v: v.ask(path, [("csrf_token", v.token()), *((name, x) for x in values)], **headers)
+
+        def raw(body, kind=FORM, to=path, header=True, name=name):
+            """The token in a header, or in the form."""
+            def ask(v):
+                if header:
+                    return v.ask(to, body=body.encode(), **{"Content-Type": kind, "X-CSRF-Token": v.token()})
+                token = urllib.parse.urlencode({"csrf_token": v.token()})
+                return v.ask(to, body=f"{token}&{body}".encode(), **{"Content-Type": kind})
+            return ask
+
+        for values in (("0", "1"), ("0",), ("1",), ("on",), ()):
+            yield step(f"{path} {values}", 303, then(send(*values)))
+            yield step(f"{path} {values}, page", 200, then(send(*values), get(page)))
+        yield step(f"{path} on then off, page", 200, then(send("0", "1"), send("0"), get(page)))
+        yield step(f"{path} off then on, page", 200, then(send("0"), send("1"), get(page)))
+        yield step(f"{path} without a token", 403, then(lambda v, p=path, n=name: v.ask(p, {n: "1"})))
+        yield step(f"{path} of nobody", 303, then(out, send("1")))
+        on = f"{name}=1"
+        for body in (f"{on}&x=%zz", f"{on}&a;b", f"{on}&x=%4"):
+            yield step(f"{path} {body}, token in a header", 400, then(raw(body)))
+            yield step(f"{path} {body}, token in the form", 303, then(raw(body, header=False)))
+            yield step(f"{path} {body}, token in the form, page", 200, then(raw(body, header=False), get(page)))
+        yield step(f"{path} with a query that cannot be read", 400, then(raw(on, to=path + "?x=%zz")))
+        yield step(f"{path} with a type that is none", 400, then(raw(on, ";;")))
+        yield step(f"{path} with another type", 303, then(raw(on, "application/json")))
+        yield step(f"{path} with another type, page", 200, then(raw(on, "application/json"), get(page)))
+        yield step(f"{path} with the token in a header", 303, then(raw(on)))
+        yield step(f"{path} with the token in a header, page", 200, then(raw(on), get(page)))
+        yield step(f"{path} only in the query", 303, then(raw("", to=f"{path}?{on}")))
+        yield step(f"{path} only in the query, page", 200, then(raw("", to=f"{path}?{on}"), get(page)))
+        if name == "keep_awake":
+            for value, want in (("true", 204), ("false", 204), ("", 303)):
+                yield step(f"{path} from htmx {value!r}", want, then(send("1", **{"HX-Request": value})))
+                yield step(f"{path} from htmx {value!r}, page", 200,
+                           then(send("1", **{"HX-Request": value}), get(page)))
+
+    def save(name, start="12:30", end=""):
+        return lambda v: v.post("/settings/meal-times", {"name": name, "start_time": start, "end_time": end})
+
+    remove = lambda name: lambda v: v.post("/settings/meal-times/delete", {"name": name})
+    orari = get("/settings/orari")
+    some = (save(' Cena <b>"&\' ', " 20:00 ", " 21:00 "), save("Pranzo {name}"), save("è", "07:00"), save("È", "07:00"))
+    yield step("a meal time", 303, then(save("Lunch")))
+    yield step("meal times, page", 200, then(*some, orari))
+    yield step("a meal time changed", 200, then(save("Lunch"), save("LUNCH", "13:00", "14:00"), orari))
+    for refused in (("", "12:00", ""), (" ", "12:00", ""), ("x", "", ""), ("x", "8:00", ""), ("x", "24:00", ""),
+                    ("x", "12:60", ""), ("x", "12:00", "12:00"), ("x", "12:00", "11:59"), ("x", "12:00", "x"),
+                    ("x" * 201, "", ""), ("è" * 201, "12:00", "")):
+        label = f"a meal time refused: {refused[0][:5]!r} {refused[1:]}"
+        yield step(label, 303, then(save(*refused)))
+        page = step(f"{label}, page", 200, then(*some, save(*refused), orari))
+        yield page if refused[0].strip() else unnamed(page)
+        yield step(f"{label}, page twice", 200, then(save(*refused), orari, orari))
+    yield step("a meal time of 200 letters", 200, then(save("è" * 200), orari))
+    for body in ("name=%zz&start_time=12:00", "name=x&start_time=12:00&end_time=%zz", "name=a;b&start_time=12:00"):
+        def post(v, body=body):
+            token = urllib.parse.urlencode({"csrf_token": v.token()})
+            return v.ask("/settings/meal-times", body=f"{token}&{body}".encode(), **{"Content-Type": FORM})
+        page = step(f"a meal time as {body}", 200, then(post, orari))
+        yield unnamed(page) if body.startswith(("name=%zz", "name=a;b")) else page
+    for name in ("Lunch", " lunch ", "Dinner", ""):
+        yield step(f"a meal time deleted: {name!r}", 303, then(save("Lunch"), remove(name)))
+        yield step(f"a meal time deleted: {name!r}, page", 200, then(save("Lunch"), remove(name), orari))
+    for path in ("/settings/meal-times", "/settings/meal-times/delete"):
+        yield step(f"{path} without a token", 403, then(lambda v, p=path: v.ask(p, {"name": "x"})))
+        yield step(f"{path} of nobody", 303, then(out, lambda v, p=path: v.post(p, {"name": "x"})))
+
+
+def message(lang, key):
+    """A text of the catalogs as it is written in a page."""
+    for file in (REPO / "internal/i18n/locales" / lang).glob("*.json"):
+        text = json.loads(file.read_text(encoding="utf-8")).get(key)
+        if text:
+            return text.replace("'", "&#39;").encode()
+    fail(f"no text for {key}")
 
 
 def second_steps(step, sign_in, password):
@@ -1222,6 +1343,11 @@ def compare_server(today, work, args):
             n = next(ips)
             a, b = (ask(Visitor(s.base, f"198.51.{n // 250}.{n % 250 + 1}", cookies)) for s in servers)
             what = f"{what}, {cookies}{name}"
+            if hasattr(ask, "go_says"):  # an intended difference: Go's message must be there to be replaced
+                old, new = (message(cookies["lang"], key) for key in ask.go_says)
+                if old not in a[2]:
+                    fail(f"{what}: Go does not say {old!r}")
+                a = (*a[:2], a[2].replace(old, new))
             bad += differences(what, a, b, images)
             if a[0] != want:
                 fail(f"{what}: Go answers {a[0]}, not {want}: nothing was compared")
@@ -1239,7 +1365,8 @@ def compare_server(today, work, args):
                 servers.append(Server(app, target, images, data, {
                     "NUTREEK_ENV": "dev", "NUTREEK_SESSION_KEY": secrets.token_hex(32), "NUTREEK_SECRET_KEY": key,
                     "NUTREEK_OFF_SYNC_ENABLED": "false", "NUTREEK_RECONCILE_ENABLED": "false",
-                    "NUTREEK_UPDATE_CHECK": "false", **({"NUTREEK_TRUSTED_PROXIES": "172.16.0.0/12,192.168.0.0/16"} if images else {}),
+                    "NUTREEK_UPDATE_CHECK": "false", "NUTREEK_OWNER_EMAIL": "" if extras else login[1],
+                    **({"NUTREEK_TRUSTED_PROXIES": "172.16.0.0/12,192.168.0.0/16"} if images else {}),
                     **extras, **(provider.settings if provider else {})}, sink))
             if provider:  # before Go keeps what it says (DV-119)
                 provider.down = True
@@ -1269,6 +1396,8 @@ def compare_server(today, work, args):
                 for theme in THEMES:
                     both("an account with tokens", 200,
                          lambda v: v.post("/login", mine) and v.ask("/settings/account"), theme)
+                    for path in ("/tu", "/settings/aspetto"):  # of the owner, a coach
+                        both(f"{path} of the owner", 200, lambda v: v.post("/login", mine) and v.ask(path), theme)
                 for lang in ("it", "en"):
                     for what, want, ask in signed_out_steps(login, broken):
                         both(what, want, ask, {"lang": lang})

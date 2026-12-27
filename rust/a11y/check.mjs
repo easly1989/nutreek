@@ -1,0 +1,122 @@
+// The accessibility gate of P11: axe in a headless browser on pages the Rust app serves, failing on
+// serious and critical findings. A page that gets its handler is added here.
+//
+// Not all of them are scanned:
+// - /login/2fa: needs an account with a second step and a sign-in half done;
+// - /reset with its form, /settings/security/email: need a link or a code from a mail, and no mail
+//   server is here to receive one;
+// - /auth/oidc/link: needs a sign-in provider;
+// - what only answers a POST, as new recovery codes and the forms with a refused input (a new API
+//   token is scanned);
+// - the pages that do not answer 200: a link that no longer works (410) and the 500;
+// - Today with NUTREEK_USER_ID: that start has no sign-in, it is not this server.
+//
+//   node check.mjs http://127.0.0.1:8080
+//
+// The app needs an empty database, NUTREEK_SECRET_KEY, NUTREEK_BASE_URL and mail settings, or some of
+// the pages are not there: see .github/workflows/rust.yml. All it writes there is made up.
+import AxeBuilder from "@axe-core/playwright";
+import { chromium } from "playwright";
+
+const base = process.argv[2];
+const account = { email: "a11y@example.com", display_name: "Ada", password: "a made-up password" };
+
+const SIGNED_OUT = ["/", "/login", "/register", "/forgot", "/forgot/sent"];
+// In this order: the code of the app is asked for after its QR code was shown.
+const SIGNED_IN = [
+  "/tu",
+  "/settings",
+  "/settings/aspetto",
+  "/settings/orari",
+  "/settings/elenchi",
+  "/settings/app",
+  "/settings/account",
+  "/settings/sicurezza",
+  "/settings/security/totp",
+  "/settings/security/totp/confirm",
+  "/settings/security/passkeys/new",
+];
+const VIEWS = {
+  desktop: { viewport: { width: 1280, height: 900 } },
+  phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+};
+
+const browser = await chromium.launch();
+const findings = [];
+let scans = 0;
+
+async function scan(page, what) {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  scans += 1;
+  for (const v of violations) {
+    if (v.impact !== "serious" && v.impact !== "critical") continue;
+    const where = v.nodes.map((n) => n.target.join(" ")).slice(0, 5);
+    findings.push(`${what}: ${v.impact} ${v.id} (${v.nodes.length}): ${where.join(" | ")}`);
+  }
+}
+
+// A redirect or an error would be scanned in place of the page, and pass.
+async function open(page, path) {
+  const answer = await page.goto(base + path);
+  const at = new URL(page.url()).pathname;
+  if (answer.status() !== 200 || at !== path) {
+    throw new Error(`${path}: ${answer.status()} at ${at}, not the page`);
+  }
+}
+
+// `state` holds the session; without one the visitor is signed out.
+async function visitor(view, mode, state) {
+  const context = await browser.newContext({
+    ...VIEWS[view],
+    storageState: state,
+    locale: "it-IT",
+    reducedMotion: "reduce",
+    serviceWorkers: "block",
+  });
+  await context.addCookies([{ name: "tema_modo", value: mode, url: base }]);
+  return context;
+}
+
+// An account with a meal time and a token, so that the lists have a row.
+const first = await visitor("desktop", "chiaro");
+const setup = await first.newPage();
+await open(setup, "/register");
+for (const [name, value] of Object.entries(account)) await setup.fill(`main input[name=${name}]`, value);
+await Promise.all([setup.waitForURL("**/onboarding"), setup.press("main input[name=password]", "Enter")]);
+await open(setup, "/settings/orari");
+await setup.click("[data-mt-add]");
+await setup.fill("#mt-dialog [data-mt-name]", "Pranzo");
+await setup.fill("#mt-dialog [data-mt-start]", "12:30");
+await Promise.all([setup.waitForLoadState("load"), setup.click("#mt-dialog .btn-primary")]);
+await setup.getByText("Pranzo", { exact: true }).waitFor();
+await open(setup, "/settings/account");
+await setup.fill("#token input[name=name]", "Home Assistant");
+await setup.press("#token input[name=name]", "Enter");
+await setup.locator("#token code").waitFor();
+await scan(setup, "/settings/account with a new token");
+const state = await first.storageState();
+await first.close();
+
+for (const view of Object.keys(VIEWS)) {
+  for (const mode of ["chiaro", "scuro"]) {
+    for (const [paths, session] of [[SIGNED_OUT, undefined], [SIGNED_IN, state]]) {
+      const context = await visitor(view, mode, session);
+      const page = await context.newPage();
+      for (const path of paths) {
+        await open(page, path);
+        await scan(page, `${path}, ${view}, ${mode}`);
+        if (path === "/settings/orari") {
+          await page.click("[data-mt-add]");
+          await page.locator("#mt-dialog[open]").waitFor();
+          await scan(page, `${path} with the dialog, ${view}, ${mode}`);
+        }
+      }
+      await context.close();
+    }
+  }
+}
+await browser.close();
+
+for (const finding of findings) console.log(finding);
+console.log(`a11y: ${scans} scans, ${findings.length} serious or critical findings`);
+process.exitCode = findings.length ? 1 : 0;

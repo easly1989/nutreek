@@ -22,6 +22,7 @@ mod passkeys;
 mod recovery;
 mod second_step;
 mod security;
+mod settings;
 mod sso;
 
 const PASSWORD: &str = "a made-up password";
@@ -90,13 +91,21 @@ struct Browser<'a> {
     cookies: BTreeMap<String, String>,
     /// Every request comes from another address: the limit of each is not what is tested.
     ip: [u8; 4],
+    /// A header that every request has besides.
+    extra: Option<(&'static str, String)>,
 }
 
 impl<'a> Browser<'a> {
     fn new(app: &'a Arc<App>) -> Self {
         let cookies = BTreeMap::from([("lang".to_owned(), "en".to_owned())]);
         let ip = [198, 51, 100, 0];
-        Self { app, cookies, ip }
+        let extra = None;
+        Self {
+            app,
+            cookies,
+            ip,
+            extra,
+        }
     }
 
     async fn send(&mut self, method: &str, path: &str, form: &str) -> Page {
@@ -117,7 +126,11 @@ impl<'a> Browser<'a> {
             .iter()
             .map(|(n, v)| format!("{n}={v}"))
             .collect();
-        let mut req = Request::builder()
+        let mut req = Request::builder();
+        if let Some((name, value)) = &self.extra {
+            req = req.header(*name, value);
+        }
+        let mut req = req
             .method(method)
             .uri(path)
             .header("host", "a.example")

@@ -7,8 +7,9 @@ binary starts in one of two ways:
   guards, `/api/v1`, backups, registration, sign-in with a password and a second step (authenticator
   app, code by email or recovery code), with a passkey or with an OpenID Connect provider, the settings
   of the first two, and a new password through a link by email. The provider makes accounts only with
-  `NUTREEK_OIDC_AUTO_CREATE=true`, whatever `NUTREEK_REGISTRATION_OPEN` says. What is not built answers
-  501, as do the other pages after the sign-in (P11).
+  `NUTREEK_OIDC_AUTO_CREATE=true`, whatever `NUTREEK_REGISTRATION_OPEN` says. Of P11 there are the You
+  page, the index of Settings and its sections for appearance, meal times, lists and the app. What is not
+  built answers 501, as do the other pages after the sign-in.
   It creates its database; one of the Go app is refused until `nutreek-migrate` (P14) has backed it up
   and migrated it.
 - **The walking skeleton** (P04a), with `NUTREEK_USER_ID`: the Today page of that user, read only, on
@@ -29,6 +30,7 @@ Flags: `-healthcheck`, `-version` and `--allow-unreadable-sealed`, which starts 
 cd rust && cargo test                 # NUTREEK_VECTORS=<dir> for a bigger set of oracle/gen
 python3 rust/compare.py               # the same pages from Go and from Rust, compared
 python3 rust/roundtrip.py             # a database written by Go, then Rust, then Go
+node rust/a11y/check.mjs <address>    # axe on the pages of a server with an empty database (after `npm ci`)
 ```
 
 The checks of P04b have a note each in [spikes](../docs/porting-plan/spikes).

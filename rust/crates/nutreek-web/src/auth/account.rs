@@ -94,7 +94,7 @@ impl Visit {
     }
 }
 
-/// `GET /settings/{section}`: the other sections come with P11.
+/// `GET /settings/{section}`.
 pub(crate) async fn page(
     State(app): Shared,
     Extension(CurrentUser(user)): Me,
@@ -106,7 +106,7 @@ pub(crate) async fn page(
     match uri.path() {
         "/settings/account" => {}
         "/settings/sicurezza" => return security::page(&app, &user, &visit).await,
-        _ => return Ok(not_built()),
+        path => return settings::section(&app, &user, &visit, path).await,
     }
     let ok = query.iter().find(|(name, _)| name == "ok");
     let say = Say {
