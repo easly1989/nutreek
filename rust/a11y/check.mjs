@@ -12,7 +12,6 @@
 // - Today with NUTREEK_USER_ID: that start has no sign-in, it is not this server;
 // - the ways to fill an empty week: the account has a meal by the time the week is scanned;
 // - the steps of the tour after the first.
-// The contrast of the main button of the tour is not checked (TOUR_MAIN).
 //
 //   node check.mjs http://127.0.0.1:8080
 //
@@ -49,21 +48,13 @@ const browser = await chromium.launch();
 const findings = [];
 let scans = 0;
 
-// The one finding let through: shepherd.css is loaded after the stylesheet of the app, in Go too,
-// so the main button of the tour keeps the colours of the library, below the AA contrast.
-const TOUR_MAIN = "button.shepherd-button:not(.shepherd-button-secondary)";
-
 async function scan(page, what) {
   const { violations } = await new AxeBuilder({ page }).analyze();
   scans += 1;
   for (const v of violations) {
     if (v.impact !== "serious" && v.impact !== "critical") continue;
-    let where = v.nodes.map((n) => n.target.join(" "));
-    if (v.id === "color-contrast") {
-      const tour = await Promise.all(where.map((s) => page.locator(s).evaluate((e, m) => e.matches(m), TOUR_MAIN)));
-      where = where.filter((_, i) => !tour[i]);
-    }
-    if (where.length) findings.push(`${what}: ${v.impact} ${v.id} (${where.length}): ${where.slice(0, 5).join(" | ")}`);
+    const where = v.nodes.map((n) => n.target.join(" ")).slice(0, 5);
+    findings.push(`${what}: ${v.impact} ${v.id} (${v.nodes.length}): ${where.join(" | ")}`);
   }
 }
 

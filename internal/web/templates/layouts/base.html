@@ -13,6 +13,8 @@
   <link rel="apple-touch-icon" href="/static/icons/apple-{{.Appearance.Accent}}-180.png">
   <meta name="apple-mobile-web-app-title" content="Nutreek">
   <link rel="preload" href="/static/fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
+  {{/* The library's stylesheet comes first: the app's one restyles the tour. */}}
+  {{if .ShowTour}}<link rel="stylesheet" href="{{asset "css/shepherd.css"}}">{{end}}
   <link rel="stylesheet" href="{{asset "css/tailwind.css"}}">
   <script src="{{asset "js/htmx.min.js"}}" defer></script>
   <script src="{{asset "js/sortable.min.js"}}" defer></script>
@@ -45,7 +47,6 @@
   {{if .User}}<script src="{{asset "js/scanner.js"}}" defer></script>{{end}}
   {{if .ShowTour}}
   {{template "tour_data"}}
-  <link rel="stylesheet" href="{{asset "css/shepherd.css"}}">
   <script src="{{asset "js/shepherd.min.js"}}" defer></script>
   <script src="{{asset "js/tour.js"}}" defer></script>
   {{end}}
