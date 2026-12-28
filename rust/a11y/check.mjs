@@ -89,7 +89,8 @@ async function addDialog(page, row) {
   await page.locator("#modal-host dialog[open]").waitFor();
   if (row === undefined) return;
   await page.locator("#modal-host .add-opt").nth(row).click();
-  await page.locator("#modal-host dialog[open] form").waitFor();
+  // The workout dialog has a second form, "as yesterday".
+  await page.locator("#modal-host dialog[open] form").first().waitFor();
 }
 
 // The dialog of a host, once it is open.
@@ -142,6 +143,47 @@ async function fillQuick(page, fields) {
   } while ((await Promise.all(inputs.map(async ([input, value]) => (await input.inputValue()) === value))).includes(false));
   await dialog.locator("form button:not([type=button])").click();
   return dialog;
+}
+
+// The dialog of a new workout with what was logged lately and the day before, the parts of it that open
+// on demand, the dialog of one that is there, and the water and the refusal of a form on the week.
+async function workouts(page, view, mode) {
+  const at = (what) => `${what}, ${view}, ${mode}`;
+  const fresh = () => open(page, "/");
+
+  await fresh();
+  await addDialog(page, 2);
+  await page.locator("#modal-host .pick").first().waitFor();
+  await page.locator("#modal-host").getByRole("button", { name: "Come ieri" }).waitFor();
+  await page.locator("#modal-host input[name=duration_minutes]").fill("40");
+  await page.locator("#modal-host [data-wk-estimate]", { hasText: "kcal" }).waitFor();
+  await scan(page, at("the workout dialog with an estimate"));
+  await page.locator("#modal-host [data-wk-search]").fill("zzzz");
+  await page.locator("#modal-host [data-wk-empty]").waitFor();
+  await scan(page, at("the workout dialog with no activity found"));
+  await page.locator("#modal-host [data-wk-new] summary").click();
+  await scan(page, at("the workout dialog with a new activity"));
+  await page.locator("#modal-host input[name=new_name]").fill(`Arrampicata ${view} ${mode}`);
+  await page.locator("#modal-host input[name=new_kcal]").fill("500");
+  await page.locator("#modal-host input[name=new_kcal]").press("Enter");
+  await page.locator("#modal-host input[name=activity_id]:checked[data-kcal='500']").waitFor();
+  await scan(page, at("the workout dialog with the activity just made"));
+
+  await fresh();
+  await page.locator('#day-panel [hx-get^="/allenamento/"][hx-get*="/edit"]:visible').first().click();
+  await opened(page);
+  await scan(page, at("changing a workout"));
+
+  // What the fields of the dialog do not let through: the form is sent without them.
+  await fresh();
+  await page.evaluate(async () => {
+    const csrf_token = document.querySelector("input[name=csrf_token]").value;
+    const body = new URLSearchParams({ csrf_token, activity_id: "1", logged_at: "x" });
+    await fetch("/allenamento", { method: "POST", body, redirect: "manual" });
+  });
+  await fresh();
+  await page.getByText("Data non valida", { exact: false }).first().waitFor();
+  await scan(page, at("a workout refused"));
 }
 
 // Every dialog and state of the food of a meal, on the week that has some. None of them changes it.
@@ -283,6 +325,28 @@ const saved = await setup.evaluate(async ([item, ingredient]) => {
   return answer.status;
 }, [soup, riso]);
 if (saved !== 204) throw new Error(`the variations of the recipe: ${saved}`);
+// A workout today and one yesterday, for the recent ones and "as yesterday", and water up to the goal.
+await open(setup, "/");
+await addDialog(setup, 2);
+await setup.fill("#modal-host input[name=duration_minutes]", "45");
+await setup.fill("#modal-host input[name=at_time]", "18:30");
+await setup.press("#modal-host input[name=duration_minutes]", "Enter");
+await setup.locator('#day-panel [hx-get^="/allenamento/"]:visible').first().waitFor();
+const logged = await setup.evaluate(async () => {
+  const csrf_token = document.querySelector("input[name=csrf_token]").value;
+  const day = new Date(Date.now() - 86400000);
+  const two = (n) => String(n).padStart(2, "0");
+  const logged_at = `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+  const body = new URLSearchParams({ csrf_token, activity_id: "7", logged_at, duration_minutes: "30" });
+  return (await fetch("/allenamento", { method: "POST", body, headers: { "HX-Request": "true" } })).status;
+});
+if (logged !== 200) throw new Error(`the workout of yesterday: ${logged}`);
+await open(setup, "/");
+const water = setup.locator('#day-panel [id^="water-widget-"]:visible');
+for (let i = 1; i <= 4; i++) {
+  await water.getByRole("button", { name: "+500 ml" }).click();
+  await water.locator("strong", { hasText: new RegExp(`^${i * 0.5}`.replace(".", "[.,]")) }).waitFor();
+}
 await open(setup, "/settings/orari");
 await setup.click("[data-mt-add]");
 await setup.fill("#mt-dialog [data-mt-name]", "Pranzo");
@@ -306,11 +370,12 @@ for (const view of Object.keys(VIEWS)) {
         await open(page, path);
         await scan(page, `${path}, ${view}, ${mode}`);
         if (session && path === "/") {
-          for (const row of [undefined, 0, 1]) {
+          for (const row of [undefined, 0, 1, 2]) {
             await open(page, path);
             await addDialog(page, row);
             await scan(page, `${path} with the dialog ${row ?? "of choices"}, ${view}, ${mode}`);
           }
+          await workouts(page, view, mode);
           await food(page, view, mode);
         }
         if (path === "/settings/orari") {

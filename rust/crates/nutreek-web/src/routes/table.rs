@@ -7,7 +7,7 @@ use super::Guard::{self, *};
 use super::Limit::*;
 use super::Needs::{self, *};
 use super::{Build, healthz, pending};
-use crate::auth::week::{food, picker};
+use crate::auth::week::{food, picker, water, workout};
 use crate::auth::{account, passkeys, quick, recovery, second_step, security, settings, sso, week};
 use crate::cookies::language;
 use crate::{api, assets, auth, pwa};
@@ -39,13 +39,13 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/admin/reconcile-ingredients", ADMIN, Always, pending),
     ("POST", "/admin/refresh-off-dump", ADMIN, Always, pending),
     ("GET", "/admin/update", OWNER, Always, pending),
-    ("POST", "/allenamento", USER, Always, pending),
-    ("POST", "/allenamento/attivita", USER, Always, pending),
-    ("POST", "/allenamento/copy", USER, Always, pending),
-    ("POST", "/allenamento/{id}", USER, Always, pending),
-    ("POST", "/allenamento/{id}/delete", USER, Always, pending),
-    ("GET", "/allenamento/{id}/edit", USER, Always, pending),
-    ("GET", "/api/v1/activities", API, Always, pending),
+    ("POST", "/allenamento", USER, Always, |m| on(m, workout::log)),
+    ("POST", "/allenamento/attivita", USER, Always, |m| on(m, workout::create_activity)),
+    ("POST", "/allenamento/copy", USER, Always, |m| on(m, workout::copy)),
+    ("POST", "/allenamento/{id}", USER, Always, |m| on(m, workout::update)),
+    ("POST", "/allenamento/{id}/delete", USER, Always, |m| on(m, workout::delete)),
+    ("GET", "/allenamento/{id}/edit", USER, Always, |m| on(m, workout::edit_form)),
+    ("GET", "/api/v1/activities", API, Always, |m| on(m, api::activities)),
     ("GET", "/api/v1/ingredients", API, Always, |m| on(m, api::ingredients)),
     ("GET", "/api/v1/me", API, Always, |m| on(m, api::me)),
     ("POST", "/api/v1/water", API, Always, |m| on(m, api::log_water)),
@@ -250,8 +250,8 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/tour/restart", USER, Always, |m| on(m, week::restart_tour)),
     ("GET", "/tu", USER, Always, |m| on(m, settings::you)),
     ("GET", "/upgrade", USER, Always, pending),
-    ("POST", "/water", USER, Always, pending),
-    ("POST", "/water/delete-last", USER, Always, pending),
+    ("POST", "/water", USER, Always, |m| on(m, water::log)),
+    ("POST", "/water/delete-last", USER, Always, |m| on(m, water::delete_last)),
     ("GET", "/week/add", USER, Always, |m| on(m, week::add_chooser)),
     ("POST", "/week/apply-template", USER, Always, pending),
     ("POST", "/week/copy-previous", USER, Always, pending),
@@ -259,7 +259,7 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("GET", "/week/meal", USER, Always, |m| on(m, week::meal_form)),
     ("GET", "/week/reminder", USER, Always, |m| on(m, week::reminder_form)),
     ("POST", "/week/reset", USER, Always, pending),
-    ("GET", "/week/workout", USER, Always, pending),
+    ("GET", "/week/workout", USER, Always, |m| on(m, workout::add_form)),
     ("GET", "/week/{start}/export", USER, Always, pending),
     ("POST", "/week/{start}/import", USER, Always, pending),
 ];

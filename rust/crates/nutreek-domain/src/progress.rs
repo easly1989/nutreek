@@ -119,7 +119,7 @@ impl Water {
     }
 }
 
-/// Water typed in the diary, in one go. The API takes any amount above 0 (quirk of Go, kept).
+/// Water typed in the diary, in one go. The API takes larger amounts: any in Go, up to 100,000 here.
 pub fn is_water(ml: i64) -> bool {
     (1..=3000).contains(&ml)
 }

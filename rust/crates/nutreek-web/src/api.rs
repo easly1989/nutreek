@@ -229,6 +229,27 @@ fn positive(n: i64, message: &str) -> Result<i64, Response> {
         .ok_or_else(|| error(StatusCode::BAD_REQUEST, message))
 }
 
+/// The activities that can be logged, with the names of the fields Go gives them.
+pub(crate) async fn activities(
+    State(app): Shared,
+    Extension(user): Extension<CurrentUser>,
+) -> Answer {
+    let user = user.id()?;
+    let found = app.db.read(move |c| workout::activities(c, user)).await;
+    let found = found.map_err(|e| failed(&e, "could not load the activities"))?;
+    let list = found.iter().map(|a| {
+        json!({
+            "ID": a.id,
+            "Code": a.code,
+            "Name": a.name,
+            "KcalPerHour": number(a.kcal_per_hour),
+            "SortOrder": a.sort_order,
+            "Custom": a.is_custom,
+        })
+    });
+    Ok(answer(StatusCode::OK, &Value::Array(list.collect())))
+}
+
 pub(crate) async fn log_water(
     State(app): Shared,
     Extension(user): Extension<CurrentUser>,
@@ -239,6 +260,11 @@ pub(crate) async fn log_water(
     let ml = fields.get("amount_ml", Value::as_i64)?;
     let date = fields.date()?;
     let ml = positive(ml, "amount_ml must be positive")?;
+    // Far above any intake: past it the sum of a day could overflow (DV-155).
+    if ml > 100_000 {
+        let message = "amount_ml must be at most 100000";
+        return Err(error(StatusCode::BAD_REQUEST, message));
+    }
     let done = app.db.write(move |tx| water::log(tx, user, date, ml)).await;
     done.map_err(|e| failed(&e, "could not save the water intake"))?;
     Ok(answer(StatusCode::CREATED, &json!({ "ok": "true" })))

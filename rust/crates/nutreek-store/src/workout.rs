@@ -17,6 +17,7 @@ pub struct Activity {
     pub code: String,
     pub name: String,
     pub kcal_per_hour: f64,
+    pub sort_order: i64,
     pub is_custom: bool,
 }
 
@@ -45,7 +46,7 @@ pub struct Recent {
 
 /// The built-in activities, then the user's own.
 pub fn activities(c: &Connection, user: UserId) -> Result<Vec<Activity>> {
-    let sql = "SELECT id, COALESCE(code, ''), name, kcal_per_hour, user_id IS NOT NULL
+    let sql = "SELECT id, COALESCE(code, ''), name, kcal_per_hour, sort_order, user_id IS NOT NULL
                FROM workout_activities WHERE user_id IS NULL OR user_id = ?
                ORDER BY user_id IS NOT NULL, sort_order, name";
     all(c, sql, [user.get()], |r| {
@@ -54,7 +55,8 @@ pub fn activities(c: &Connection, user: UserId) -> Result<Vec<Activity>> {
             code: r.get(1)?,
             name: r.get(2)?,
             kcal_per_hour: number(r, 3)?,
-            is_custom: r.get(4)?,
+            sort_order: r.get(4)?,
+            is_custom: r.get(5)?,
         })
     })
 }
@@ -97,6 +99,9 @@ pub fn log(
     at_time: &str,
     note: Option<&str>,
 ) -> Result<i64> {
+    if note.is_some_and(|n| n.chars().count() > 200) {
+        return Err(Error::Invalid("note"));
+    }
     let kcal = kcal(tx, user, activity, minutes)?;
     let sql = "INSERT INTO workout_logs (user_id, activity_id, logged_at, duration_minutes, kcal_burned, note, at_time)
                VALUES (?, ?, ?, ?, ?, ?, ?)";
@@ -197,11 +202,13 @@ pub fn recent(c: &Connection, user: UserId, limit: u32) -> Result<Vec<Recent>> {
     })
 }
 
-/// Repeats the workouts of a day on another; returns how many.
+/// Repeats the workouts of a day on another; returns how many. A day gets no more than 100
+/// workouts this way: copies of copies would multiply without end.
 pub fn copy_day(tx: &Write<'_>, user: UserId, from: Date, to: Date) -> Result<usize> {
     let sql = "INSERT INTO workout_logs (user_id, activity_id, logged_at, duration_minutes, kcal_burned, note, at_time)
-               SELECT user_id, activity_id, ?, duration_minutes, kcal_burned, note, at_time
-               FROM workout_logs WHERE user_id = ? AND logged_at = ?";
+               SELECT user_id, activity_id, ?1, duration_minutes, kcal_burned, note, at_time
+               FROM workout_logs WHERE user_id = ?2 AND logged_at = ?3 ORDER BY id
+               LIMIT max(0, 100 - (SELECT COUNT(*) FROM workout_logs WHERE user_id = ?2 AND logged_at = ?1))";
     exec(
         tx,
         sql,
