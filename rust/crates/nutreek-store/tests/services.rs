@@ -601,6 +601,27 @@ fn numbers_out_of_range_are_refused() {
 }
 
 #[test]
+fn a_workout_has_a_bounded_note_and_copies_a_bounded_day() {
+    let (_dir, db) = seeded();
+    let me = user(1);
+    let day = date(2027, 3, 1);
+    let next = date(2027, 3, 2);
+    let long = "n".repeat(201);
+    refused(&db, |tx| workout::log(tx, me, 1, day, 30, "", Some(&long)));
+    db.write_blocking(|tx| {
+        workout::log(tx, me, 1, day, 30, "", Some(&long[1..]))?;
+        for minutes in 1..60 {
+            workout::log(tx, me, 1, day, minutes, "", None)?;
+        }
+        assert_eq!(workout::copy_day(tx, me, day, next)?, 60);
+        assert_eq!(workout::copy_day(tx, me, day, next)?, 40);
+        assert_eq!(workout::copy_day(tx, me, day, next)?, 0);
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
 fn a_new_account_is_set_up() {
     let (_dir, db) = seeded();
     let (bob, today) = (user(2), date(2027, 2, 3));

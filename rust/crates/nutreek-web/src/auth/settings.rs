@@ -99,6 +99,8 @@ pub(crate) struct Sent {
     /// Go answers 400: some of it cannot be read, and the CSRF token came in a header. With the token
     /// in the form Go has read it already, and says nothing.
     unreadable: bool,
+    /// Fields may be missing: the body is of another kind, or a pair of the form was left out.
+    part_unread: bool,
 }
 
 impl Sent {
@@ -126,6 +128,11 @@ impl Sent {
         self
     }
 
+    /// Fields may be missing from the form.
+    pub(super) fn part_unread(&self) -> bool {
+        self.part_unread
+    }
+
     /// Go's `ParseForm` fails on it.
     pub(super) fn unreadable(&self) -> bool {
         self.unreadable
@@ -145,7 +152,8 @@ impl<S: Send + Sync> FromRequest<S> for Sent {
         let body = Bytes::from_request(req, state).await?;
 
         let media = kind.split(';').next().unwrap_or_default().trim();
-        let (fields, whole) = if media.eq_ignore_ascii_case("application/x-www-form-urlencoded") {
+        let form = media.eq_ignore_ascii_case("application/x-www-form-urlencoded");
+        let (fields, whole) = if form {
             pairs(&body)
         } else {
             (Vec::new(), kind.is_empty() || !media.is_empty())
@@ -153,6 +161,7 @@ impl<S: Send + Sync> FromRequest<S> for Sent {
         Ok(Self {
             fields,
             unreadable: token && !(whole && query),
+            part_unread: (!form && !body.is_empty()) || (form && !whole),
         })
     }
 }

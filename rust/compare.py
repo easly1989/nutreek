@@ -682,6 +682,18 @@ INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, sort_order, 
 """
 
 
+# What `workout_steps` adds: an activity of the account ({0}) and one of another ({1}), and a day with more
+# workouts than "as yesterday" repeats. The account gets a kcal goal, for the workouts to raise.
+WORKOUT = """
+INSERT INTO workout_activities (id, name, kcal_per_hour, user_id) VALUES
+    (9500, 'Di un altro <b>', 500, {1}), (9501, 'Mia <&"''', 420.5, {0});
+INSERT INTO workout_logs (id, user_id, activity_id, logged_at, duration_minutes, kcal_burned)
+    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 101)
+    SELECT 9600 + i, {0}, 1, '2001-02-05', 1 + i, 10 FROM n;
+UPDATE users SET target_kcal = COALESCE(target_kcal, 1800) WHERE id = {0};
+"""
+
+
 class OpenFoodFacts:
     """The API that Go asks for a barcode: the app in Rust only reads its copy (DV-138), so this one answers as
     if the copy were all it knows. A product of the copy is one the API cannot serve just now (Go takes its
@@ -1307,11 +1319,357 @@ def food_steps(login, today, lang):
         return (answer[0], None, b" ".join(k + b"=" + v for k, v in rows))
 
     def without_it(go, language):
-        if go[2] != b"9001=100001.0 9004=10.0":
+        if sorted(go[2].split()) != [b"9001=100001.0", b"9004=10.0"]:  # in any order (DV-141)
             fail(f"Go keeps {go[2]!r}")
         return (200, None, b"9004=10.0")
 
     yield fixed(step("variations with a quantity of too much", 200, kept), 200, without_it)
+
+
+def workout_steps(login, today, lang):
+    """The water and the workouts of the account of the data set. Not here: errors of the database (DV-156) and
+    numbers past an i64 in the dialog (DV-158)."""
+    _, email, password = login
+    monday = today - dt.timedelta(days=today.weekday())
+    htmx = {"HX-Request": "true"}
+    queued = {**htmx, "X-Week-Queue": "1"}
+    kinds = {"htmx": (htmx, 200), "a plain form": ({}, 303), "the queue": (queued, 204)}
+    numbers = itertools.count(2000 if lang == "it" else 3000)
+
+    def step(name, want, ask):
+        """`ask` gets a week of its own of the account, signed in."""
+        start = monday + dt.timedelta(weeks=next(numbers))
+
+        def run(v):
+            if v.post("/login", {"email": email, "password": password})[0] != 303:
+                fail(f"{name}: no sign-in")
+            v.post("/language", {"lang": v.cookies["lang"], "next": "/"})
+            v.ask("/")  # the message of the sign-in
+            return ask(Week(v, start))
+        return f"workout: {name}", want, run
+
+    def fixed(one, old_status, new):
+        """An intended difference: Go must answer `old_status`; `new(go, language)` is what replaces it."""
+        def check(go, language):
+            if go[0] != old_status:
+                fail(f"{one[0]}: Go answers {go[0]}, not {old_status}: {go[2][:200]!r}")
+            return new(go, language)
+        one[2].go_fix = check
+        return one
+
+    def counted(one, go_count, new_count):
+        """An intended difference in what is stored, told by a number."""
+        def new(go, language):
+            if go[2] != go_count:
+                fail(f"{one[0]}: Go has {go[2]!r}, not {go_count!r}")
+            return 200, None, new_count
+        return fixed(one, 200, new)
+
+    day = lambda w, n=2: str(w.start + dt.timedelta(days=n))
+
+    def fields(w, on=2, **more):
+        return {"activity_id": "1", "logged_at": day(w, on), "duration_minutes": "45", "at_time": "18:30", **more}
+
+    def log(w, headers=htmx, on=2, **more):
+        return w.v.post(f"/allenamento{w.at}", fields(w, on, **more), **headers)
+
+    def ids(w):
+        return re.findall(r"/allenamento/(\d+)/edit", w.page()[2].decode())
+
+    def logged(w, **more):
+        """One workout on the day: its id."""
+        log(w, **more)
+        [found] = ids(w)
+        return found
+
+    def then_page(answer, *weeks):
+        """The answer, and after it what the weeks show."""
+        return (*answer[:2], answer[2] + b"".join(w.page()[2] for w in weeks))
+
+    def another(w):
+        """Another account, in the same language."""
+        other = Visitor(w.v.base, w.v.ip, {"lang": w.v.cookies["lang"]})
+        other.post("/register", {"email": f"workout-{w.start}@example.com", "display_name": "Other",
+                                 "password": "a made-up password"})
+        other.ask("/")
+        return other
+
+    def intruder(path, form=None):
+        """A workout of the account, what another sends about it, then what the owner sees."""
+        def ask(w):
+            found = logged(w)
+            url = path.format(found) + w.at
+            other = another(w)
+            answer = other.ask(url, **htmx) if form is None else other.post(url, form, **htmx)
+            return then_page(answer, w)
+        return ask
+
+    def refusal(one, status, with_day=True):
+        """Go sends a refusal of these forms to the week with a redirect, which HTMX follows into the card or
+        the dialog; the app in Rust loads the page instead, on the day asked for (DV-152)."""
+        def new(go, language):
+            if not go[1].startswith("/?start="):
+                fail(f"{one[0]}: Go goes to {go[1]!r}")
+            start = dt.date.fromisoformat(go[1].removeprefix("/?start="))
+            return status, go[1] + (f"&day={start + dt.timedelta(days=2)}" if with_day else ""), b""
+        return fixed(one, 303, new)
+
+    def refused(label, ask, with_day=True):
+        """`ask(w, headers)`, refused: what it answers, and the page after it."""
+        for kind, headers, status in (("htmx", htmx, 204), ("a plain form", {}, 303)):
+            yield refusal(step(f"{label} from {kind}", status, lambda w, h=headers: ask(w, h)), status, with_day)
+            yield step(f"{label} from {kind}, page", 200, lambda w, h=headers: ask(w, h) and w.page())
+
+    # The dialog of a new workout.
+    dialog = lambda query, **headers: lambda w: w.v.ask(f"/week/workout{w.at}&{query(w)}", **headers)
+    for label, query in {
+        "": lambda w: "day=2", " by date": lambda w: f"date={day(w)}", " on Sunday": lambda w: "day=6",
+        " with a recent one": lambda w: "day=2&activity=9501&minutes=30",
+        " with an activity of another": lambda w: "day=2&activity=9500&minutes=30",
+        " with words for numbers": lambda w: "day=2&activity=x&minutes=y",
+    }.items():
+        yield step(f"the dialog{label}", 200, dialog(query, **htmx))
+    yield step("the dialog of a plain visit", 303, dialog(lambda w: "day=2"))
+    yield step("the dialog of nobody", 303,
+               lambda w: w.v.post("/logout", {}) and w.v.ask(f"/week/workout{w.at}&day=2", **htmx))
+    for label, query in {"without a day": lambda w: "x=1", "past the week": lambda w: "day=7",
+                         "of a date outside": lambda w: f"date={day(w, 7)}"}.items():
+        yield step(f"the dialog {label}", 400, dialog(query, **htmx))
+
+    def after_yesterday(w):
+        log(w, on=1)
+        log(w, on=1, activity_id="9501", duration_minutes="20", at_time="")
+        return w.v.ask(f"/week/workout{w.at}&day=2", **htmx)
+
+    yield step("the dialog after a day with workouts", 200, after_yesterday)
+
+    # A new one.
+    for label, more in {
+        "": {}, " without a time": {"at_time": ""}, " at an early time": {"at_time": " 9:05 "},
+        " of one's own": {"activity_id": " 9501 "}, " with a note": {"note": " a <b> "},
+        " with a note at the limit": {"note": "è" * 200}, " of half a day": {"duration_minutes": "720"},
+    }.items():
+        for kind, (headers, want) in kinds.items():
+            yield step(f"a workout{label} from {kind}", want, lambda w, m=more, h=headers: log(w, h, **m))
+            yield step(f"a workout{label} from {kind}, page", 200,
+                       lambda w, m=more, h=headers: log(w, h, **m) and w.page())
+    yield step("a workout of another week", 200, lambda w: log(w, logged_at=day(w, -698)))
+    for label, more, with_day in (
+        ("without an activity", {"activity_id": ""}, True), ("with a word for an activity", {"activity_id": "x"}, True),
+        ("of activity zero", {"activity_id": "0"}, True), ("of no activity", {"activity_id": "999999"}, True),
+        ("of an activity of another", {"activity_id": "9500"}, True),
+        ("without a date", {"logged_at": ""}, False), ("on a date that is none", {"logged_at": "2026-02-30"}, False),
+        ("without minutes", {"duration_minutes": ""}, True), ("of no minutes", {"duration_minutes": "0"}, True),
+        ("longer than the limit", {"duration_minutes": "721"}, True),
+        ("of a minute and a half", {"duration_minutes": "1.5"}, True),
+        ("at a time that is none", {"at_time": "25:00"}, True),
+    ):
+        yield from refused(f"a workout {label}", lambda w, h, m=more: log(w, h, **m), with_day)
+    yield fixed(step("a refused workout from the queue", 422, lambda w: log(w, queued, duration_minutes="0")), 303,
+                lambda go, language: (422, "text/plain; charset=utf-8", b"week.flash.invalid_duration\n"))
+    def long_note(w):
+        log(w, {}, note="x" * 201)
+        stored = ids(w)
+        for one in stored:  # what only Go has must not move the ids of the steps that follow
+            w.v.post(f"/allenamento/{one}/delete{w.at}", {})
+        return 200, None, str(len(stored)).encode()
+
+    yield counted(step("a note past the limit", 200, long_note), b"1", b"0")
+
+    # The dialog of a workout.
+    def editing(headers, **more):
+        return lambda w: w.v.ask(f"/allenamento/{logged(w, **more)}/edit{w.at}", **headers)
+
+    def editing_of_nobody(w):
+        found = logged(w)
+        w.v.post("/logout", {})
+        return w.v.ask(f"/allenamento/{found}/edit", **htmx)
+
+    yield step("editing", 200, editing(htmx))
+    yield step("editing one without a time", 200, editing(htmx, at_time="", activity_id="9501"))
+    yield step("editing of a plain visit", 303, editing({}))
+    yield step("editing of nobody", 303, editing_of_nobody)
+    yield step("editing a workout of another", 404, intruder("/allenamento/{}/edit"))
+    for id in ("999999", "x"):
+        yield step(f"editing workout {id}", 404, lambda w, i=id: w.v.ask(f"/allenamento/{i}/edit{w.at}", **htmx))
+
+    # A change.
+    new = {"activity_id": "7", "duration_minutes": "90", "at_time": "6:15"}
+
+    def change(w, headers, **more):
+        return w.v.post(f"/allenamento/{logged(w)}{w.at}", {**new, **more}, **headers)
+
+    for kind, (headers, want) in kinds.items():
+        yield step(f"a change from {kind}", want, lambda w, h=headers: change(w, h))
+        yield step(f"a change from {kind}, page", 200, lambda w, h=headers: change(w, h) and w.page())
+    for label, more in (
+        ("without an activity", {"activity_id": ""}), ("to an activity of another", {"activity_id": "9500"}),
+        ("to no activity", {"activity_id": "999999"}), ("of no minutes", {"duration_minutes": "0"}),
+        ("past the limit", {"duration_minutes": "721"}), ("to a time that is none", {"at_time": "x"}),
+    ):
+        yield from refused(f"a change {label}", lambda w, h, m=more: change(w, h, **m))
+    yield step("a change of a workout of another", 404, intruder("/allenamento/{}", new))
+    yield step("a change of a workout of another, not filled in", 404, intruder("/allenamento/{}", {}))
+    for id in ("999999", "x"):
+        yield step(f"a change of workout {id}", 404,
+                   lambda w, i=id: w.v.post(f"/allenamento/{i}{w.at}", new, **htmx))
+
+    # A removal.
+    def remove(w, headers):
+        return w.v.post(f"/allenamento/{logged(w)}/delete{w.at}", {}, **headers)
+
+    for kind, (headers, want) in kinds.items():
+        yield step(f"a removal from {kind}", want, lambda w, h=headers: remove(w, h))
+        yield step(f"a removal from {kind}, page", 200, lambda w, h=headers: remove(w, h) and w.page())
+    yield step("a removal of a workout of another", 404, intruder("/allenamento/{}/delete", {}))
+    for id in ("999999", "x"):
+        yield step(f"a removal of workout {id}", 404,
+                   lambda w, i=id: w.v.post(f"/allenamento/{i}/delete{w.at}", {}, **htmx))
+
+    # "As yesterday".
+    def copy(w, headers, date=None, times=1):
+        log(w, on=1)
+        log(w, on=1, activity_id="9501", at_time="", note="n")
+        for _ in range(times):
+            answer = w.v.post(f"/allenamento/copy{w.at}", {"logged_at": day(w) if date is None else date}, **headers)
+        return answer
+
+    for kind, (headers, want) in kinds.items():
+        yield step(f"as yesterday from {kind}", want, lambda w, h=headers: copy(w, h))
+        yield step(f"as yesterday from {kind}, page", 200, lambda w, h=headers: copy(w, h) and w.page())
+    yield step("as yesterday, twice", 200, lambda w: copy(w, htmx, times=2) and w.page())
+    yield step("as an empty yesterday", 200,
+               lambda w: w.v.post(f"/allenamento/copy{w.at}", {"logged_at": day(w)}, **htmx))
+    for date in ("", "x"):
+        yield from refused(f"as yesterday of the date {date!r}", lambda w, h, d=date: copy(w, h, d), False)
+
+    def copy_of_another(w):
+        log(w, on=1)
+        answer = another(w).post(f"/allenamento/copy{w.at}", {"logged_at": day(w)}, **htmx)
+        return then_page(answer, w)
+
+    yield step("as yesterday of another account", 200, copy_of_another)
+
+    # An activity of one's own.
+    def activity(headers, **more):
+        def ask(w):
+            form = {"new_name": f"Arrampicata {w.start}", "new_kcal": "350,5", "logged_at": day(w),
+                    "duration_minutes": "30", "at_time": "7:00", **more}
+            return w.v.post(f"/allenamento/attivita{w.at}", form, **headers)
+        return ask
+
+    for label, more in {
+        "": {}, " without minutes and time": {"duration_minutes": "", "at_time": ""},
+        " with the smallest number": {"new_kcal": " 1 "}, " with the largest number": {"new_kcal": "2000"},
+    }.items():
+        yield step(f"an activity{label}", 200, activity(htmx, **more))
+    if lang == "it":  # a name is made once
+        yield step("an activity named as one of another", 200, activity(htmx, new_name=" Di un altro <b> "))
+    yield step("an activity with a long name at the limit", 200,
+               lambda w: activity(htmx, new_name=(f"{w.start} " + "è" * 60)[:60])(w))
+    yield step("an activity from a plain form", 303, activity({}))
+    yield step("an activity from a plain form, page", 200, lambda w: activity({})(w) and w.page())
+    yield step("an activity without a date", 303, activity(htmx, logged_at=""))
+    for label, more in {
+        "without a name": {"new_name": " "}, "with a long name": {"new_name": "x" * 61},
+        "without kcal": {"new_kcal": ""}, "with no kcal": {"new_kcal": "0"}, "past the limit": {"new_kcal": "2001"},
+        "with kcal that are no number": {"new_kcal": "NaN"}, "with endless kcal": {"new_kcal": "inf"},
+        "that is there already": {"new_name": "Mia <&\"'"},
+    }.items():
+        yield from refused(f"an activity {label}", lambda w, h, m=more: activity(h, **m)(w))
+
+    # Water.
+    water = lambda w, headers=htmx, **more: w.v.post("/water", {"date": day(w), "amount_ml": "250", **more}, **headers)
+    undo = lambda w, **more: w.v.post("/water/delete-last", {"date": day(w), **more}, **htmx)
+    for ml in ("200", "250", "500", "3000", "+5", "1"):
+        yield step(f"{ml} ml of water", 200, lambda w, m=ml: water(w, amount_ml=m))
+        yield step(f"{ml} ml of water, page", 200, lambda w, m=ml: water(w, amount_ml=m) and w.page())
+    yield step("water from a plain form", 200, lambda w: water(w, {}))
+    yield step("water of today", 200, lambda w: water(w, date=""))
+    for ml in ("", "0", "3001", "-1", "1.5", " 250", "x"):
+        yield step(f"water of {ml!r} ml", 400, lambda w, m=ml: water(w, amount_ml=m))
+    for date in ("x", "2026-02-30", " 2026-02-03"):
+        yield step(f"water on {date!r}", 400, lambda w, d=date: water(w, date=d))
+        yield step(f"an undo on {date!r}", 400, lambda w, d=date: undo(w, date=d))
+    yield step("the last water taken back", 200, lambda w: water(w) and water(w, amount_ml="500") and undo(w))
+    yield step("the last water taken back, page", 200,
+               lambda w: water(w) and water(w, amount_ml="500") and undo(w) and w.page())
+    yield step("nothing to take back", 200, undo)
+
+    def water_of_another(w):
+        water(w)
+        answer = another(w).post("/water/delete-last", {"date": day(w)}, **htmx)
+        return then_page(answer, w)
+
+    yield step("an undo of another account", 200, water_of_another)
+
+    def multipart(w):
+        water(w)
+        body = f'--x\r\nContent-Disposition: form-data; name="date"\r\n\r\n{day(w)}\r\n--x--\r\n'.encode()
+        return w.v.ask("/water/delete-last", body=body, **htmx, **{
+            "Content-Type": "multipart/form-data; boundary=x", "X-CSRF-Token": w.v.token()})
+
+    yield fixed(step("an undo in a multipart body", 400, multipart), 200, lambda go, language: (
+        400, "text/plain; charset=utf-8", message(language, "week.error.invalid_date") + b"\n"))
+
+    def broken(w):
+        water(w)
+        return w.v.ask("/water/delete-last", body=f"date={day(w)}&x=%G1".encode(), **htmx, **{
+            "Content-Type": "application/x-www-form-urlencoded", "X-CSRF-Token": w.v.token()})
+
+    yield fixed(step("an undo with a broken pair", 400, broken), 200, lambda go, language: (
+        400, "text/plain; charset=utf-8", message(language, "week.error.invalid_date") + b"\n"))
+
+    # The workouts in the goal of the day, off and on.
+    def goal(w):
+        log(w, duration_minutes="60")
+        cards = []
+        for on in ([], [("workouts_in_goal", "1")]):
+            w.v.ask("/settings/workouts-in-goal", [("csrf_token", w.v.token()), ("workouts_in_goal", "0"), *on])
+            answer = w.v.ask(f"/days/{day(w)}", **htmx)
+            cards.append(re.sub(rb'name="csrf_token" value="[^"]*"', b'name="csrf_token" value=""', answer[2]))
+        if cards[0] == cards[1]:
+            fail("the workouts change nothing in the goal")
+        return (*answer[:2], b"".join(cards))
+
+    yield step("the workouts in the goal", 200, goal)
+
+    # The API.
+    def bearer(w):
+        page = w.v.post("/settings/api-tokens", {"name": f"act {w.start}"})[2].decode()
+        [token] = re.findall(r"nutreek_[0-9a-f]{64}", page)
+        return f"Bearer {token}"
+
+    yield step("the activities of the API", 200, lambda w: w.v.ask("/api/v1/activities", Authorization=bearer(w)))
+    yield step("the activities without a token", 401, lambda w: w.v.ask("/api/v1/activities"))
+    yield step("the activities with a wrong token", 401,
+               lambda w: w.v.ask("/api/v1/activities", Authorization="Bearer x"))
+
+    def api_water(ml):
+        return lambda w: w.v.ask(
+            "/api/v1/water", body=json.dumps({"date": day(w), "amount_ml": ml}).encode(), Authorization=bearer(w),
+            **{"Content-Type": "application/json", "X-CSRF-Token": w.v.token()})
+
+    yield step("water of the API at the limit", 201, api_water(100_000))
+    yield fixed(step("water of the API past the limit", 400, api_water(100_001)), 201, lambda go, language: (
+        400, "application/json", b'{"error":"amount_ml must be at most 100000"}\n'))
+
+    for path in ("/allenamento", "/allenamento/attivita", "/allenamento/copy", "/allenamento/1",
+                 "/allenamento/1/delete", "/water", "/water/delete-last"):
+        yield step(f"{path} without a token", 403, lambda w, p=path: w.v.ask(p, {"date": day(w)}))
+        yield step(f"{path} of nobody", 303,
+                   lambda w, p=path: w.v.post("/logout", {}) and w.v.post(p, {"date": day(w)}))
+
+    def many(w):
+        """Copies of a day with 101 workouts, twice, onto an empty day."""
+        for _ in range(2):
+            w.v.post("/allenamento/copy?start=2001-02-05", {"logged_at": "2001-02-06"}, **htmx)
+        card = w.v.ask("/days/2001-02-06", **htmx)[2].decode()
+        return 200, None, str(len(re.findall(r"/allenamento/\d+/edit", card))).encode()
+
+    # The last of all: what only Go stores moves the ids, and the day is empty only once.
+    if lang == "en":
+        yield counted(step("as yesterday of a long day", 200, many), b"202", b"100")
 
 
 def signed_out_steps(login, broken):
@@ -2211,6 +2569,7 @@ def compare_server(today, work, args):
     db.executescript(HOUSEHOLD.format(login[0]))
     db.executescript(TOKENS.format(login[0]))
     db.executescript(FOOD.format(login[0], second))
+    db.executescript(WORKOUT.format(login[0], second))
     db.commit()
     db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     db.execute("PRAGMA journal_mode = DELETE")
@@ -2300,6 +2659,8 @@ def compare_server(today, work, args):
                     for what, want, ask in household_steps(login, today):
                         both(what, want, ask, {"lang": lang})
                     for what, want, ask in food_steps(login, today, lang):
+                        both(what, want, ask, {"lang": lang})
+                    for what, want, ask in workout_steps(login, today, lang):
                         both(what, want, ask, {"lang": lang})
         finally:
             for server in servers:

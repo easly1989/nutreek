@@ -62,8 +62,8 @@ jobs:
           - { arch: amd64, os: ubuntu-latest }
           - { arch: arm64, os: ubuntu-24.04-arm }
     runs-on: ${{ matrix.os }}
-    # On arm64 the Go oracle runs emulated: the whole job takes about an hour there.
-    timeout-minutes: 120
+    # On arm64 the Go oracle runs emulated: the job took 92 minutes there with the food of the meals.
+    timeout-minutes: 180
     env:
       ORACLE: ghcr.io/easly1989/nutreek@sha256:002128a28c9a2af1bdd249760d39d428f5b30b1f93d45eb8db19f1d252cf0871
     steps:

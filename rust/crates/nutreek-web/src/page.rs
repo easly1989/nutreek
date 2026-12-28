@@ -242,6 +242,37 @@ pub struct Today {
     rows: HashMap<i64, Vec<Portion>>,
 }
 
+/// The name of a built-in activity is translated, the user's own is not.
+pub(crate) fn activity_name(lang: Lang, code: &str, name: &str) -> String {
+    if code.is_empty() {
+        return name.to_owned();
+    }
+    i18n::t_or(lang, &format!("reference.activity.{code}"), name)
+}
+
+/// The water of one day, which is all that logging it answers.
+#[derive(Template)]
+#[template(path = "water_widget.html")]
+pub struct WaterWidget {
+    pub f: Frame,
+    pub day: WaterDay,
+}
+
+pub struct WaterDay {
+    pub date: Date,
+    pub water: Water,
+}
+
+impl WaterWidget {
+    fn t(&self, key: &str) -> String {
+        self.f.t(key)
+    }
+
+    fn liters(&self, ml: &i64) -> String {
+        self.f.lang.liters(*ml)
+    }
+}
+
 /// What a change of a day answers: its card, its tab and the totals of the week.
 #[derive(Template)]
 #[template(path = "day_mutation.html")]
@@ -475,16 +506,8 @@ impl Today {
         self.t1("week.adherence", "Score", score)
     }
 
-    /// The name of a built-in activity is translated, the user's own is not.
     fn activity(&self, w: &Workout) -> String {
-        if w.code.is_empty() {
-            return w.name.clone();
-        }
-        i18n::t_or(
-            self.f.lang,
-            &format!("reference.activity.{}", w.code),
-            &w.name,
-        )
+        activity_name(self.f.lang, &w.code, &w.name)
     }
 
     /// How much of a row is eaten: "2 of 4 servings", "3 pc", "80 g".

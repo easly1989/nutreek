@@ -87,3 +87,27 @@ async fn the_session_ends_meanwhile() {
         );
     }
 }
+
+/// No page shows the note of a workout: it is stored all the same, and "as yesterday" copies it.
+#[tokio::test]
+async fn the_note_of_a_workout() {
+    let (_dir, app, _) = site(Settings::default());
+    let mut browser = signed_in(&app).await;
+    let form = [
+        ("activity_id", "1"),
+        ("logged_at", "2026-11-03"),
+        ("duration_minutes", "30"),
+        ("note", " Hills "),
+    ];
+    browser.post("/allenamento?start=2026-11-02", &form).await;
+    let copy = [("logged_at", "2026-11-04")];
+    browser
+        .post("/allenamento/copy?start=2026-11-02", &copy)
+        .await;
+    let notes: Vec<String> = write(&app, |tx| {
+        let mut read = tx.prepare("SELECT note FROM workout_logs ORDER BY id")?;
+        let notes = read.query_map([], |row| row.get(0))?;
+        Ok(notes.collect::<Result<_, _>>()?)
+    });
+    assert_eq!(notes, ["Hills", "Hills"]);
+}

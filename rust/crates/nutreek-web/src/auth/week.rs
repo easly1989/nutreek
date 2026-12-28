@@ -1,9 +1,11 @@
 //! The week of who is signed in: the page, the card of a day, the meals and the reminders added,
 //! moved in time, ordered and removed, and the guided tour. The food of the meals is in `food`, what
-//! is searched for it in `picker`.
+//! is searched for it in `picker`; the water drunk is in `water`, the workouts in `workout`.
 
 pub(crate) mod food;
 pub(crate) mod picker;
+pub(crate) mod water;
+pub(crate) mod workout;
 
 use std::borrow::Cow;
 
@@ -20,7 +22,7 @@ use super::account::Me;
 use super::settings::{Sent, pairs};
 use super::*;
 use crate::layers::not_found;
-use crate::page::{DayMutation, EmptyWeek, Household, Today};
+use crate::page::{DayMutation, EmptyWeek, Household, Today, activity_name};
 use crate::routes::has_feature;
 
 /// The parts of the page that open in a dialog.
@@ -34,15 +36,22 @@ struct AddDialog {
     week_start: Date,
     /// 0 is Monday.
     day: i64,
+    /// The day the dialog names.
+    date: Date,
+    /// What the dialog of a workout shows.
+    workout: workout::Form,
 }
 
 impl AddDialog {
     /// "Lunedì 12 ottobre".
     fn date_text(&self) -> String {
-        let date = self.week_start.saturating_add(self.day.days());
-        let (lang, day) = (self.f.lang, date.day());
-        let weekday = date::weekday(lang, date);
-        format!("{weekday} {day} {}", date::month(lang, date))
+        let (lang, day) = (self.f.lang, self.date.day());
+        let weekday = date::weekday(lang, self.date);
+        format!("{weekday} {day} {}", date::month(lang, self.date))
+    }
+
+    fn activity(&self, code: &str, name: &str) -> String {
+        activity_name(self.f.lang, code, name)
     }
 }
 
@@ -244,8 +253,7 @@ async fn answer(
     }
 }
 
-/// Runs a change that can be refused: its message is kept for the next page, unless the queue of
-/// the page asked.
+/// Runs a change that can be refused, of the week `monday`.
 async fn change(
     app: &App,
     user: &User,
@@ -254,17 +262,30 @@ async fn change(
     monday: Date,
     f: impl FnOnce(&Write<'_>, UserId) -> Result<Done, Error> + Send + 'static,
 ) -> Answer {
+    let f = move |tx: &Write<'_>, id| Ok((monday, f(tx, id)?));
+    settle(app, user, visit, headers, f).await
+}
+
+/// The same for a change that tells its week, a Monday, with how it went. The message of a refusal
+/// is kept for the next page, unless the queue of the page asked.
+async fn settle(
+    app: &App,
+    user: &User,
+    visit: &Visit,
+    headers: &HeaderMap,
+    f: impl FnOnce(&Write<'_>, UserId) -> Result<(Date, Done), Error> + Send + 'static,
+) -> Answer {
     let queued = header(headers, "x-week-queue") == b"1";
     let done = visit.act(app, user, move |tx, row, id| {
-        let done = f(tx, id)?;
+        let (monday, done) = f(tx, id)?;
         if let Done::Refused(why, _) = &done
             && !queued
         {
             sessions::put(tx, row, "flash", why)?;
         }
-        Ok(done)
+        Ok((monday, done))
     });
-    let done = done.await?;
+    let (monday, done) = done.await?;
     answer(app, user, visit, headers, monday, done).await
 }
 
@@ -449,29 +470,45 @@ pub(crate) async fn reorder_meals(
 
 /// A dialog of the day named by `?day=`, or by its date as `?date=`. It is a part of the page: a
 /// plain visit goes to the week, on that day.
-fn dialog(
+fn add_dialog(
     app: &App,
     visit: &Visit,
     headers: &HeaderMap,
     monday: Date,
     day: Option<i64>,
     (kind, title): (&'static str, &'static str),
-) -> Response {
+) -> Result<AddDialog, Response> {
     let Some(day) = day else {
         let message = i18n::t(visit.lang, "week.error.missing_day");
-        return text(StatusCode::BAD_REQUEST, &message);
+        return Err(text(StatusCode::BAD_REQUEST, &message));
     };
     if header(headers, "hx-request") != b"true" {
-        return see_other(&day_url(monday, day));
+        return Err(see_other(&day_url(monday, day)));
     }
-    let page = AddDialog {
+    Ok(AddDialog {
         f: visit.fragment(app),
         kind,
         title,
         week_start: monday,
         day,
-    };
-    visit.page(StatusCode::OK, &page)
+        date: monday.saturating_add(day.days()),
+        workout: workout::Form::default(),
+    })
+}
+
+/// The dialog of `add_dialog` that needs nothing from the database.
+fn dialog(
+    app: &App,
+    visit: &Visit,
+    headers: &HeaderMap,
+    monday: Date,
+    day: Option<i64>,
+    what: (&'static str, &'static str),
+) -> Response {
+    match add_dialog(app, visit, headers, monday, day, what) {
+        Ok(page) => visit.page(StatusCode::OK, &page),
+        Err(answer) => answer,
+    }
 }
 
 /// The day of the request of the chooser and of the form of a meal.
