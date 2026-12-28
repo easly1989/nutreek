@@ -9,9 +9,11 @@ binary starts in one of two ways:
   of the first two, and a new password through a link by email. The provider makes accounts only with
   `NUTREEK_OIDC_AUTO_CREATE=true`, whatever `NUTREEK_REGISTRATION_OPEN` says. Of P11 there are the You
   page, the index of Settings and its sections for appearance, meal times, lists and the app, and the
-  week: its page, the card of a day, meals and reminders (added, moved in time, ordered, removed) and
-  the guided tour. What is not built answers 501, as do the other pages after the sign-in and the food,
-  water and workouts of the week.
+  week: its page, the card of a day, meals and reminders (added, moved in time, ordered, removed), the
+  food of the meals (searched, added, eaten instead, changed, moved, replaced, shared with the
+  household) and the guided tour. The search of the food reads only the local copy of OpenFoodFacts:
+  the live lookup of a barcode and the shops come with P13 (DV-138). What is not built answers 501, as
+  do the other pages after the sign-in and the water and workouts of the week.
   It creates its database; one of the Go app is refused until `nutreek-migrate` (P14) has backed it up
   and migrated it.
 - **The walking skeleton** (P04a), with `NUTREEK_USER_ID`: the Today page of that user, read only, on

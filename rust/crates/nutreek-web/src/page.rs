@@ -234,6 +234,8 @@ pub struct Today {
     planned_days: usize,
     /// A part sent after a change: the tab and the totals replace those on the page.
     pub oob: bool,
+    /// The place of another day whose tab goes with the card: where a row was moved to.
+    pub also: Option<usize>,
     pub empty: Option<EmptyWeek>,
     totals: HashMap<i64, Vec<Share>>,
     skips: HashMap<i64, Vec<Skip>>,
@@ -312,6 +314,7 @@ impl Today {
             days,
             total,
             oob: false,
+            also: None,
             empty: None,
             totals: HashMap::new(),
             skips: HashMap::new(),
@@ -326,6 +329,10 @@ impl Today {
         self.totals = household.totals;
         self.skips = household.skips;
         self.rows = household.rows;
+    }
+
+    fn also_day(&self) -> Option<&Day> {
+        self.also.and_then(|day| self.days.get(day))
     }
 
     fn meal_totals(&self, meal: &i64) -> &[Share] {
@@ -361,12 +368,11 @@ impl Today {
     }
 
     fn copy_desc(&self, count: &i64) -> String {
-        let count = count.to_string();
-        i18n::fill(
-            self.f.lang,
-            "week.copy_desc",
-            &[("Range", &self.prev_range()), ("Count", &count)],
-        )
+        let range = [("Range", self.prev_range())];
+        let args = range
+            .each_ref()
+            .map(|(name, value)| (*name, value.as_str()));
+        i18n::fill_count(self.f.lang, "week.copy_desc", *count, &args)
     }
 
     fn selected(&self) -> &Day {

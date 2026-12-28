@@ -1,5 +1,11 @@
 //! The week of who is signed in: the page, the card of a day, the meals and the reminders added,
-//! moved in time, ordered and removed, and the guided tour.
+//! moved in time, ordered and removed, and the guided tour. The food of the meals is in `food`, what
+//! is searched for it in `picker`.
+
+pub(crate) mod food;
+pub(crate) mod picker;
+
+use std::borrow::Cow;
 
 use axum::extract::Path;
 use axum::extract::rejection::PathRejection;
@@ -156,11 +162,13 @@ pub(super) async fn dashboard(app: &App, user: &User, visit: &Visit, query: &str
     Ok(visit.page(StatusCode::OK, &page))
 }
 
-/// The card of `date`, with its tab and the totals of its week.
-async fn card(app: &App, user: &User, visit: &Visit, date: Date) -> Answer {
+/// The card of `date`, with its tab and the totals of its week; `also` is another day of the week
+/// whose tab is sent too.
+async fn card(app: &App, user: &User, visit: &Visit, date: Date, also: Option<i64>) -> Answer {
     let mut page = read(app, user, visit, monday_of(date), Some(date), false).await?;
     page.f = visit.fragment(app);
     page.oob = true;
+    page.also = also.and_then(|day| usize::try_from(day).ok());
     Ok(visit.page(StatusCode::OK, &DayMutation(page)))
 }
 
@@ -174,16 +182,33 @@ pub(crate) async fn day_card(
     let Some(date) = date.ok().and_then(|Path(date)| parse_day(&date)) else {
         return Ok(not_found());
     };
-    card(&app, &user, &visit, date).await
+    card(&app, &user, &visit, date, None).await
 }
 
 /// How a change of the week went.
 enum Done {
     /// The day of the meal.
     Day(i64),
-    /// The key of the message that says why not, and the day of what was asked, when it is known.
-    Refused(&'static str, Option<i64>),
-    NotFound,
+    /// The message that says why not, a key or a text already translated, and the day of what was
+    /// asked, when it is known.
+    Refused(Cow<'static, str>, Option<i64>),
+    /// Why not, in plain text whoever asked.
+    Error(StatusCode, &'static str),
+    /// The page of the 404.
+    Gone,
+}
+
+impl Done {
+    const NO_MEAL: Self = Self::Error(StatusCode::NOT_FOUND, "week.error.meal_not_found");
+
+    fn refused(why: &'static str, day: Option<i64>) -> Self {
+        Self::Refused(Cow::Borrowed(why), day)
+    }
+}
+
+/// An error in plain text, in the language of the page.
+fn said(visit: &Visit, status: StatusCode, key: &str) -> Response {
+    text(status, &i18n::t(visit.lang, key))
 }
 
 /// What a change of the week answers. A request of the queue of the page (`week_queue.js`) painted
@@ -201,11 +226,9 @@ async fn answer(
     // Go goes back to the week, without the day that was open (DV-134).
     let back = |day: Option<i64>| day.map_or_else(|| week_url(monday), |day| day_url(monday, day));
     match done {
-        Done::NotFound => {
-            let message = i18n::t(visit.lang, "week.error.meal_not_found");
-            Ok(text(StatusCode::NOT_FOUND, &message))
-        }
-        Done::Refused(key, _) if queued => Ok(text(StatusCode::UNPROCESSABLE_ENTITY, key)),
+        Done::Error(status, key) => Ok(said(visit, status, key)),
+        Done::Gone => Ok(not_found()),
+        Done::Refused(why, _) if queued => Ok(text(StatusCode::UNPROCESSABLE_ENTITY, &why)),
         // With HTMX a redirect would be followed inside the request: the page is loaded again.
         Done::Refused(_, day) if htmx => {
             let to = HeaderName::from_static("hx-redirect");
@@ -213,7 +236,10 @@ async fn answer(
         }
         Done::Refused(_, day) => Ok(see_other(&back(day))),
         Done::Day(_) if queued => Ok(StatusCode::NO_CONTENT.into_response()),
-        Done::Day(day) if htmx => card(app, user, visit, monday.saturating_add(day.days())).await,
+        Done::Day(day) if htmx => {
+            let date = monday.saturating_add(day.days());
+            card(app, user, visit, date, None).await
+        }
         Done::Day(day) => Ok(see_other(&day_url(monday, day))),
     }
 }
@@ -231,10 +257,10 @@ async fn change(
     let queued = header(headers, "x-week-queue") == b"1";
     let done = visit.act(app, user, move |tx, row, id| {
         let done = f(tx, id)?;
-        if let Done::Refused(key, _) = done
+        if let Done::Refused(why, _) = &done
             && !queued
         {
-            sessions::put(tx, row, "flash", key)?;
+            sessions::put(tx, row, "flash", why)?;
         }
         Ok(done)
     });
@@ -256,8 +282,8 @@ fn refused_name(name: &str) -> Option<&'static str> {
 /// The store refuses a time or a note of the form.
 fn refusal(error: Error, day: Option<i64>) -> Result<Done, Error> {
     match error {
-        Error::Invalid("time") => Ok(Done::Refused("meal_times.flash.invalid_time", day)),
-        Error::Invalid("note") => Ok(Done::Refused("week.flash.name_too_long", day)),
+        Error::Invalid("time") => Ok(Done::refused("meal_times.flash.invalid_time", day)),
+        Error::Invalid("note") => Ok(Done::refused("week.flash.name_too_long", day)),
         e => Err(e),
     }
 }
@@ -285,10 +311,10 @@ pub(crate) async fn add_meal(
     drop(sent); // as in `login`
     change(&app, &user, &visit, &headers, monday, move |tx, id| {
         let Some(day) = day else {
-            return Ok(Done::Refused("week.flash.invalid_day", None));
+            return Ok(Done::refused("week.flash.invalid_day", None));
         };
         if let Some(why) = refused_name(&name) {
-            return Ok(Done::Refused(why, Some(day)));
+            return Ok(Done::refused(why, Some(day)));
         }
         let week = weeks::open(tx, id, monday)?.id;
         let done = weeks::add_meal(tx, id, week, day, &name, &start, &end);
@@ -315,10 +341,10 @@ pub(crate) async fn add_reminder(
     drop(sent); // as in `login`
     change(&app, &user, &visit, &headers, monday, move |tx, id| {
         let Some(day) = day else {
-            return Ok(Done::Refused("week.flash.invalid_day", None));
+            return Ok(Done::refused("week.flash.invalid_day", None));
         };
         if let Some(why) = refused_name(&name) {
-            return Ok(Done::Refused(why, Some(day)));
+            return Ok(Done::refused(why, Some(day)));
         }
         let week = weeks::open(tx, id, monday)?.id;
         let done = weeks::add_reminder(tx, id, week, day, &name, &note, &start, &end);
@@ -352,7 +378,7 @@ pub(crate) async fn meal_time(
         monday,
         move |tx, id| match weeks::set_time(tx, id, meal, &start, &end) {
             Ok(day) => Ok(Done::Day(day)),
-            Err(Error::NotFound(What::Meal)) => Ok(Done::NotFound),
+            Err(Error::NotFound(What::Meal)) => Ok(Done::NO_MEAL),
             Err(e) => {
                 let day = match weeks::meal(tx, id, meal) {
                     Err(Error::NotFound(What::Meal)) => None,
@@ -380,7 +406,7 @@ pub(crate) async fn delete_meal(
     let monday = Query::of(&query.unwrap_or_default()).monday();
     change(&app, &user, &visit, &headers, monday, move |tx, id| {
         let date = match weeks::meal(tx, id, meal) {
-            Err(Error::NotFound(What::Meal)) => return Ok(Done::NotFound),
+            Err(Error::NotFound(What::Meal)) => return Ok(Done::NO_MEAL),
             found => found?.1,
         };
         weeks::remove_meal(tx, id, meal)?;

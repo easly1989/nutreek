@@ -1,5 +1,6 @@
 {% let day = self.selected() %}{% include "day_card.html" %}
 {% include "day_pill.html" %}
+{% if let Some(day) = self.also_day() %}{% include "day_pill.html" %}{% endif %}
 
 {% include "week_totals.html" %}
 

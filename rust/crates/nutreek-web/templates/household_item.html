@@ -1,0 +1,54 @@
+{# partials/household.html: what each person of the household eats of a row. One field per person,
+   q_<id>: empty is the quantity worked out, a number is theirs, 0 is not eaten. -#}
+{% import "ui.html" as ui -%}
+<dialog data-modal class="dialog-panel lg:w-[460px]" aria-label="{{ f.t("household.item.title") }}">
+  <div class="flex items-start gap-3 pl-4 lg:pl-5 pr-4 pt-4 pb-3">
+    <div class="grow min-w-0">
+      <h2 class="text-[17px] font-bold truncate">{{ name }}</h2>
+    </div>
+    <button type="button" data-modal-close class="btn-secondary btn-icon" aria-label="{{ f.t("common.close") }}">{% call ui::icon("i-close") %}{% endcall %}</button>
+  </div>
+  <form method="post" action="/meal-items/{{ item }}/people?start={{ week_start }}" hx-post="/meal-items/{{ item }}/people?start={{ week_start }}" hx-target="#day-panel section[data-day]" hx-swap="outerHTML" data-close-dialog class="flex flex-col min-h-0">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <div class="divide-y divide-border border-t border-border">
+      {% if editable %}
+      <div class="skip-row flex items-center gap-2.5 px-4 lg:px-5 py-2.5">
+        <span class="hh-av" style="--hh-c:var(--hh0)" aria-hidden="true">{{ self.initial(f.name) }}</span>
+        <span class="grow min-w-0 flex flex-col items-start gap-1">
+          <label for="q-owner" class="block max-w-full font-semibold truncate">{{ f.name }}</label>
+          <label class="skip-chip"><input type="checkbox" name="skip_owner" value="1" class="sr-only"{% if skip_owner %} checked{% endif %}>{{ f.t("household.item.skip") }}</label>
+        </span>
+        <input id="q-owner" name="q_owner" inputmode="decimal" autocomplete="off" value="{{ self.dec(base) }}"
+               aria-label="{{ f.t1("household.item.qty_for", "Name", f.name) }}" class="field w-20 text-right tabular-nums">
+        {% if let Some(other) = piece_unit %}
+        <span class="segmented grid-cols-2 w-[5.5rem] shrink-0 [&>label]:px-0" role="radiogroup" aria-label="{{ f.t("picker.unit") }}">
+          <label><input type="radio" name="qty_unit" value="{{ other }}"{% if unit_code != "pz" %} checked{% endif %}>{{ other }}</label>
+          <label><input type="radio" name="qty_unit" value="pz"{% if unit_code == "pz" %} checked{% endif %}>{{ f.t("picker.piece") }}</label>
+        </span>
+        {% else %}
+        <span class="w-[5.5rem] shrink-0 truncate text-muted">{{ unit }}</span>
+        {% endif %}
+      </div>
+      {% endif %}
+      {% for person in people %}
+      <div class="skip-row flex items-center gap-2.5 px-4 lg:px-5 py-2.5">
+        <span class="hh-av" style="--hh-c:var(--hh{{ person.color }})" aria-hidden="true">{{ self.initial(person.name) }}</span>
+        <span class="grow min-w-0 flex flex-col items-start gap-1">
+          <label for="q-{{ person.id }}" class="block max-w-full font-semibold truncate">{{ person.name }}</label>
+          <span class="block max-w-full truncate text-[12.5px] text-muted">{% if person.manual %}{{ f.t("household.item.by_hand") }} · {% endif %}{{ self.auto_text(person.auto) }}</span>
+          <label class="skip-chip"><input type="checkbox" name="skip_{{ person.id }}" value="1" class="sr-only"{% if person.manual && person.hand == 0.0 %} checked{% endif %}>{{ f.t("household.item.skip") }}</label>
+        </span>
+        <input id="q-{{ person.id }}" name="q_{{ person.id }}" inputmode="decimal" autocomplete="off" value="{% if person.manual && person.hand > 0.0 %}{{ self.dec(person.hand) }}{% endif %}" placeholder="{{ self.dec(person.auto) }}"
+               aria-label="{{ f.t1("household.item.qty_for", "Name", person.name) }}" class="field w-20 text-right tabular-nums">
+        <span class="w-[5.5rem] shrink-0 truncate text-muted">{{ unit }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="px-4 lg:px-5 py-2.5 text-[12.5px] text-muted">{% if !people.is_empty() %}{{ f.t("household.item.hint") }}{% else %}{{ f.t("household.item.hint_owner") }}{% endif %}</p>
+    <div class="flex items-center justify-end gap-2 px-4 lg:px-5 py-3 border-t border-border">
+      <button type="button" data-modal-close class="btn-secondary">{{ f.t("common.cancel") }}</button>
+      <button type="submit" class="btn-primary">{{ f.t("household.save") }}</button>
+    </div>
+  </form>
+</dialog>
+

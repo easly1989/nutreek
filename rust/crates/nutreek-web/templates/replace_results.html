@@ -1,0 +1,24 @@
+{# The suggestions or the search results of the dialog. #}
+{% if !choices.is_empty() %}
+  <span data-result-count hidden>{{ self.count() }}</span>
+  <div class="flex items-center justify-between gap-2 px-4 lg:px-5 pt-3 pb-1 text-[12.5px] font-bold text-muted">
+    <span>{% if query.is_empty() %}{{ f.t("replace.close_to") }}{% else %}{{ f.t("replace.results") }}{% endif %}</span>
+    <span>{{ f.t("replace.difference") }}</span>
+  </div>
+  <div class="divide-y divide-border" role="radiogroup" aria-label="{% if query.is_empty() %}{{ f.t("replace.close_to") }}{% else %}{{ f.t("replace.results") }}{% endif %}">
+    {% for c in choices %}
+    <label class="flex items-center gap-3 px-4 lg:px-5 py-2.5 cursor-pointer hover:bg-surface-2 has-[:checked]:bg-accent-soft has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-accent">
+      <input type="radio" name="choice" value="{{ c.value }}" data-confirm="{{ self.confirm(c.name) }}" class="check !rounded-full">
+      <span class="grow min-w-0">
+        <b class="block font-semibold truncate">{{ c.name }}</b>
+        {% if !c.sub.is_empty() %}<span class="block text-[12.5px] text-muted truncate">{{ c.sub }}</span>{% endif %}
+        <span class="flex flex-wrap gap-x-2.5 mt-0.5 text-[12px] font-semibold tabular-nums"><span class="{{ self.tone(c.diff.kcal, false, 0) }}">{{ self.delta(c.diff.kcal, 0) }} kcal</span><span class="{{ self.tone(c.diff.protein, true, 1) }}">{{ self.delta(c.diff.protein, 1) }} {{ f.t("common.protein_short") }}</span><span class="{{ self.tone(c.diff.carbs, false, 1) }}">{{ self.delta(c.diff.carbs, 1) }} {{ f.t("common.carbs_short") }}</span><span class="{{ self.tone(c.diff.fat, false, 1) }}">{{ self.delta(c.diff.fat, 1) }} {{ f.t("common.fat_short") }}</span>
+        </span>
+      </span>
+      <span class="text-right tabular-nums whitespace-nowrap"><b>{{ self.num(c.macros.kcal) }}</b> <span class="text-[12.5px] text-muted">kcal</span></span>
+    </label>
+    {% endfor %}
+  </div>
+{% else %}
+  <p class="px-5 py-8 text-center text-muted">{% if !query.is_empty() %}{{ f.t1("picker.none_for", "Query", query) }}{% else %}{{ f.t("replace.no_suggestions") }}{% endif %}</p>
+{% endif %}

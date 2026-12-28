@@ -17,7 +17,8 @@ everything that can be wrong in it: page, status and address must be the same. S
 the account, with the change of its password, its tokens for the API and its end, the second step of the
 sign-in with its settings, the passkeys, made by rust/authenticator.py, the link for a new password and the
 sign-in with a provider, rust/provider.py, which both apps ask. So must the You page, the index of Settings, its
-sections, their switches and the meal times.
+sections, their switches and the meal times, and the food of the meals: what is added, searched for, changed,
+moved, replaced and removed. Go asks an OpenFoodFacts that is here.
 Each app has a mail server here that keeps what it gets: the mails must be the same too. /healthz and
 /static must answer the same, and the file the Rust app read must not change. Exit status 1 on any
 difference.
@@ -40,6 +41,8 @@ import html.parser
 import http.client
 import http.cookiejar
 import http.cookies
+import http.server
+import itertools
 import json
 import os
 import re
@@ -368,6 +371,7 @@ class Visitor:
 
     def __init__(self, base, ip, cookies=()):
         self.base, self.ip, self.cookies = base, ip, dict(cookies)
+        self.trigger = None  # the HX-Trigger of the last answer
         self.opener = urllib.request.build_opener(NoRedirect, OneWriteHandler)
 
     def ask(self, path, form=None, body=None, **headers):
@@ -384,6 +388,7 @@ class Visitor:
             for line in r.headers.get_all("Set-Cookie") or []:
                 for name, morsel in http.cookies.SimpleCookie(line).items():
                     self.cookies[name] = morsel.value
+            self.trigger = r.headers.get("HX-Trigger")
             location = r.headers.get("Location") or r.headers.get("HX-Redirect")
             return r.status, location or r.headers.get("Content-Type"), b"" if location else r.read()
 
@@ -629,6 +634,684 @@ UPDATE meal_items SET quantity_unit = 'pz' WHERE recipe_id IS NULL AND id % 6 = 
 UPDATE meal_items SET quantity_unit = 'ml' WHERE recipe_id IS NULL AND id % 13 = 0;
 DELETE FROM subscriptions WHERE user_id = {0};
 """
+
+
+# What `food_steps` adds to the data set, by ids of its own: ingredients and a recipe of the account ({0}),
+# a recipe and a person of another ({1}), a few products of OpenFoodFacts, allergens, a category and a
+# nutrition plan.
+FOOD = """
+INSERT INTO ingredients (id, source, off_barcode, name, brand, unit, kcal_per_100, protein_per_100,
+    carbs_per_100, fat_per_100, created_by, unit_weight_g, default_quantity) VALUES
+    (9001, 'local', NULL, 'Sugg riso', NULL, 'g', 350, 7, 78, 1, {0}, NULL, NULL),
+    (9002, 'local', NULL, 'Sugg pane <b>&"''', 'Fornaio', 'g', 270, 9, 49.5, 3.2, {0}, NULL, NULL),
+    (9003, 'local', NULL, 'Prova uovo', NULL, 'g', 143, 12.6, 0.7, 9.5, {0}, 60, NULL),
+    (9004, 'local', NULL, 'Prova latte', 'Latteria', 'ml', 47, 3.3, 5, 1.6, {0}, NULL, 125),
+    (9005, 'openfoodfacts', '8000000000057', 'Prova biscotto', 'Forno', 'g', 450, 7, 65, 18, {0}, 200, 30),
+    (9006, 'local', '8000000000040', 'Rinominato', NULL, 'g', 100, 1, 2, 3, {0}, NULL, NULL),
+    (9007, 'local', NULL, 'Di un altro', NULL, 'g', 200, 10, 20, 8, {1}, NULL, NULL);
+INSERT INTO recipes (id, user_id, name, servings, is_public) VALUES
+    (9001, {0}, 'Ricetta prova <&>', 2, 0), (9002, {1}, 'Ricetta di altri', 1, 0);
+INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, sort_order, quantity_unit) VALUES
+    (9001, 9003, 2, 0, 'pz'), (9001, 9004, 100, 1, 'ml'), (9001, 9001, 80, 2, 'g'), (9002, 9001, 50, 0, 'g');
+INSERT INTO household_people (id, user_id, name, target_kcal) VALUES (9001, {1}, 'Altro', 2000);
+INSERT INTO off_products (barcode, product_name, brands, quantity, kcal_per_100, protein_per_100,
+    carbs_per_100, fat_per_100, has_full_nutrients, updated_at, image_url, serving_g) VALUES
+    ('8000000000019', 'Zuppa stub <i>', 'Stub & co', '400 g', 60, 3, 9, 1, 1, 0,
+        'https://images.openfoodfacts.org/images/products/800/000/000/0019/front.400.jpg', 200),
+    ('8000000000026', 'Yogurt stub', '', '6 x 25 g', 80, 4.5, 8, 3, 1, 0, '', NULL),
+    ('8000000000033', 'Stub incompleto', '', '', 10, 0, 0, 0, 0, 0, '', NULL),
+    ('8000000000040', 'Rinominato stub', 'Stub', '1 kg', 100, 1, 2, 3, 1, 0, '', NULL);
+INSERT INTO ingredient_allergens (ingredient_id, allergen_id) VALUES (9003, 1), (9004, 2), (9004, 1);
+INSERT INTO ingredient_categories (id, user_id, name) VALUES (9001, {0}, 'Prova');
+INSERT INTO ingredient_user_categories (user_id, ingredient_id, category_id) VALUES
+    ({0}, 9001, 9001), ({0}, 9003, 9001), ({0}, 9004, 9001);
+UPDATE nutritionist_plans SET is_active = 0 WHERE user_id = {0};
+INSERT INTO nutritionist_plans (id, user_id, name) VALUES (9001, {0}, 'Piano di prova');
+INSERT INTO nutritionist_meal_types (id, plan_id, name) VALUES (9001, 9001, 'Pranzo di prova');
+INSERT INTO nutritionist_meal_variations (id, meal_type_id, name) VALUES (9001, 9001, 'A');
+INSERT INTO nutritionist_meal_items (variation_id, ingredient_id, quantity) VALUES (9001, 9001, 80), (9001, 9002, 50);
+-- A row of the account with a recipe of another that is private.
+INSERT INTO weekly_plans (id, user_id, week_start) VALUES (9001, {0}, '2001-01-01');
+INSERT INTO meals (id, weekly_plan_id, day_of_week, name) VALUES (9001, 9001, 0, 'Vecchio pasto');
+INSERT INTO meal_items (id, meal_id, recipe_id, quantity) VALUES (9001, 9001, 9002, 1);
+-- An account with the password of the first, and a recipe whose total is past every number.
+INSERT INTO users (id, email, password_hash, display_name)
+    SELECT 9001, 'huge@example.com', password_hash, 'Huge' FROM users WHERE id = {0};
+INSERT INTO recipes (id, user_id, name, servings, is_public) VALUES (9010, 9001, 'Ricetta enorme', 1, 0);
+INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, sort_order, quantity_unit) VALUES (9010, 9001, 1e308, 0, 'g');
+"""
+
+
+class OpenFoodFacts:
+    """The API that Go asks for a barcode: the app in Rust only reads its copy (DV-138), so this one answers as
+    if the copy were all it knows. A product of the copy is one the API cannot serve just now (Go takes its
+    own copy then), 8000000000033 one without its numbers, any other code one it does not have."""
+
+    def __init__(self, images):
+        class Answer(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                code = self.path.partition("?")[0].rsplit("/", 1)[-1].split(".")[0]
+                status, body = 404, {"status": 0}
+                if code == "8000000000033":
+                    status, body = 200, {"status": 1, "product": {"code": code, "product_name": "Stub incompleto"}}
+                elif code in ("8000000000019", "8000000000026", "8000000000040"):
+                    status = 503
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps(body).encode())
+
+            def log_message(self, *_):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("0.0.0.0" if images else "127.0.0.1", 0), Answer)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        host = "host.docker.internal" if images else "127.0.0.1"
+        self.settings = {"NUTREEK_OFF_BASE_URL": f"http://{host}:{self.server.server_address[1]}"}
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class Week:
+    """A week of its own for a step, far from those of the data set, and what the browser does in it."""
+
+    def __init__(self, v, start):
+        self.v, self.start = v, start
+        self.at = f"?start={start}"
+        self.path = f"/{self.at}&day={start + dt.timedelta(days=2)}"
+
+    def page(self):
+        return self.v.ask(self.path)
+
+    def find(self, pattern):
+        return re.findall(pattern, self.page()[2].decode(), re.S)
+
+    def meals(self):
+        return self.find(r'<article [^>]*data-id="(\d+)"')
+
+    def people(self):
+        return list(dict.fromkeys(self.find(r"/people/(\d+)/skip")))[:2]
+
+    def rows(self, meal):
+        """The planned rows of a meal, in their order."""
+        [rows] = self.find(rf'data-sort-url="/meals/{meal}/items/reorder[^"]*">(.*?)</ul>')
+        return re.findall(r'<li [^>]*data-id="(\d+)"', rows)
+
+    def meal(self, name="Pranzo di prova", time="12:30"):
+        """A new meal of the day: its id."""
+        before = set(self.meals())
+        self.v.post(f"/meals{self.at}",
+                    {"start": str(self.start), "day_of_week": "2", "name": name, "start_time": time})
+        [new] = [m for m in self.meals() if m not in before]
+        return new
+
+    def add(self, meal, ref=9001, quantity=80, kind="ingredient", **more):
+        form = {"kind": kind, "ref_id": str(ref), "quantity": str(quantity), **more}
+        self.v.post(f"/meals/{meal}/items{self.at}", form)
+
+    def row(self, ref=9001, quantity=80, kind="ingredient", **more):
+        """A meal with one row: (meal, row)."""
+        meal = self.meal()
+        self.add(meal, ref, quantity, kind, **more)
+        [row] = self.rows(meal)
+        return meal, row
+
+    def cheat(self, meal, ref=9001, quantity=100, kind="ingredient", **more):
+        form = {"kind": kind, "ref_id": str(ref), "quantity": str(quantity), **more}
+        self.v.post(f"/meals/{meal}/cheat/items{self.at}", form)
+
+
+def ean13(start):
+    """`start` of 12 digits, with its check digit."""
+    return start + str(-sum(int(d) * (1 if i % 2 else 3) for i, d in enumerate(reversed(start))) % 10)
+
+
+def food_steps(login, today, lang):
+    """The food of the meals of the account of the data set, with the people of its household. Not here: two
+    variations saved at once, whose order in Go is random (DV-141), and shops (DV-138)."""
+    _, email, password = login
+    monday = today - dt.timedelta(days=today.weekday())
+    htmx = {"HX-Request": "true"}
+    queued = {**htmx, "X-Week-Queue": "1"}
+    kinds = {"htmx": (htmx, 200), "a plain form": ({}, 303), "the queue": (queued, 204)}
+    refused = {"htmx": (htmx, 204), "a plain form": ({}, 303), "the queue": (queued, 422)}
+    numbers = itertools.count(20 if lang == "it" else 700)
+
+    def step(name, want, ask):
+        """`ask` gets a week of its own of the account, signed in."""
+        start = monday + dt.timedelta(weeks=next(numbers))
+
+        def run(v):
+            if v.post("/login", {"email": email, "password": password})[0] != 303:
+                fail(f"{name}: no sign-in")
+            v.post("/language", {"lang": v.cookies["lang"], "next": "/"})
+            v.ask("/")  # the message of the sign-in
+            return ask(Week(v, start))
+        return f"food: {name}", want, run
+
+    def status_only(ask):
+        """Go draws its page of the 404 in the layout; not built yet (DV-98)."""
+        return lambda w: (ask(w)[0], None, b"")
+
+    def fixed(one, old_status, new):
+        """An intended difference: Go must answer `old_status`; `new(go, language)` is what replaces it."""
+        def check(go, language):
+            if go[0] != old_status:
+                fail(f"{one[0]}: Go answers {go[0]}, not {old_status}: {go[2][:200]!r}")
+            return new(go, language)
+        one[2].go_fix = check
+        return one
+
+    plain_text = lambda status, key: lambda go, language: (
+        status, "text/plain; charset=utf-8", message(language, key) + b"\n")
+
+    def then_page(answer, *weeks):
+        """The answer, and after it what the weeks show."""
+        return (*answer[:2], answer[2] + b"".join(w.page()[2] for w in weeks))
+
+    def another(w):
+        """Another account, in the same language."""
+        other = Visitor(w.v.base, w.v.ip, {"lang": w.v.cookies["lang"]})
+        other.post("/register", {"email": f"food-{w.start}@example.com", "display_name": "Other",
+                                 "password": "a made-up password"})
+        other.ask("/")
+        return other
+
+    def intruder(setup, ask):
+        """`setup` makes what is the owner's, `ask` sends it from another account; then what the owner sees."""
+        def run(w):
+            found = setup(w)
+            return then_page(ask(another(w), found, w.at), w)
+        return run
+
+    def sends(setup, path, form=None, headers=htmx, page=True):
+        """Posts to `path`, filled with what `setup` made."""
+        def ask(w):
+            found = setup(w)
+            url = path(found) if callable(path) else path
+            answer = w.v.post(url + w.at, form(w, found) if callable(form) else form or {}, **headers)
+            return then_page(answer, w) if page else answer
+        return ask
+
+    def gets(setup, path, query="", headers=htmx):
+        return lambda w: w.v.ask(path(setup(w)) + w.at + query, **headers)
+
+    nothing = lambda w: ()
+    lunch = lambda w: (w.meal(),)
+    row = lambda w: w.row()
+    pieces = lambda w: w.row(9003, 2, qty_unit="pz")
+    recipe_row = lambda w: w.row(9001, 2, "recipe")
+
+    # --- the picker: the page and the dialog, then what it finds.
+    for name in ("Pranzo di prova", 'Cena <b>"&\' + % ~*'):
+        for label, query, headers in (("page", "", {}), ("dialog", "", htmx), ("page of a cheat", "?cheat=1", {}),
+                                      ("dialog of a cheat", "?cheat=1", htmx)):
+            yield step(f"new food of {name}, {label}", 200,
+                       lambda w, n=name, q=query, h=headers: w.v.ask(f"/meals/{w.meal(n)}/items/new{q}", **h))
+    yield step("new food of no meal", 404, status_only(lambda w: w.v.ask("/meals/999999/items/new")))
+    yield step("new food of a meal of another", 404, status_only(intruder(
+        lunch, lambda other, m, at: other.ask(f"/meals/{m[0]}/items/new", **htmx))))
+
+    picker = lambda m: f"/meals/{m[0]}/picker"
+    suggested = "meal_name=" + urllib.parse.quote_plus("Pranzo di prova")
+    for query in (
+        "", "kind=ingredient&q=", suggested, f"{suggested}&dialog=1&q=sugg", f"{suggested}&q=PANE", f"{suggested}&as=cheat",
+        "meal_name=nothing&q=prova", "q=prova", "q=PROVA&off=1", "q=stub", "q=stub&off=1", "q=stub&off=1&dialog=1",
+        "q=stub&off=true&as=cheat", "q=rinominato&off=1", "q=zzzz", "q=zzzz&off=1", "q=%20prova%20", "q=8000000000057",
+        "q=8000000000040&dialog=1", "q=8000000000019", "q=8000000000019&off=1&dialog=1", "q=8000000000026&off=1&as=cheat",
+        "q=8000000000033", "q=8000000000033&off=1", "q=8999999999995", "q=8999999999995&off=1", "kind=recipe",
+        "kind=recipe&q=ricetta&dialog=1", "kind=recipe&q=ricetta&as=cheat", "kind=recipe&q=%3Cb%3E",
+    ):
+        yield step(f"picker {query}", 200, gets(lunch, picker, f"&{query}"))
+
+    def eaten(w):
+        meal = w.meal()
+        w.cheat(meal)
+        return (meal,)
+
+    yield step("picker of a meal with a cheat", 200, gets(eaten, picker, "&q=prova"))
+    yield step("picker of another kind", 400, gets(lunch, picker, "&kind=x"))
+    # Go answers for the meal of anybody.
+    no_meal = plain_text(404, "week.error.meal_not_found")
+    yield fixed(step("picker of no meal", 404, gets(lambda w: (999999,), picker, "&q=prova")), 200, no_meal)
+    def picker_of_theirs(w):
+        found = lunch(w)
+        return another(w).ask(picker(found) + w.at + "&q=prova", **htmx)
+
+    yield fixed(step("picker of a meal of another", 404, picker_of_theirs), 200, no_meal)
+
+    # --- a row added, eaten as planned or instead.
+    for path, what, too_bad in (("items", "a row", "week.flash.item_add_failed"),
+                                ("cheat/items", "a cheat", "week.flash.cheat_add_failed")):
+        to = lambda m, p=path: f"/meals/{m[0]}/{p}"
+        good = {"kind": "ingredient", "ref_id": "9001", "quantity": "80"}
+        for kind, (headers, want) in kinds.items():
+            for label, form in (
+                ("an ingredient", {"kind": "ingredient", "ref_id": "9001", "quantity": "80,5"}),
+                ("pieces", {"kind": "ingredient", "ref_id": "9003", "quantity": "2", "qty_unit": "pz"}),
+                ("millilitres", {"kind": "ingredient", "ingredient_id": "9004", "quantity": "120", "qty_unit": "ml"}),
+                ("a recipe", {"kind": "recipe", "ref_id": "9001", "quantity": "1.5"}),
+            ):
+                yield step(f"{what} of {label} from {kind}", want, sends(lunch, to, form, headers))
+        for code in ("8000000000019", "8000000000057", " 8000000000040 ", "8000000000026"):
+            yield step(f"{what} by the barcode {code!r}", 200, sends(
+                lunch, to, {"kind": "ingredient", "barcode": code, "quantity": "90"}))
+        for label, change in {
+            "no quantity": {"quantity": ""}, "a quantity of 0": {"quantity": "0"}, "a quantity that is none": {"quantity": "x"},
+            "no kind": {"kind": ""}, "a recipe that is not chosen": {"kind": "recipe", "ref_id": ""},
+            "an ingredient that is not chosen": {"ref_id": "0"}, "an unknown barcode": {"barcode": "8999999999995"},
+            "a product without numbers": {"barcode": "8000000000033"}, "a recipe of another": {"kind": "recipe", "ref_id": "9002"},
+            "a recipe that is not there": {"kind": "recipe", "ref_id": "999999"},
+        }.items():
+            for kind, (headers, want) in refused.items():
+                # The message is on the page that a plain form goes back to.
+                yield step(f"{what} with {label} from {kind}", want,
+                           sends(lunch, to, {**good, **change}, headers, page=kind != "htmx"))
+        for kind, (headers, want) in refused.items():
+            yield step(f"{what} to no meal from {kind}", want, sends(nothing, f"/meals/999999/{path}", good, headers))
+        # Go says that the week is not there, which tells that the meal is (DV-147).
+        def unknown(go, language, key=too_bad):
+            said = message(language, key)
+            old, new = (said.replace(b"{{.Error}}", message(language, f"week.reason.{k}"))
+                        for k in ("plan_not_found", "meal_not_found"))
+            if old not in go[2]:
+                fail(f"Go does not say that the week is not there: {go[2][:200]!r}")
+            return (*go[:2], go[2].replace(old, new))
+
+        yield fixed(step(f"{what} to a meal of another", 422, intruder(
+            lunch, lambda other, m, at, to=to, good=good: other.post(to(m) + at, good, **queued))), 422, unknown)
+
+        # Go shows the text of its database.
+        def why(go, language, key=too_bad):
+            if b"FOREIGN KEY" not in go[2]:
+                fail(f"Go does not say why as its database does: {go[2][:200]!r}")
+            said, reason = (message(language, k) for k in (key, "week.reason.ingredient_not_found"))
+            return (*go[:2], said.replace(b"{{.Error}}", reason) + b"\n")
+
+        yield fixed(step(f"{what} of an ingredient that is not there", 422,
+                         sends(lunch, to, {**good, "ref_id": "999999"}, queued, page=False)), 422, why)
+
+    for label, change, want in (
+        ("who eats what", lambda p: {f"q_{p[0]}": "55,5", f"skip_{p[1]}": "1", "skip_owner": "1"}, 200),
+        ("a quantity of nothing", lambda p: {f"q_{p[0]}": "0", f"q_{p[1]}": ""}, 200),
+        ("a wrong quantity of a person", lambda p: {f"q_{p[0]}": "x"}, 204),
+        ("too much for a person", lambda p: {f"q_{p[1]}": "100001"}, 204),
+        ("a person of another", lambda p: {"q_9001": "10", "skip_9001": "1"}, 200),
+    ):
+        yield step(f"a row with {label}", want, sends(
+            lunch, lambda m: f"/meals/{m[0]}/items",
+            lambda w, m, change=change: {"kind": "ingredient", "ref_id": "9003", "quantity": "2", "qty_unit": "pz",
+                                         **change(w.people())}))
+
+    # --- a cheat removed, and all of them.
+    def cheats(w):
+        meal = w.meal()
+        w.add(meal)
+        w.cheat(meal, 9003, 2, qty_unit="pz")
+        w.cheat(meal, 9001, 1, "recipe")
+        return (meal, *w.find(r"/meal-cheat-items/(\d+)/delete"))
+
+    a_cheat = lambda c: f"/meal-cheat-items/{c[1]}/delete"
+    clear = lambda c: f"/meals/{c[0]}/cheat/clear"
+    for kind, (headers, want) in kinds.items():
+        yield step(f"a cheat removed from {kind}", want, sends(cheats, a_cheat, headers=headers))
+        yield step(f"the cheats cleared from {kind}", want, sends(cheats, clear, headers=headers))
+        yield step(f"cheats cleared of no meal from {kind}", 303, sends(nothing, "/meals/999999/cheat/clear", headers=headers))
+    yield step("a cheat that is not there, removed", 404, sends(nothing, "/meal-cheat-items/999999/delete", page=False))
+    yield step("a cheat of another, removed", 404, intruder(
+        cheats, lambda other, c, at: other.post(a_cheat(c) + at, {}, **htmx)))
+    # Go answers as if it had done it; the app in Rust as for a meal that is not there.
+    yield fixed(step("cheats of a meal of another, cleared", 303, intruder(
+        cheats, lambda other, c, at: other.post(clear(c) + at, {}))), 303,
+        lambda go, language: (go[0], go[1].split("&day=")[0], go[2]))
+
+    # --- a row with another quantity, removed, or in another order.
+    change_of = lambda r: f"/meal-items/{r[1]}"
+    removal = lambda r: f"/meal-items/{r[1]}/delete"
+    for kind, (headers, want) in kinds.items():
+        for label, setup, form in (("a new quantity", row, {"quantity": "175,5"}),
+                                   ("a new quantity in pieces", pieces, {"quantity": "3"}),
+                                   ("pieces", pieces, {"quantity": "3", "qty_unit": "pz"}),
+                                   ("grams", pieces, {"quantity": "75", "qty_unit": "g"})):
+            yield step(f"{label} from {kind}", want, sends(setup, change_of, form, headers))
+        yield step(f"a row removed from {kind}", want, sends(row, removal, headers=headers))
+
+    def two_rows(w):
+        meal = w.meal()
+        w.add(meal, 9001, 80)
+        w.add(meal, 9003, 100)
+        return (meal, *w.rows(meal))
+
+    order = lambda r: f"/meals/{r[0]}/items/reorder"
+    for kind, (headers, want) in kinds.items():
+        yield step(f"rows in a new order from {kind}", want, sends(
+            two_rows, order, lambda w, r: {"ids": f" {r[2]}, {r[1]} "}, headers))
+    for kind, (headers, want) in refused.items():
+        yield step(f"a wrong quantity from {kind}", want, sends(row, change_of, {"quantity": "x"}, headers))
+        yield step(f"a wrong quantity of a row that is not there, from {kind}", want, sends(
+            nothing, "/meal-items/999999", {"quantity": "100001"}, headers, page=False))
+    yield step("a wrong unit", 422, sends(row, change_of, {"quantity": "1", "qty_unit": "kg"}))
+    yield step("a row that is not there, changed", 404, sends(nothing, "/meal-items/999999", {"quantity": "1"}))
+    yield step("a row that is not there, removed", 404, sends(nothing, "/meal-items/999999/delete"))
+    for label, form, want in (("no ids", {}, 400), ("ids that are none", {"ids": "1,x"}, 400),
+                              ("an empty list", {"ids": " , "}, 400), ("another row", {"ids": "999999"}, 409)):
+        yield step(f"rows in an order with {label}", want, sends(two_rows, order, form))
+    yield step("rows of no meal, ordered", 404, status_only(
+        sends(nothing, "/meals/999999/items/reorder", {"ids": "1"}, page=False)))
+    yield step("rows of a meal of another, ordered", 404, intruder(
+        two_rows, lambda other, r, at: (other.post(order(r) + at, {"ids": f"{r[2]},{r[1]}"}, **htmx)[0], None, b"")))
+    for label, path, form in (("changed", change_of, {"quantity": "1"}), ("removed", removal, {})):
+        yield step(f"a row of another, {label}", 404, intruder(
+            row, lambda other, r, at, p=path, f=form: other.post(p(r) + at, f, **htmx)))
+
+    # The ids of a form that are of another account: rows and recipes are refused; an ingredient is
+    # accepted by both, as the catalog is shared by all the accounts of an install.
+    def theirs(w):
+        other = Week(another(w), w.start)
+        return other.row()[1]
+
+    def with_a_row_of_another(path, form):
+        def ask(w):
+            meal = w.meal()
+            w.add(meal, 9001, 80)
+            found = (meal, *w.rows(meal), theirs(w))
+            answer = w.v.post(path(found) + w.at, form(found), **htmx)
+            return then_page(answer, w)
+        return ask
+
+    yield step("rows ordered with a row of another", 409, with_a_row_of_another(
+        order, lambda r: {"ids": f"{r[1]},{r[2]}"}))
+
+    def moved_with_theirs(w):
+        meal, item = w.row()
+        dinner = w.meal("Cena", "20:00")
+        found = (meal, item, dinner, theirs(w))
+        return then_page(w.v.post(f"/meal-items/{item}/move{w.at}",
+                                  {"meal_id": dinner, "ids": f"{item},{found[3]}"}, **htmx), w)
+
+    yield step("a row moved in an order with a row of another", 409, moved_with_theirs)
+    for path, what in (("items", "a row"), ("cheat/items", "a cheat")):
+        yield step(f"{what} of an ingredient that another made", 200, sends(
+            lunch, lambda m, p=path: f"/meals/{m[0]}/{p}", {"kind": "ingredient", "ref_id": "9007", "quantity": "50"}))
+    yield step("replaced by an ingredient that another made", 200, sends(row, lambda r: f"/meal-items/{r[1]}/replace",
+                                                                         {"choice": "ing:9007"}))
+    yield step("variations with an ingredient that another made", 204, sends(
+        recipe_row, lambda r: f"/meal-items/{r[1]}/customize", {"qty_9007": "30"}))
+
+    # --- a person who does not eat a meal.
+    def skips(w):
+        meal = w.meal()
+        w.add(meal)
+        return (meal, w.people()[0])
+
+    skip = lambda r: f"/meals/{r[0]}/people/{r[1]}/skip"
+    for kind, (headers, want) in kinds.items():
+        yield step(f"a meal skipped from {kind}", want, sends(skips, skip, {"skip": "1"}, headers))
+
+        def skipped(w):
+            found = skips(w)
+            w.v.post(skip(found) + w.at, {"skip": "1"})
+            return found
+        yield step(f"a meal eaten again from {kind}", want, sends(skipped, skip, {"skip": "0"}, headers))
+    for label, path in (("a person who is not there", "/meals/{0}/people/999999/skip"),
+                        ("a person of another", "/meals/{0}/people/9001/skip"),
+                        ("a meal that is not there", "/meals/999999/people/{1}/skip")):
+        yield step(f"a skip of {label}", 404, status_only(
+            sends(skips, lambda r, p=path: p.format(*r), {"skip": "1"}, page=False)))
+    yield step("a skip of a meal of another", 404, intruder(
+        skips, lambda other, r, at: (other.post(skip(r) + at, {"skip": "1"}, **htmx)[0], None, b"")))
+
+    # --- a row moved.
+    def two_meals(w):
+        meal, item = w.row()
+        dinner = w.meal("Cena", "20:00")
+        w.add(dinner, 9003, 60)
+        return (meal, item, dinner, *w.rows(dinner))
+
+    menu = lambda r: f"/meal-items/{r[1]}/move"
+    yield step("menu", 200, gets(two_meals, menu))
+    yield step("menu of a plain visit", 200, gets(two_meals, menu, headers={}))
+    yield step("menu with no other meal", 200, gets(row, menu))
+    yield step("menu of a row that is not there", 404, gets(lambda w: (0, 999999), menu))
+    yield step("menu of a row of another", 404, intruder(row, lambda other, r, at: other.ask(menu(r) + at, **htmx)))
+    targets = {
+        "to another day": lambda w, r: {"to_day": "4"}, "to its own day": lambda w, r: {"to_day": " 2 "},
+        "to another meal": lambda w, r: {"meal_id": r[2]},
+        "to a place in another meal": lambda w, r: {"meal_id": r[2], "ids": f"{r[1]},{r[3]}"},
+    }
+    for kind, (headers, want) in kinds.items():
+        for label, form in targets.items():
+            yield step(f"a row {label} from {kind}", want, sends(two_meals, menu, form, headers))
+    for label, form, want in (
+        ("a day past the week", lambda w, r: {"to_day": "7"}, 400), ("no day", lambda w, r: {"to_day": "x"}, 400),
+        ("no meal", None, 400), ("ids that are none", lambda w, r: {"meal_id": r[2], "ids": "x"}, 400),
+        ("a meal that is not there", {"meal_id": "999999"}, 404),
+        ("an order that is not the rows", lambda w, r: {"meal_id": r[2], "ids": r[1]}, 409),
+    ):
+        yield step(f"a row moved with {label}", want, sends(two_meals, menu, form))
+    yield step("a row that is not there, moved", 404, sends(nothing, "/meal-items/999999/move", {"to_day": "1"}))
+    yield step("a row of another, moved", 404, intruder(
+        row, lambda other, r, at: other.post(menu(r) + at, {"to_day": "4"}, **htmx)))
+
+    def into_another(w):
+        found = w.row()
+        theirs = Week(another(w), w.start)
+        answer = w.v.post(menu(found) + w.at, {"meal_id": theirs.meal()}, **htmx)
+        return then_page(answer, w, theirs)
+
+    yield step("a row moved to a meal of another", 404, into_another)
+
+    # --- the variations of a recipe.
+    customize = lambda r: f"/meal-items/{r[1]}/customize"
+    reset = lambda r: f"/meal-items/{r[1]}/customize/reset"
+
+    def customized(w):
+        found = recipe_row(w)
+        w.v.post(customize(found) + w.at, {"qty_9001": "123,45"})
+        return found
+
+    gone = lambda w: (0, 999999)
+    def named(go, language):
+        """Go's fields of the variations have no name of their own (DV-148): each takes its ingredient's."""
+        body, count = re.subn(rb'(<span class="flex-1">([^<]*)</span>\s*<div[^>]*>\s*<input type="number" name="qty_\d+")',
+                              rb'\1 aria-label="\2"', go[2])
+        if not count or count != go[2].count(b'name="qty_'):
+            fail(f"the fields of Go's variations are not those of DV-148: {go[2][:400]!r}")
+        return (*go[:2], body)
+
+    yield fixed(step("variations of a recipe", 200, gets(recipe_row, customize)), 200, named)
+    yield fixed(step("variations of a recipe with variations", 200, gets(customized, customize)), 200, named)
+    yield step("variations of a recipe of another that is private", 404, status_only(
+        lambda w: w.v.ask("/meal-items/9001/customize", **htmx)))
+    yield step("variations of an ingredient", 404, status_only(gets(row, customize)))
+    yield step("variations of a row that is not there", 404, status_only(gets(gone, customize)))
+    yield step("variations of a row of another", 404, intruder(
+        recipe_row, lambda other, r, at: (other.ask(customize(r) + at, **htmx)[0], None, b"")))
+    saved = {"qty_9001": "99,5", "qty_9003": "0", "qty_9004": "x", "qty_0": "5"}
+    yield step("variations saved", 204, sends(recipe_row, customize, saved))
+    yield step("variations taken back", 204, sends(customized, reset))
+    for label, path in (("saved", customize), ("taken back", reset)):
+        yield step(f"variations of a row that is not there, {label}", 404,
+                   status_only(sends(gone, path, saved, page=False)))
+        yield step(f"variations of a row of another, {label}", 404, intruder(
+            customized, lambda other, r, at, p=path: (other.post(p(r) + at, saved, **htmx)[0], None, b"")))
+    # Go takes them for a row that is no recipe, and fails on an ingredient that is not there.
+    yield fixed(step("variations saved of an ingredient", 404, status_only(sends(row, customize, saved, page=False))),
+                204, lambda go, language: (404, None, b""))
+    yield fixed(step("variations with an ingredient that is not there", 400,
+                     sends(recipe_row, customize, {"qty_999999": "5"}, page=False)),
+                500, plain_text(400, "week.error.invalid_form"))
+
+    # --- who eats how much.
+    who = lambda r: f"/meal-items/{r[1]}/people"
+
+    def set_by_hand(w):
+        found = pieces(w)
+        first, second = w.people()
+        w.v.post(who(found) + w.at, {f"q_{first}": "1,5", f"skip_{second}": "1", "skip_owner": "1"}, **htmx)
+        return found
+
+    def with_cheat(w):
+        found = w.row()
+        w.cheat(found[0])
+        return found
+
+    millilitres = lambda w: w.row(9004, 90, qty_unit="ml")
+    for label, setup in (("an ingredient", row), ("pieces", pieces), ("what was set by hand", set_by_hand),
+                         ("millilitres", millilitres), ("a recipe", recipe_row), ("variations", customized),
+                         ("a meal with a cheat", with_cheat)):
+        yield step(f"who eats {label}", 200, gets(setup, who))
+    yield step("who eats, a plain visit", 303, gets(row, who, headers={}))
+    yield step("who eats a row that is not there", 404, gets(gone, who))
+    yield step("who eats a row of another", 404, intruder(row, lambda other, r, at: other.ask(who(r) + at, **htmx)))
+
+    def full(w, r):
+        first, second = w.people()
+        return {"q_owner": "3", "qty_unit": "g", f"q_{first}": "45,5", f"skip_{second}": "1"}
+
+    for kind, (headers, want) in kinds.items():
+        yield step(f"who eats, saved from {kind}", want, sends(pieces, who, full, headers))
+    person = lambda at, value: lambda w, r: {f"q_{w.people()[at]}": value}
+    for label, form, setup, want in (
+        ("the owner skips", {"q_owner": "", "skip_owner": "1"}, row, 200), ("the owner eats 0", {"q_owner": "0"}, row, 200),
+        ("the owner's quantity alone", {"q_owner": " 2,5 "}, pieces, 200),
+        ("nothing", lambda w, r: {"q_owner": "", **{f"q_{p}": "" for p in w.people()}}, set_by_hand, 200),
+        ("variations", full, customized, 200),
+        ("a recipe", lambda w, r: {"q_owner": "1,5", f"q_{w.people()[0]}": "0"}, recipe_row, 200),
+        ("a person of another", {"q_9001": "10"}, row, 200), ("a wrong quantity of the owner", {"q_owner": "x"}, row, 204),
+        ("a wrong quantity of a person", person(0, "-1"), row, 204),
+        ("a wrong unit", {"q_owner": "1", "qty_unit": "kg"}, row, 422),
+    ):
+        yield step(f"who eats, saved with {label}", want, sends(setup, who, form))
+    yield step("who eats a row that is not there, saved", 404, sends(nothing, "/meal-items/999999/people", {"q_owner": "1"}))
+    yield step("who eats a row of another, saved", 404, intruder(
+        row, lambda other, r, at: other.post(who(r) + at, {"q_owner": "1", "skip_owner": "1"}, **htmx)))
+
+    # --- a row whose ingredient is replaced.
+    replace = lambda r: f"/meal-items/{r[1]}/replace"
+    results = lambda r: f"/meal-items/{r[1]}/replace/results"
+    for label, setup in (("grams", row), ("pieces", pieces), ("millilitres", millilitres)):
+        yield step(f"replacing {label}", 200, gets(setup, replace))
+        for query in ("q=", "q=prova", "q=stub&off=1", "q=rinominato&off=1", "q=zzzz", "q=8000000000019&off=1",
+                      "q=8000000000057", "q=8999999999995&off=1"):
+            yield step(f"replacing {label}, {query}", 200, gets(setup, results, f"&{query}"))
+    yield step("replacing, a plain visit", 303, gets(row, replace, headers={}))
+    for name, path in (("replacing", replace), ("the choices for", results)):
+        yield step(f"{name} a row that is not there", 404, gets(gone, path))
+        yield step(f"{name} a recipe", 404, gets(recipe_row, path))
+        yield step(f"{name} a row of another", 404, intruder(
+            row, lambda other, r, at, p=path: other.ask(p(r) + at, **htmx)))
+    for kind, (headers, want) in kinds.items():
+        for label, choice in (("an ingredient", "ing:9004"), ("a product", "off:8000000000026"), ("itself", "ing:9003")):
+            yield step(f"replaced by {label} from {kind}", want, sends(pieces, replace, {"choice": choice}, headers))
+    for label, choice in {
+        "nothing": "", "a wrong choice": "x", "an id that is none": "ing:x", "no barcode": "off:",
+        "an ingredient that is not there": "ing:999999", "an unknown barcode": "off:8999999999995",
+        "a product without numbers": "off:8000000000033",
+    }.items():
+        for kind, (headers, want) in refused.items():
+            yield step(f"replaced by {label} from {kind}", want,
+                       sends(row, replace, {"choice": choice}, headers, page=kind != "htmx"))
+    yield step("a row that is not there, replaced", 404, sends(nothing, "/meal-items/999999/replace", {"choice": "ing:9001"}))
+    yield step("a row of another, replaced", 404, intruder(
+        row, lambda other, r, at: other.post(replace(r) + at, {"choice": "ing:9001"}, **htmx)))
+
+    # --- what is made on the fly.
+    for query in ("", "?barcode=8999999999995", "?barcode=%20800000%200000019", "?barcode=abc"):
+        yield step(f"/quick/ingredient{query}", 200, lambda w, q=query: w.v.ask(f"/quick/ingredient{q}", **htmx))
+    yield step("/quick/recipe", 200, lambda w: w.v.ask("/quick/recipe", **htmx))
+
+    def made(path, form):
+        """With the header that says what was made."""
+        def ask(w):
+            answer = w.v.post(path, form(w) if callable(form) else form, **htmx)
+            return (*answer[:2], answer[2] + (w.v.trigger or "").encode("latin-1"))
+        return ask
+
+    good = {"name": "Nuovo", "brand": " Marca ", "unit": "g", "kcal": "100,5", "protein": "1", "carbs": "2", "fat": "3",
+            "unit_weight_g": ""}
+    named = lambda what, w: f' {what} "è" \\ <b> {w.start} '
+    yield step("an ingredient made", 204, made("/quick/ingredient", lambda w: {**good, "name": named("Pane", w)}))
+    yield step("an ingredient made, with a code and a piece", 204, made("/quick/ingredient", lambda w: {
+        **good, "name": named("Latte", w), "unit": "ml", "unit_weight_g": "40", "barcode": ean13(f"9{w.start:%Y%m%d}000")}))
+    for label, change in {
+        "a code that is taken": {"barcode": "8000000000057"}, "no name": {"name": " "}, "a long name": {"name": "x" * 201},
+        "a wrong unit": {"unit": "kg"}, "no kcal": {"kcal": ""}, "wrong protein": {"protein": "x"},
+        "negative carbs": {"carbs": "-1"}, "no fat": {"fat": " "}, "a piece of nothing": {"unit_weight_g": "0"},
+        "a piece that is none": {"unit_weight_g": "x"},
+    }.items():
+        yield step(f"an ingredient with {label}", 200, made("/quick/ingredient", {**good, **change}))
+    yield step("a recipe made", 204, made("/quick/recipe", lambda w: {"name": named("Zuppa", w), "servings": " 3 "}))
+    yield step("a recipe with a name taken", 200, made("/quick/recipe", {"name": "Ricetta prova <&>", "servings": "1"}))
+    for label, form in {
+        "no name": {"name": "", "servings": "1"}, "a long name": {"name": "x" * 201, "servings": "1"},
+        "no servings": {"name": "x", "servings": "0"}, "servings that are none": {"name": "x", "servings": "1.5"},
+    }.items():
+        yield step(f"a recipe with {label}", 200, made("/quick/recipe", form))
+
+    at_limits = {**good, "brand": "b" * 200, "kcal": "10000", "protein": "1000", "carbs": "1000", "fat": "1000",
+                 "unit_weight_g": "100000"}
+    yield step("an ingredient at the limits", 204, made(
+        "/quick/ingredient", lambda w: {**at_limits, "name": named("Limite", w)}))
+
+    def huge(w):
+        theirs = Week(Visitor(w.v.base, w.v.ip, {"lang": w.v.cookies["lang"]}), w.start)
+        if theirs.v.post("/login", {"email": "huge@example.com", "password": password})[0] != 303:
+            fail("no sign-in of the account with the huge recipe")
+        return theirs.v.ask(f"/meals/{theirs.meal()}/picker{theirs.at}&kind=recipe", **htmx)
+
+    def no_total(go, language):
+        """Go writes the infinite total as the smallest whole number, and as +Inf for its script; the app in Rust
+        writes 0 (DV-151)."""
+        body, shown = re.subn(rb"--9[.,]223[.,]372[.,]036[.,]854[.,]775[.,]808", b"0", go[2])
+        body, sent = re.subn(rb'data-kcal-each="(?:\+|&#43;)Inf"', b'data-kcal-each="0"', body)
+        if not shown or not sent:
+            fail(f"Go shows no infinite total: {go[2][-1500:]!r}")
+        return (*go[:2], body)
+
+    yield fixed(step("a recipe with a total past every number", 200, huge), 200, no_total)
+
+    for path in ("/meal-cheat-items/1/delete", "/meal-items/1", "/meal-items/1/customize", "/meal-items/1/customize/reset",
+                 "/meal-items/1/delete", "/meal-items/1/move", "/meal-items/1/people", "/meal-items/1/replace",
+                 "/meals/1/cheat/clear", "/meals/1/cheat/items", "/meals/1/items", "/meals/1/items/reorder",
+                 "/meals/1/people/1/skip", "/quick/ingredient", "/quick/recipe"):
+        yield step(f"{path} without a token", 403, lambda w, p=path: w.v.ask(p, {"name": "x"}))
+
+        def signed_out(w, p=path):
+            w.v.post("/logout", {})
+            return w.v.post(p, {"name": "x"})
+        yield step(f"{path} of nobody", 303, signed_out)
+
+    # --- what only Go takes (DV-149, DV-150). Last of the last language: from here on the data of the two
+    # apps are not the same.
+    if lang != "en":
+        return
+    for label, change in (("a long brand", {"brand": "b" * 201}), ("too many kcal", {"kcal": "10001"}),
+                          ("too much protein", {"protein": "1001"}), ("too heavy a piece", {"unit_weight_g": "100001"})):
+        yield fixed(step(f"an ingredient with {label}", 200, status_only(
+            made("/quick/ingredient", lambda w, change=change: {**good, "name": named("Oltre", w), **change}))),
+            204, lambda go, language: (200, None, b""))
+    yield fixed(step("a cheat of too much", 422, status_only(
+        sends(lunch, lambda m: f"/meals/{m[0]}/cheat/items",
+              {"kind": "ingredient", "ref_id": "9001", "quantity": "100001"}, queued, page=False))),
+        204, lambda go, language: (422, None, b""))
+
+    def kept(w):
+        """The quantities that are left of variations with one of too much."""
+        found = recipe_row(w)
+        w.v.post(customize(found) + w.at, {"qty_9001": "100001", "qty_9004": "10"})
+        answer = w.v.ask(customize(found) + w.at, **htmx)
+        rows = re.findall(rb'name="qty_(\d+)"[^>]*? value="([^"]*)"', answer[2])
+        return (answer[0], None, b" ".join(k + b"=" + v for k, v in rows))
+
+    def without_it(go, language):
+        if go[2] != b"9001=100001.0 9004=10.0":
+            fail(f"Go keeps {go[2]!r}")
+        return (200, None, b"9004=10.0")
+
+    yield fixed(step("variations with a quantity of too much", 200, kept), 200, without_it)
 
 
 def signed_out_steps(login, broken):
@@ -1521,12 +2204,13 @@ def compare_server(today, work, args):
     images = bool(args.go_image)
     source = work / "signed_out" / "nutreek.db"
     source.parent.mkdir()
-    login, (_, broken, _) = generate(source, today, "--users", "2")
+    login, (second, broken, _) = generate(source, today, "--users", "2")
     db = sqlite3.connect(source)
     db.execute("UPDATE users SET password_hash = 'broken' WHERE email = ?", (broken,))
     db.executescript(VARIED)
     db.executescript(HOUSEHOLD.format(login[0]))
     db.executescript(TOKENS.format(login[0]))
+    db.executescript(FOOD.format(login[0], second))
     db.commit()
     db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     db.execute("PRAGMA journal_mode = DELETE")
@@ -1539,6 +2223,7 @@ def compare_server(today, work, args):
         servers = []
         sinks = [Sink(images) for _ in range(2)] if extras is EXTRAS else [None, None]
         provider = Provider(images) if extras else None
+        food_facts = OpenFoodFacts(images)
         ips = iter(range(1, 10_000))
         key = secrets.token_hex(32)
 
@@ -1552,6 +2237,8 @@ def compare_server(today, work, args):
                 if old not in a[2]:
                     fail(f"{what}: Go does not say {old!r}")
                 a = (*a[:2], a[2].replace(old, new))
+            if hasattr(ask, "go_fix"):  # an intended difference, checked and replaced
+                a = ask.go_fix(a, cookies["lang"])
             if hasattr(ask, "go_goes"):  # an intended difference: Go must go where it is replaced from
                 old, new = ask.go_goes
                 if a[1] != old:
@@ -1576,7 +2263,7 @@ def compare_server(today, work, args):
                     "NUTREEK_OFF_SYNC_ENABLED": "false", "NUTREEK_RECONCILE_ENABLED": "false",
                     "NUTREEK_UPDATE_CHECK": "false", "NUTREEK_OWNER_EMAIL": "" if extras else login[1],
                     **({"NUTREEK_TRUSTED_PROXIES": "172.16.0.0/12,192.168.0.0/16"} if images else {}),
-                    **extras, **(provider.settings if provider else {})}, sink))
+                    **food_facts.settings, **extras, **(provider.settings if provider else {})}, sink))
             if provider:  # before Go keeps what it says (DV-119)
                 provider.down = True
                 both("the provider is down", 401, lambda v: v.ask("/auth/oidc/start"), {"lang": "en"})
@@ -1612,10 +2299,12 @@ def compare_server(today, work, args):
                         both(what, want, ask, {"lang": lang})
                     for what, want, ask in household_steps(login, today):
                         both(what, want, ask, {"lang": lang})
+                    for what, want, ask in food_steps(login, today, lang):
+                        both(what, want, ask, {"lang": lang})
         finally:
             for server in servers:
                 server.stop()
-            for helper in filter(None, [*sinks, provider]):
+            for helper in filter(None, [*sinks, provider, food_facts]):
                 helper.close()
     print(f"the server: {count} answers compared, {bad} differences")
     return bad

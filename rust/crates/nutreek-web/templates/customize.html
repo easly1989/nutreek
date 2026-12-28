@@ -1,0 +1,49 @@
+{# partials/modal_dialog.html around partials/meal_item_customize_form.html. "Reset" posts on its
+   own: a form cannot hold a form. #}
+{% extends "modal.html" %}
+{% block body %}
+<form method="post" action="/meal-items/{{ item }}/customize?start={{ week_start }}"
+      hx-post="/meal-items/{{ item }}/customize?start={{ week_start }}"
+      hx-target="this" hx-swap="outerHTML"
+      novalidate
+      class="flex flex-col gap-3">
+  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+
+  {% if !recipe.is_empty() %}
+    <p class="text-muted">
+      {{ f.t("week.customize_intro") }} <strong>{{ recipe }}</strong>. {{ f.t("week.customize_help") }}
+    </p>
+  {% endif %}
+
+  {% if !rows.is_empty() %}
+    <ul class="divide-y divide-border border border-border rounded-xl">
+      {% for (ingredient, name, quantity, unit) in rows %}
+        <li class="flex items-center justify-between gap-3 px-3 py-2">
+          <span class="flex-1">{{ name }}</span>
+          <div class="flex items-center gap-1 shrink-0">
+            <input type="number" name="qty_{{ ingredient }}" aria-label="{{ name }}"
+                   value="{{ quantity }}"
+                   min="0" step="any"
+                   class="field w-[84px] text-right tabular-nums">
+            <span class="text-muted w-6">{{ unit }}</span>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="text-muted">{{ f.t("week.customize_empty") }}</p>
+  {% endif %}
+
+  <div class="flex items-center justify-between gap-2 pt-2">
+    <button type="button"
+            hx-post="/meal-items/{{ item }}/customize/reset?start={{ week_start }}"
+            hx-include="[name=csrf_token]"
+            hx-target="#modal-host" hx-swap="innerHTML"
+            class="btn-ghost text-danger hover:bg-danger-soft -ml-3.5">{{ f.t("week.customize_reset") }}</button>
+    <div class="flex items-center gap-2">
+      <button type="button" data-modal-close class="btn-secondary">{{ f.t("common.cancel") }}</button>
+      <button type="submit" class="btn-primary">{{ f.t("week.save") }}</button>
+    </div>
+  </div>
+</form>
+{% endblock %}

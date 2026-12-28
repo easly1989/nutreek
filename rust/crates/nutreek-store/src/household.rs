@@ -208,6 +208,8 @@ pub struct ItemPerson {
     pub auto: f64,
     /// What they eat: that, what was set by hand, or 0 when they skip the meal.
     pub quantity: f64,
+    /// What was set by hand, which stays while they skip the meal.
+    pub by_hand: Option<f64>,
 }
 
 /// What the form says a person eats of a row.
@@ -261,6 +263,7 @@ pub fn item(c: &Connection, user: UserId, date: Date, item: i64) -> Result<ItemR
             people.push(ItemPerson {
                 auto: rule.auto(item),
                 quantity: rule.quantity(meal.id, item),
+                by_hand: rule.quantities.get(&item.id).copied(),
                 person,
             });
         }

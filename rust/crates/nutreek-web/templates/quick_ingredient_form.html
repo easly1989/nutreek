@@ -1,0 +1,52 @@
+{# partials/quick_ingredient_form.html. After a refusal it replaces itself in the dialog; once the
+   ingredient is made modal.js closes the dialog on HX-Trigger. -#}
+{% import "ui.html" as ui -%}
+{% let u = form.shown_unit() -%}
+<form method="post" action="/quick/ingredient"
+      hx-post="/quick/ingredient"
+      hx-target="this"
+      hx-swap="outerHTML"
+      class="flex flex-col gap-4">
+  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+
+  {% if !error.is_empty() %}<p class="rounded-xl bg-danger-soft text-danger px-3 py-2" role="alert">{{ error }}</p>{% endif %}
+  {% if !form.barcode.is_empty() %}
+  <input type="hidden" name="barcode" value="{{ form.barcode }}">
+  <p class="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 text-[13px]">{% call ui::icon_sm("i-barcode") %}{% endcall %}<span>{{ f.t("ingredients.quick.barcode") }} <b class="tabular-nums">{{ form.barcode }}</b>: {{ f.t("ingredients.quick.barcode_note") }}</span></p>
+  {% endif %}
+
+  <div class="grid grid-cols-2 gap-3">
+    <label class="lab col-span-2">{{ f.t("ingredients.form.name") }}<input name="name" required maxlength="200" value="{{ form.name }}" autofocus class="field"></label>
+    <label class="lab">{{ f.t("ingredients.form.brand") }}<input name="brand" value="{{ form.brand }}" class="field"></label>
+    <div class="lab">{{ f.t("ingredients.form.measured_in") }}
+      <span class="segmented w-max" role="radiogroup" aria-label="{{ f.t("ingredients.form.unit") }}"
+            onchange="this.closest('form').querySelectorAll('[data-unit-label]').forEach(function(e){e.textContent=event.target.value})">
+        <label><input type="radio" name="unit" value="g"{% if u != "ml" %} checked{% endif %}>g</label>
+        <label><input type="radio" name="unit" value="ml"{% if u == "ml" %} checked{% endif %}>ml</label>
+      </span>
+    </div>
+  </div>
+
+  <fieldset class="flex flex-col gap-2 pt-3 border-t border-border">
+    <legend class="contents"><span class="h2 mb-1">{{ f.t("ingredients.form.values_per_100") }} <span data-unit-label>{{ u }}</span></span></legend>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <label class="lab">{{ f.t("common.calories") }}<span class="field-unit"><input name="kcal" required inputmode="decimal" value="{{ form.kcal }}" class="field tabular-nums"><em>kcal</em></span></label>
+      <label class="lab"><span><b class="text-prot">●</b> {{ f.t("common.protein") }}</span><span class="field-unit"><input name="protein" required inputmode="decimal" value="{{ form.protein }}" class="field tabular-nums"><em>g</em></span></label>
+      <label class="lab"><span><b class="text-carb">●</b> {{ f.t("common.carbs") }}</span><span class="field-unit"><input name="carbs" required inputmode="decimal" value="{{ form.carbs }}" class="field tabular-nums"><em>g</em></span></label>
+      <label class="lab"><span><b class="text-fat">●</b> {{ f.t("common.fat") }}</span><span class="field-unit"><input name="fat" required inputmode="decimal" value="{{ form.fat }}" class="field tabular-nums"><em>g</em></span></label>
+    </div>
+  </fieldset>
+
+  <label class="lab pt-3 border-t border-border">{{ f.t("ingredients.quick.piece_weight") }}
+    <span class="field-unit sm:w-1/2"><input name="unit_weight_g" inputmode="decimal" value="{{ form.unit_weight_g }}" placeholder="{{ f.t("ingredients.quick.piece_weight_placeholder") }}" class="field tabular-nums"><em>g</em></span>
+  </label>
+
+  <div class="flex items-center justify-between gap-2">
+    <a href="/ingredients/new" class="text-[12.5px] text-muted hover:text-text underline">{{ f.t("ingredients.quick.full_form") }}</a>
+    <span class="flex gap-2">
+      <button type="button" data-modal-close class="btn-secondary">{{ f.t("common.cancel") }}</button>
+      <button class="btn-primary">{{ f.t("ingredients.quick.create") }}</button>
+    </span>
+  </div>
+</form>
+

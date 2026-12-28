@@ -1,0 +1,20 @@
+{# partials/quick_recipe_form.html: a recipe without ingredients, filled later from /recipes. -#}
+<form method="post" action="/quick/recipe"
+      hx-post="/quick/recipe"
+      hx-target="this"
+      hx-swap="outerHTML"
+      class="flex flex-col gap-3">
+  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+
+  {% if !error.is_empty() %}<p class="rounded-xl bg-danger-soft text-danger px-3 py-2" role="alert">{{ error }}</p>{% endif %}
+
+  <p class="text-muted">{{ f.t("recipes.quick.note_before") }} <a href="/recipes" class="underline">{{ f.t("recipes.title") }}</a> {{ f.t("recipes.quick.note_after") }}</p>
+  <label class="lab">{{ f.t("recipes.form.name") }}<input name="name" required maxlength="200" value="{{ name }}" autofocus class="field"></label>
+  <label class="lab w-[120px]">{{ f.t("recipes.form.servings") }}<input name="servings" required inputmode="numeric" value="{{ servings }}" class="field tabular-nums"></label>
+
+  <div class="flex justify-end gap-2 pt-1">
+    <button type="button" data-modal-close class="btn-secondary">{{ f.t("common.cancel") }}</button>
+    <button class="btn-primary">{{ f.t("recipes.form.create") }}</button>
+  </div>
+</form>
+

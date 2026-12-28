@@ -1,0 +1,38 @@
+{# The picker's search and results. picker.js handles Ingredient/Recipe and the refresh after
+   "New ingredient". -#}
+{% let extra = body.extra() -%}{% let meal = body.meal -%}
+<div class="flex flex-col min-h-0 grow" data-meal-picker data-picker-url="/meals/{{ meal }}/picker" data-picker-extra="{{ extra }}">
+  <div class="flex flex-col gap-2.5 px-4 lg:px-5 pb-3 border-b border-border">
+    {% if body.cheat %}<p class="rounded-xl bg-danger-soft text-danger px-3 py-2">{{ f.t("picker.cheat_note") }}</p>{% endif %}
+    <div class="flex items-center gap-2">
+      <span class="segmented" role="radiogroup" aria-label="{{ f.t("picker.what_to_add") }}">
+        <button type="button" role="radio" aria-checked="true" class="px-3.5" data-picker-tab="ingredient">{{ f.t("picker.tab_ingredient") }}</button>
+        <button type="button" role="radio" aria-checked="false" class="px-3.5" data-picker-tab="recipe">{{ f.t("picker.tab_recipe") }}</button>
+      </span>
+      <button type="button" class="btn-ghost h-[30px] px-2.5 text-[12.5px] ml-auto -mr-2.5" data-quick-target="ingredient"
+              hx-get="/quick/ingredient" hx-target="#modal-host-2" hx-swap="innerHTML">{% call ui::icon_sm("i-plus") %}{% endcall %}{{ f.t("picker.new_ingredient") }}</button>
+      <button type="button" class="btn-ghost h-[30px] px-2.5 text-[12.5px] ml-auto -mr-2.5 hidden" data-quick-target="recipe"
+              hx-get="/quick/recipe" hx-target="#modal-host-2" hx-swap="innerHTML">{% call ui::icon_sm("i-plus") %}{% endcall %}{{ f.t("picker.new_recipe") }}</button>
+    </div>
+    <div class="flex gap-2 [&>.scan-btn]:h-[42px] [&>.scan-btn]:w-[42px]">
+      <label class="field-ico grow">
+        {% call ui::icon("i-search") %}{% endcall %}
+        <input id="picker-search-{{ meal }}" type="search" name="q" placeholder="{{ f.t("picker.search_ingredients") }}" aria-label="{{ f.t("picker.search_label") }}" autocomplete="off" class="field field-lg" autofocus
+               data-ingredient-search
+               data-placeholder-ingredient="{{ f.t("picker.search_ingredients") }}"
+               data-placeholder-recipe="{{ f.t("picker.search_recipes") }}"
+               data-search-url="/meals/{{ meal }}/picker"
+               data-search-extra="kind=ingredient&{{ extra }}"
+               data-search-target="#picker-results-{{ meal }}"
+               data-search-spinner="#picker-spinner-{{ meal }}">
+      </label>
+      <button type="button" class="scan-only scan-btn" data-scan-for="#picker-search-{{ meal }}" aria-label="{{ f.t("layout.scanner.title") }}" title="{{ f.t("layout.scanner.title") }}">{% call ui::icon("i-scan") %}{% endcall %}</button>
+    </div>
+    <p id="picker-spinner-{{ meal }}" class="hidden text-[12.5px] text-muted"><span class="htmx-spinner mr-1.5" aria-hidden="true"></span>{{ f.t("picker.searching_off") }}</p>
+  </div>
+  <div id="picker-results-{{ meal }}" data-picker-list aria-live="polite" class="overflow-y-auto min-h-0 grow pb-2"
+       hx-get="/meals/{{ meal }}/picker?kind=ingredient&q=&{{ extra }}" hx-trigger="load" hx-swap="innerHTML">
+    <p class="px-5 py-8 text-center text-muted animate-pulse">{{ f.t("picker.loading") }}</p>
+  </div>
+</div>
+

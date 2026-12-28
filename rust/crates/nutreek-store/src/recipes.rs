@@ -273,9 +273,17 @@ pub fn per_serving(c: &Connection, user: UserId) -> Result<HashMap<i64, Macros>>
           GROUP BY r.id, r.servings"
     );
     let rows = all(c, sql, [user.get()], |r| {
-        Ok((r.get(0)?, macros(r, 2)?.per_serving(r.get(1)?)))
+        let (id, servings): (i64, i64) = (r.get(0)?, r.get(1)?);
+        // A total of huge numbers, as data of Go may hold, is infinite: that recipe has none, the
+        // others keep theirs (DV-151).
+        for column in 2..6 {
+            if !r.get::<_, f64>(column)?.is_finite() {
+                return Ok(None);
+            }
+        }
+        Ok(Some((id, macros(r, 2)?.per_serving(servings))))
     })?;
-    Ok(rows.into_iter().collect())
+    Ok(rows.into_iter().flatten().collect())
 }
 
 /// Adds an ingredient at the end of a recipe.

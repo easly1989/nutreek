@@ -5,6 +5,7 @@
 
 pub(crate) mod account;
 pub(crate) mod passkeys;
+pub(crate) mod quick;
 pub(crate) mod recovery;
 pub(crate) mod second_step;
 pub(crate) mod security;
