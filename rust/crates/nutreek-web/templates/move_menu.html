@@ -1,0 +1,23 @@
+{# partials/move_menu.html: "Move to…" in the menu of a row. -#}
+{% import "ui.html" as ui -%}
+<p class="px-3 pt-1 pb-1 text-[11.5px] font-bold uppercase tracking-wide text-muted">{{ f.t("move.title") }}</p>
+{% for (id, name, time) in meals %}
+<form method="post" action="/meal-items/{{ item }}/move?start={{ week_start }}" hx-post="/meal-items/{{ item }}/move?start={{ week_start }}" hx-target="closest section[data-day]" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+  <input type="hidden" name="meal_id" value="{{ id }}">
+  <button class="nav-link w-full">{% if !time.is_empty() %}<span class="w-11 shrink-0 text-left text-accent font-semibold tabular-nums">{{ time }}</span>{% endif %}{{ name }}</button>
+</form>
+{% endfor %}
+<details class="group">
+  <summary class="nav-link cursor-pointer list-none justify-between [&::-webkit-details-marker]:hidden">
+    <span>{{ f.t("move.other_day") }}</span>{% call ui::icon_sm("i-chevron-down") %}{% endcall %}
+  </summary>
+  {% for (day, title) in days %}
+  <form method="post" action="/meal-items/{{ item }}/move?start={{ week_start }}" hx-post="/meal-items/{{ item }}/move?start={{ week_start }}" hx-target="closest section[data-day]" hx-swap="outerHTML">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <input type="hidden" name="to_day" value="{{ day }}">
+    <button class="nav-link w-full pl-5">{{ title }}</button>
+  </form>
+  {% endfor %}
+</details>
+

@@ -11,6 +11,9 @@
 // - the pages that do not answer 200: a link that no longer works (410) and the 500;
 // - Today with NUTREEK_USER_ID: that start has no sign-in, it is not this server;
 // - the ways to fill an empty week: the account has a meal by the time the week is scanned;
+// - the rows of the people in the food of a household, and who eats how much with them: the app has no
+//   page to add a person yet, so the dialog is scanned with the owner alone;
+// - the results of OpenFoodFacts in the picker: nothing fills the local copy yet;
 // - the steps of the tour after the first.
 //
 //   node check.mjs http://127.0.0.1:8080
@@ -89,6 +92,135 @@ async function addDialog(page, row) {
   await page.locator("#modal-host dialog[open] form").waitFor();
 }
 
+// The dialog of a host, once it is open.
+async function opened(page, host = "#modal-host") {
+  const dialog = page.locator(`${host} dialog[open]`);
+  await dialog.waitFor();
+  return dialog;
+}
+
+// The picker of a meal: `cheat` is its dialog of what was eaten instead. It loads its results by itself.
+async function picker(page, meal, cheat = false) {
+  const article = page.locator("#day-panel article", { has: page.getByRole("heading", { name: meal }) });
+  if (cheat) {
+    await article.locator('[data-popover^="meal-menu-"]').click();
+    await article.locator('a[hx-get*="cheat=1"]').click();
+  } else {
+    await article.locator('a[hx-get*="/items/new?start"]').click();
+  }
+  const dialog = await opened(page);
+  await dialog.locator("[data-picker-row]").first().waitFor();
+  return dialog;
+}
+
+// A row of the picker, added with `quantity`: the dialog closes. Returns the id of what it added.
+async function addFood(page, dialog, name, quantity) {
+  const row = dialog.locator("[data-picker-row]", { hasText: name });
+  await row.locator("summary").click();
+  const id = await row.locator("input[name=ref_id]").getAttribute("value");
+  await row.locator("input[name=quantity]").fill(quantity);
+  await row.locator("form button").click();
+  await dialog.waitFor({ state: "detached" });
+  return id;
+}
+
+// The menu of the row of `name`, with where it can be moved.
+async function rowMenu(page, name) {
+  const row = page.locator("#day-panel li[data-id]", { hasText: name }).first();
+  await row.locator('[data-popover^="move-menu-"]').click();
+  await row.locator('[id^="move-targets-"] details').waitFor();
+  return row;
+}
+
+async function fillQuick(page, fields) {
+  const dialog = await opened(page, "#modal-host-2");
+  // htmx focuses the first field again as it settles, 20 ms after the swap: a field filled meanwhile
+  // stays empty, so they are filled until all hold what was typed.
+  const inputs = Object.entries(fields).map(([name, value]) => [dialog.locator(`input[name=${name}]`), value]);
+  do {
+    for (const [input, value] of inputs) await input.fill(value);
+  } while ((await Promise.all(inputs.map(async ([input, value]) => (await input.inputValue()) === value))).includes(false));
+  await dialog.locator("form button:not([type=button])").click();
+  return dialog;
+}
+
+// Every dialog and state of the food of a meal, on the week that has some. None of them changes it.
+async function food(page, view, mode) {
+  const at = (what) => `${what}, ${view}, ${mode}`;
+  const fresh = () => open(page, "/");
+
+  await fresh();
+  let dialog = await picker(page, "Pranzo");
+  await scan(page, at("the picker"));
+  await dialog.locator("[data-picker-row] summary").first().click();
+  await scan(page, at("the picker with a row open"));
+  await dialog.locator("input[name=q]").fill("zzzz");
+  await dialog.locator("[data-picker-row]").first().waitFor({ state: "detached" });
+  await scan(page, at("the picker with nothing found"));
+  await dialog.locator("input[name=q]").fill("8999999999995");
+  await dialog.locator('[hx-get^="/quick/ingredient?barcode"]').waitFor();
+  await scan(page, at("the picker with a code that is not found"));
+  await dialog.locator('[hx-get^="/quick/ingredient?barcode"]').click();
+  await opened(page, "#modal-host-2");
+  await scan(page, at("a new ingredient with a code"));
+
+  await fresh();
+  dialog = await picker(page, "Pranzo");
+  await dialog.locator('[data-quick-target="ingredient"]').click();
+  await scan(page, at((await opened(page, "#modal-host-2"), "a new ingredient")));
+  const quick = await fillQuick(page, { name: "x", kcal: "x", protein: "1", carbs: "1", fat: "1" });
+  await quick.getByRole("alert").waitFor();
+  await scan(page, at("a new ingredient refused"));
+
+  await fresh();
+  dialog = await picker(page, "Pranzo");
+  await dialog.locator('[data-picker-tab="recipe"]').click();
+  await dialog.locator("[data-picker-row]", { hasText: "Zuppa" }).locator("summary").click();
+  await scan(page, at("the picker of recipes"));
+  await dialog.locator('[data-quick-target="recipe"]').click();
+  await opened(page, "#modal-host-2");
+  await scan(page, at("a new recipe"));
+  const recipe = await fillQuick(page, { name: "Zuppa", servings: "2" });
+  await recipe.getByRole("alert").waitFor();
+  await scan(page, at("a new recipe refused"));
+
+  await fresh();
+  await picker(page, "Cena", true);
+  await scan(page, at("the picker of what was eaten instead"));
+
+  await fresh();
+  const meal = await page.locator('#day-panel a[hx-get*="/items/new?start"]').first().getAttribute("hx-get");
+  for (const query of ["", "?cheat=1"]) {
+    const path = meal.split("?")[0];
+    await page.goto(base + path + query);
+    await page.locator("main [data-picker-row]").first().waitFor();
+    await scan(page, at(`the page of the picker${query}`));
+  }
+
+  await fresh();
+  let row = await rowMenu(page, "Riso");
+  await row.locator('[id^="move-targets-"] summary').click();
+  await scan(page, at("the menu of a row"));
+  await row.locator('[hx-get*="/replace?"]').click();
+  dialog = await opened(page);
+  await dialog.locator("input[name=choice]").first().check();
+  await scan(page, at("replacing an ingredient"));
+
+  await fresh();
+  row = await rowMenu(page, "Zuppa");
+  await row.locator('[hx-get*="/customize?"]').click();
+  await opened(page);
+  await page.locator('#modal-host input[name^="qty_"]').first().waitFor();
+  await scan(page, at("the variations of a recipe"));
+
+  // Who eats has no button without a household.
+  await fresh();
+  const item = await page.locator("#day-panel li[data-id]", { hasText: "Riso" }).first().getAttribute("data-id");
+  await page.evaluate((id) => window.htmx.ajax("GET", `/meal-items/${id}/people`, "#modal-host"), item);
+  await opened(page);
+  await scan(page, at("who eats a row"));
+}
+
 // An account with a meal, a reminder, a meal time and a token, so that the lists have a row.
 const first = await visitor("desktop", "chiaro");
 const setup = await first.newPage();
@@ -117,6 +249,40 @@ for (const [row, fields] of [[0, { name: "Pranzo", start_time: "12:30" }], [1, {
   await setup.press("#modal-host input[name=name]", "Enter");
   await setup.locator("#day-panel").getByText(fields.name, { exact: true }).first().waitFor();
 }
+// A row of an ingredient and one of a recipe, another ingredient to put in their place, and a meal
+// where something else was eaten.
+await addDialog(setup, 0);
+await setup.fill("#modal-host input[name=name]", "Cena");
+await setup.fill("#modal-host input[name=start_time]", "20:00");
+await setup.press("#modal-host input[name=name]", "Enter");
+await setup.locator("#day-panel").getByText("Cena", { exact: true }).first().waitFor();
+await open(setup, "/");
+await setup.locator('#day-panel a[hx-get*="/items/new?start"]').first().click();
+let picking = await opened(setup);
+for (const [name, unit_weight_g] of [["Riso", ""], ["Farro", "60"]]) {
+  await picking.locator('[data-quick-target="ingredient"]').click();
+  await fillQuick(setup, { name, kcal: "350", protein: "7", carbs: "78", fat: "1", unit_weight_g });
+  await picking.locator("[data-picker-row]", { hasText: name }).waitFor();
+}
+const riso = await addFood(setup, picking, "Riso", "80");
+picking = await picker(setup, "Pranzo");
+await picking.locator('[data-picker-tab="recipe"]').click();
+await picking.locator('[data-quick-target="recipe"]').click();
+await fillQuick(setup, { name: "Zuppa", servings: "2" });
+await addFood(setup, picking, "Zuppa", "1");
+picking = await picker(setup, "Cena", true);
+await addFood(setup, picking, "Farro", "50");
+// The recipe made above is empty, and no page of the app fills one yet: variations give its row in the
+// meal the ingredients, and the dialog of the variations its fields.
+await open(setup, "/");
+const soup = await setup.locator("#day-panel li[data-id]", { hasText: "Zuppa" }).first().getAttribute("data-id");
+const saved = await setup.evaluate(async ([item, ingredient]) => {
+  const csrf_token = document.querySelector("input[name=csrf_token]").value;
+  const body = new URLSearchParams({ csrf_token, [`qty_${ingredient}`]: "80" });
+  const answer = await fetch(`/meal-items/${item}/customize`, { method: "POST", body, headers: { "HX-Request": "true" } });
+  return answer.status;
+}, [soup, riso]);
+if (saved !== 204) throw new Error(`the variations of the recipe: ${saved}`);
 await open(setup, "/settings/orari");
 await setup.click("[data-mt-add]");
 await setup.fill("#mt-dialog [data-mt-name]", "Pranzo");
@@ -145,6 +311,7 @@ for (const view of Object.keys(VIEWS)) {
             await addDialog(page, row);
             await scan(page, `${path} with the dialog ${row ?? "of choices"}, ${view}, ${mode}`);
           }
+          await food(page, view, mode);
         }
         if (path === "/settings/orari") {
           await page.click("[data-mt-add]");

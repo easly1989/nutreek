@@ -412,6 +412,8 @@ fn reads() -> Vec<(&'static str, Call<bool>)> {
         weeks::count_meals => |c, u, t, _| Ok(weeks::count_meals(c, u, t.week)? > 0);
         weeks::load => |c, u, t, _| Ok(weeks::load(c, u, t.week)?.iter().any(|d| !d.is_empty()));
         weeks::meal => |c, u, t, _| weeks::meal(c, u, t.meal).map(|_| true);
+        weeks::cheat_day => |c, u, t, _| weeks::cheat_day(c, u, t.cheat).map(|_| true);
+        weeks::has_cheats => |c, u, t, _| weeks::has_cheats(c, u, t.meal + 1);
         weeks::ingredient_row => |c, u, t, _| weeks::ingredient_row(c, u, t.ingredient_row).map(|_| true);
         weeks::place => |c, u, t, _| weeks::place(c, u, t.ingredient_row).map(|_| true);
         workout::get => |c, u, t, _| workout::get(c, u, t.workout).map(|_| true);

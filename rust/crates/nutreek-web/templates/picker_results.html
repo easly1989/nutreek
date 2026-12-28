@@ -1,0 +1,52 @@
+{# partials/picker_results.html. Every row is a <details>: tapping it opens the form with quantity,
+   unit and a kcal preview (picker.js). A product not imported yet sends its barcode. #}
+{% import "ui.html" as ui %}
+{% if let Some(digits) = code %}
+<div class="flex items-center gap-2 pl-4 lg:pl-5 pr-4 pt-3 pb-1">
+  <p class="grow text-[12.5px] font-bold text-muted">{{ f.t("picker.code") }} <span class="tabular-nums">{{ digits }}</span></p>
+  <button type="button" class="btn-ghost h-[30px] px-2.5 text-[12.5px] -mr-2.5 scan-only" data-scan-again>{% call ui::icon_sm("i-scan") %}{% endcall %}{{ f.t("picker.scan_again") }}</button>
+</div>
+{% if !hits.is_empty() %}
+  {% for hit in hits %}{% include "picker_row.html" %}{% endfor %}
+{% elif !searched_off %}
+  {# Only the local search answered: ingredient_search.js sees data-barcode-pending and starts the
+     one with OpenFoodFacts. #}
+  <p class="px-5 py-6 text-center text-muted" data-barcode-pending><span class="htmx-spinner mr-1.5" aria-hidden="true"></span>{{ f.t("picker.looking_up") }}</p>
+{% else %}
+  <div class="mx-4 lg:mx-5 mt-2 rounded-xl bg-surface-2 p-3.5 flex gap-3 items-start">
+    <span class="thumb bg-surface">{% call ui::icon_sm("i-barcode") %}{% endcall %}</span>
+    <div class="grow flex flex-col gap-1">
+      <b>{{ f.t("picker.not_found") }}</b>
+      <span class="text-muted">{{ f.t("picker.not_found_hint") }}</span>
+    </div>
+  </div>
+  <div class="flex flex-wrap gap-2 px-4 lg:px-5 pt-3 pb-2">
+    <button type="button" class="btn-primary" hx-get="/quick/ingredient?barcode={{ digits }}" hx-target="#modal-host-2" hx-swap="innerHTML">{% call ui::icon_sm("i-plus") %}{% endcall %}{{ f.t("picker.create_ingredient") }}</button>
+    <button type="button" class="btn-secondary scan-only" data-scan-again>{% call ui::icon_sm("i-scan") %}{% endcall %}{{ f.t("picker.retry") }}</button>
+  </div>
+{% endif %}
+{% else %}
+{% if !suggested.is_empty() %}
+  <p class="px-4 lg:px-5 pt-3 pb-1 text-[12.5px] font-bold text-muted">{{ f.t("picker.suggested") }}</p>
+  <div class="divide-y divide-border">
+    {% for hit in suggested %}{% include "picker_row.html" %}{% endfor %}
+  </div>
+{% endif %}
+{% if self.has(false) %}
+  <p class="px-4 lg:px-5 pt-3 pb-1 text-[12.5px] font-bold text-muted">{{ f.t("picker.yours") }}</p>
+  <div class="divide-y divide-border">
+    {% for hit in hits %}{% if hit.id != 0 %}{% include "picker_row.html" %}{% endif %}{% endfor %}
+  </div>
+{% endif %}
+{% if self.has(true) %}
+  <p class="px-4 lg:px-5 pt-3 pb-1 text-[12.5px] font-bold text-muted">{{ f.t("picker.from_off") }} <span class="font-medium">{{ f.t("picker.imported_on_first_use") }}</span></p>
+  <div class="divide-y divide-border">
+    {% for hit in hits %}{% if hit.id == 0 %}{% include "picker_row.html" %}{% endif %}{% endfor %}
+  </div>
+{% endif %}
+{% if hits.is_empty() && suggested.is_empty() %}
+  <p class="px-5 py-8 text-center text-muted">
+    {% if !query.is_empty() %}{{ f.t1("picker.none_for", "Query", query) }}{% else %}{{ f.t("picker.type_to_search") }}{% endif %}
+  </p>
+{% endif %}
+{% endif %}

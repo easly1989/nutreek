@@ -172,6 +172,27 @@ fn deleting_an_account_keeps_what_others_use() {
 }
 
 #[test]
+fn a_total_past_every_number_leaves_the_other_recipes_theirs() {
+    run(|tx, alice, _| {
+        let bread = food(tx, alice, "Bread", None)?;
+        let usual = recipe(tx, alice, "Usual", false)?;
+        recipes::add_item(tx, alice, usual, bread, 100.0, "g")?;
+        // Numbers that Go may have stored: each is one, their product is not (DV-151).
+        let huge = recipe(tx, alice, "Huge", false)?;
+        let dense = food(tx, alice, "Dense", None)?;
+        tx.execute(
+            "UPDATE ingredients SET kcal_per_100 = 1e308 WHERE id = ?",
+            [dense],
+        )?;
+        recipes::add_item(tx, alice, huge, dense, 1e5, "g")?;
+        let totals = recipes::per_serving(tx, alice)?;
+        assert!(!totals.contains_key(&huge));
+        assert_eq!(totals[&usual].kcal, 50.0);
+        Ok(())
+    });
+}
+
+#[test]
 fn recipes_are_private_public_or_drafts() {
     run(|tx, alice, bob| {
         let bread = food(tx, alice, "Bread", None)?;

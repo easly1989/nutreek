@@ -1,0 +1,78 @@
+{# A row of the picker; `hit` is what it shows. #}
+{% let scanned = code.is_some() %}{% let household = !people.is_empty() %}{% let off = hit.id == 0 %}{% let m = &hit.per_100 %}
+<details class="group" data-picker-row{% if scanned %} open{% endif %}>
+  <summary class="flex items-center gap-3 h-[68px] max-sm:h-[84px] pl-4 lg:pl-5 pr-4 cursor-pointer list-none hover:bg-surface-2 group-open:bg-accent-soft [&::-webkit-details-marker]:hidden">
+    {% if off %}
+      <span class="thumb">{% call ui::icon_sm("i-barcode") %}{% endcall %}{% if let Some(url) = &hit.image %}<img src="{{ url }}" data-zoom alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="this.classList.add('is-loaded')" onerror="this.remove()" class="thumb-img">{% endif %}</span>
+    {% endif %}
+    <span class="grow min-w-0">
+      <span class="marq"><b class="mq font-semibold">{{ hit.name }}</b></span>
+      <span class="flex items-center gap-1.5 min-w-0 min-h-[20px]"><span class="marq text-[12.5px] text-muted"><span class="mq">{{ hit.brand }}{% if !hit.brand.is_empty() && !hit.pack.is_empty() %} · {% endif %}{{ hit.pack }}</span></span>{% for allergen in hit.allergens %}<span class="chip chip-warn h-5 text-[11px] shrink-0">{{ allergen }}</span>{% endfor %}{% if off %}<span class="chip chip-soft h-5 text-[11px] shrink-0">OpenFoodFacts</span>{% endif %}</span>
+      <span class="block sm:hidden mt-0.5">{% include "macros_inline.html" %}</span>
+    </span>
+    <span class="hidden sm:block">{% include "macros_inline.html" %}</span>
+    <span class="text-right leading-tight tabular-nums whitespace-nowrap">
+      <b class="block sm:inline">{{ self.num(m.kcal) }}</b> <span class="block sm:inline text-[11.5px] sm:text-[12.5px] text-muted">{{ f.t1("picker.kcal_per_100", "Unit", hit.unit.to_string().as_str()) }}</span>
+    </span>
+    <span class="w-8 h-8 shrink-0 grid place-items-center rounded-full border border-border bg-surface text-accent group-open:rotate-45 transition-transform" aria-hidden="true">{% call ui::icon_sm("i-plus") %}{% endcall %}</span>
+  </summary>
+  {% if scanned %}
+  <p class="flex gap-3.5 pl-4 lg:pl-5 pr-4 pt-1 bg-accent-soft text-[13px] tabular-nums">
+    <span><b class="text-prot font-semibold">{{ f.t("common.protein_short") }}</b> {{ self.dec(m.protein, 1) }} g</span><span><b class="text-carb font-semibold">{{ f.t("common.carbs_short") }}</b> {{ self.dec(m.carbs, 1) }} g</span><span><b class="text-fat font-semibold">{{ f.t("common.fat_short") }}</b> {{ self.dec(m.fat, 1) }} g</span>
+    <span class="ml-auto text-muted text-[12.5px]">{{ f.t1("picker.per_100", "Unit", hit.unit.to_string().as_str()) }}</span>
+  </p>
+  {% endif %}
+  <form method="post" action="{{ self.action() }}" class="flex flex-wrap items-center gap-2 pl-4 lg:pl-5 pr-4 pt-1 pb-3 bg-accent-soft"
+        {% if in_dialog %}hx-post="{{ self.action() }}" hx-target="#day-panel section[data-day]" hx-swap="outerHTML" data-close-dialog{% endif %}
+        data-kcal100="{{ m.kcal }}" data-unit-weight="{{ hit.piece }}">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <input type="hidden" name="kind" value="ingredient">
+    {% if off %}
+      <input type="hidden" name="barcode" value="{{ hit.barcode }}">
+    {% else %}
+      <input type="hidden" name="ref_id" value="{{ hit.id }}">
+    {% endif %}
+    {% if household %}
+    <div class="skip-row basis-full flex items-center gap-2.5">
+      <span class="hh-av" style="--hh-c:var(--hh0)" aria-hidden="true">{{ self.initial(f.name) }}</span>
+      <span class="grow min-w-0 flex flex-col items-start gap-1">
+        <span class="block max-w-full font-semibold truncate">{{ f.name }}</span>
+        <label class="skip-chip"><input type="checkbox" name="skip_owner" value="1" class="sr-only">{{ f.t("household.item.skip") }}</label>
+      </span>
+    {% endif %}
+    <input name="quantity" required inputmode="decimal" aria-label="{{ f.t("picker.quantity") }}" class="field {% if household %}w-20{% else %}w-[76px]{% endif %} text-right tabular-nums"
+           {% if hit.proposed != 0.0 %}value="{{ self.dec(hit.proposed, 2) }}"{% else %}placeholder="{{ hit.unit }}"{% endif %}>
+    {% if hit.piece > 0.0 %}
+      {# For a product of OpenFoodFacts "pz" is the package: never preselected. #}
+      <span class="segmented{% if household %} grid-cols-2 w-[5.5rem] shrink-0 [&>label]:px-0{% endif %}" role="radiogroup" aria-label="{{ f.t("picker.unit") }}">
+        <label><input type="radio" name="qty_unit" value="{{ hit.unit }}"{% if !hit.pieces %} checked{% endif %}>{{ hit.unit }}</label>
+        <label><input type="radio" name="qty_unit" value="pz"{% if hit.pieces %} checked{% endif %}>{{ f.t("picker.piece") }}</label>
+      </span>
+      <span class="{% if household %}hidden{% else %}hidden sm:inline{% endif %} text-[12.5px] text-muted">{% if hit.serving != 0.0 %}{{ self.serving(hit) }} · {% endif %}{{ self.piece_weight(hit) }}</span>
+    {% elif hit.serving > 0.0 %}
+      <input type="hidden" name="qty_unit" value="{{ hit.unit }}"><span class="text-muted{% if household %} w-[5.5rem] shrink-0{% endif %}">{{ hit.unit }}</span>
+      <span class="{% if household %}hidden{% else %}hidden sm:inline{% endif %} text-[12.5px] text-muted">{{ self.serving(hit) }}</span>
+    {% else %}
+      <input type="hidden" name="qty_unit" value="{{ hit.unit }}"><span class="text-muted{% if household %} w-[5.5rem] shrink-0{% endif %}">{{ hit.unit }}</span>
+    {% endif %}
+    {% if household %}
+    </div>
+    {% for person in people %}
+    <div class="skip-row basis-full flex items-center gap-2.5">
+      <span class="hh-av" style="--hh-c:var(--hh{{ person.color }})" aria-hidden="true">{{ self.initial(person.name) }}</span>
+      <span class="grow min-w-0 flex flex-col items-start gap-1">
+        <span class="block max-w-full font-semibold truncate">{{ person.name }}</span>
+        <label class="skip-chip"><input type="checkbox" name="skip_{{ person.id }}" value="1" class="sr-only">{{ f.t("household.item.skip") }}</label>
+      </span>
+      <input name="q_{{ person.id }}" inputmode="decimal" autocomplete="off" placeholder="{{ f.t("household.item.auto_short") }}"
+             aria-label="{{ f.t1("household.item.qty_for", "Name", person.name) }}" class="field w-20 text-right tabular-nums">
+      <span data-unit-label class="w-[5.5rem] shrink-0 truncate text-muted">{% if hit.pieces %}{{ f.t("picker.piece") }}{% else %}{{ hit.unit }}{% endif %}</span>
+    </div>
+    {% endfor %}
+    {% if hit.piece > 0.0 %}<span class="basis-full text-[12.5px] text-muted">{% if hit.serving != 0.0 %}{{ self.serving(hit) }} · {% endif %}{{ self.piece_weight(hit) }}</span>
+    {% elif hit.serving > 0.0 %}<span class="basis-full text-[12.5px] text-muted">{{ self.serving(hit) }}</span>{% endif %}
+    {% endif %}
+    <span class="ml-auto font-bold tabular-nums whitespace-nowrap" data-kcal-preview></span>
+    <button class="btn h-[30px] px-3 text-[12.5px] {% if cheat %}bg-danger text-surface hover:opacity-90{% else %}btn-primary{% endif %}">{% if cheat %}{{ f.t("picker.add_cheat") }}{% else %}{{ f.t("picker.add") }}{% endif %}</button>
+  </form>
+</details>

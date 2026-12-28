@@ -1,0 +1,13 @@
+{# The picker in a dialog over the week, a bottom sheet on the phone. -#}
+{% import "ui.html" as ui -%}
+<dialog data-modal class="dialog-panel lg:w-[680px]" aria-label="{{ self.title() }}">
+  <div class="flex items-start gap-3 pl-4 lg:pl-5 pr-4 pt-4 pb-3">
+    <div class="grow min-w-0">
+      <h2 class="text-[17px] font-bold">{{ self.title() }}</h2>
+      <p class="text-muted">{{ self.date_text() }}</p>
+    </div>
+    <button type="button" data-modal-close class="btn-secondary btn-icon" aria-label="{{ f.t("common.close") }}">{% call ui::icon("i-close") %}{% endcall %}</button>
+  </div>
+  {% include "meal_picker_body.html" %}
+</dialog>
+

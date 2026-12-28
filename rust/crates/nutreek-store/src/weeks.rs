@@ -810,6 +810,21 @@ pub fn remove_cheat(tx: &Write<'_>, user: UserId, cheat: i64) -> Result<()> {
     found(exec(tx, sql, [cheat, user.get()])?, What::Cheat)
 }
 
+/// The day of the week of what was eaten instead of a meal, 0 being Monday.
+pub fn cheat_day(c: &Connection, user: UserId, cheat: i64) -> Result<i64> {
+    let sql = "SELECT m.day_of_week FROM meal_cheat_items x JOIN meals m ON m.id = x.meal_id
+               JOIN weekly_plans wp ON wp.id = m.weekly_plan_id WHERE x.id = ? AND wp.user_id = ?";
+    let row = first(c, sql, [cheat, user.get()], |r| r.get(0))?;
+    row.ok_or(Error::NotFound(What::Cheat))
+}
+
+/// Whether something was eaten instead of the meal.
+pub fn has_cheats(c: &Connection, user: UserId, meal: i64) -> Result<bool> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM meal_cheat_items x JOIN meals m ON m.id = x.meal_id
+               JOIN weekly_plans wp ON wp.id = m.weekly_plan_id WHERE m.id = ? AND wp.user_id = ?)";
+    value(c, sql, [meal, user.get()])
+}
+
 /// The meal counts as planned again.
 pub fn clear_cheats(tx: &Write<'_>, user: UserId, meal: i64) -> Result<()> {
     let sql = "DELETE FROM meal_cheat_items WHERE meal_id =

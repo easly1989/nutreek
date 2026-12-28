@@ -104,8 +104,31 @@ pub(crate) struct Sent {
 impl Sent {
     /// The first one with that name, empty when there is none.
     pub(super) fn get(&self, name: &str) -> &str {
+        self.find(name).unwrap_or_default()
+    }
+
+    /// The first one with that name.
+    pub(super) fn find(&self, name: &str) -> Option<&str> {
         let found = self.fields.iter().find(|(n, _)| n == name);
-        found.map_or("", |(_, value)| value)
+        found.map(|(_, value)| value.as_str())
+    }
+
+    /// Each one, in the order of the form.
+    pub(super) fn fields(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.fields.iter().map(|(n, v)| (n.as_str(), v.as_str()))
+    }
+
+    /// The fields `wanted` names, and nothing else of the form: what a change takes to the database,
+    /// which it may wait for.
+    pub(super) fn keep(mut self, wanted: impl Fn(&str) -> bool) -> Self {
+        self.fields.retain(|(name, _)| wanted(name));
+        self.fields.shrink_to_fit();
+        self
+    }
+
+    /// Go's `ParseForm` fails on it.
+    pub(super) fn unreadable(&self) -> bool {
+        self.unreadable
     }
 }
 

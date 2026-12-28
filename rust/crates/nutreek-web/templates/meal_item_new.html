@@ -1,0 +1,13 @@
+{# pages/meal_item_new.html: the full page of the picker, without scripts. #}
+{% extends "base.html" %}
+{% block title %}{% if body.cheat %}{{ f.t("picker.page_title_cheat") }}{% else %}{{ self.title() }}{% endif %} — Nutreek{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-4 lg:gap-[18px] max-w-[640px]">
+  <div>
+    <a href="/?start={{ body.week_start() }}" class="crumb">{% call ui::icon_sm("i-chevron-left") %}{% endcall %}{{ f.t("picker.back") }}</a>
+    <h1 class="h1">{{ self.title() }}</h1>
+    <p class="text-muted mt-1">{{ self.date_text() }}</p>
+  </div>
+  <section class="card overflow-hidden">{% include "meal_picker_body.html" %}</section>
+</div>
+{% endblock %}

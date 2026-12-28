@@ -1,0 +1,32 @@
+{# partials/recipe_picker_results.html: every row opens on the servings form. #}
+{% import "ui.html" as ui %}
+{% if !recipes.is_empty() %}
+  <div class="divide-y divide-border">
+    {% for (id, name, servings, public, kcal) in recipes %}
+      <details class="group" data-picker-row>
+        <summary class="flex items-center gap-3 min-h-[52px] py-1.5 pl-4 lg:pl-5 pr-4 cursor-pointer list-none hover:bg-surface-2 group-open:bg-accent-soft [&::-webkit-details-marker]:hidden">
+          <span class="grow min-w-0">
+            <b class="block truncate font-semibold">{{ name }}</b>
+            <span class="text-[12.5px] text-muted">{{ self.servings(servings) }}{% if *public %} · {{ f.t("picker.public") }}{% endif %}</span>
+          </span>
+          <span class="text-right tabular-nums whitespace-nowrap"><b>{{ self.num(kcal) }}</b> <span class="text-[12.5px] text-muted">{{ f.t("picker.kcal_per_serving") }}</span></span>
+          <span class="w-8 h-8 shrink-0 grid place-items-center rounded-full border border-border bg-surface text-accent group-open:rotate-45 transition-transform" aria-hidden="true">{% call ui::icon_sm("i-plus") %}{% endcall %}</span>
+        </summary>
+        <form method="post" action="{{ self.action() }}" class="flex flex-wrap items-center gap-2 pl-4 lg:pl-5 pr-4 pt-1 pb-3 bg-accent-soft" data-kcal-each="{{ kcal }}"
+              {% if in_dialog %}hx-post="{{ self.action() }}" hx-target="#day-panel section[data-day]" hx-swap="outerHTML" data-close-dialog{% endif %}>
+          <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+          <input type="hidden" name="kind" value="recipe">
+          <input type="hidden" name="ref_id" value="{{ id }}">
+          <input name="quantity" required inputmode="decimal" value="1" aria-label="{{ f.t("picker.servings_label") }}" class="field w-[76px] text-right tabular-nums">
+          <span class="text-muted">{{ f.t("picker.servings_unit") }}</span>
+          <span class="ml-auto font-bold tabular-nums whitespace-nowrap" data-kcal-preview></span>
+          <button class="btn h-[30px] px-3 text-[12.5px] {% if cheat %}bg-danger text-surface hover:opacity-90{% else %}btn-primary{% endif %}">{% if cheat %}{{ f.t("picker.add_cheat") }}{% else %}{{ f.t("picker.add") }}{% endif %}</button>
+        </form>
+      </details>
+    {% endfor %}
+  </div>
+{% else %}
+  <p class="px-5 py-8 text-center text-muted">
+    {% if !query.is_empty() %}{{ f.t1("picker.no_recipe_for", "Query", query) }}{% else %}{{ f.t("picker.no_recipes") }}{% endif %}
+  </p>
+{% endif %}
