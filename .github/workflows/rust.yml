@@ -52,18 +52,36 @@ jobs:
           tool: cargo-deny@0.22.3
       - run: cargo deny --locked check
 
-  # The image against the pinned Go oracle (oracle/README.md) on synthetic databases.
+  # The parts of the comparison, from the script that holds them.
+  shards:
+    name: Parts of the comparison
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      names: ${{ steps.list.outputs.names }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        run: |
+          names=$(python3 rust/compare.py --list-shards)
+          echo "names=$names" >> "$GITHUB_OUTPUT"
+
+  # The image against the pinned Go oracle (oracle/README.md) on synthetic databases, one job for each
+  # part. What is compared once for each architecture goes with the first part.
   compare:
-    name: Compare with Go (${{ matrix.arch }})
+    name: Compare with Go (${{ matrix.arch }}, ${{ matrix.shard }})
+    needs: shards
     strategy:
       fail-fast: false
       matrix:
+        arch: [amd64, arm64]
+        shard: ${{ fromJSON(needs.shards.outputs.names) }}
         include:
           - { arch: amd64, os: ubuntu-latest }
           - { arch: arm64, os: ubuntu-24.04-arm }
     runs-on: ${{ matrix.os }}
-    # On arm64 the Go oracle runs emulated: the job took 92 minutes there with the food of the meals.
-    timeout-minutes: 180
+    # On arm64 the Go oracle runs emulated. A part that comes close to this is to be split.
+    timeout-minutes: 90
     env:
       ORACLE: ghcr.io/easly1989/nutreek@sha256:002128a28c9a2af1bdd249760d39d428f5b30b1f93d45eb8db19f1d252cf0871
     steps:
@@ -96,12 +114,14 @@ jobs:
         working-directory: rust
 
       - run: docker pull --platform linux/amd64 "$ORACLE"
-      - run: python3 rust/compare.py --go-image "$ORACLE" --rust-image nutreek-rust:ci
+      - run: python3 rust/compare.py --go-image "$ORACLE" --rust-image nutreek-rust:ci --shard "${{ matrix.shard }}"
 
       - name: A database from Go to Rust and back
+        if: matrix.shard == fromJSON(needs.shards.outputs.names)[0]
         run: python3 rust/roundtrip.py --go-image "$ORACLE"
 
       - name: Numeric rules on 1000 generated cases each
+        if: matrix.shard == fromJSON(needs.shards.outputs.names)[0]
         env:
           GOARCH: amd64
           GOAMD64: v1
@@ -111,12 +131,12 @@ jobs:
 
       # The accessibility gate of P11 (rust/a11y), on the image built above with an empty database.
       - uses: actions/setup-node@v7
-        if: matrix.arch == 'amd64'
+        if: matrix.arch == 'amd64' && matrix.shard == fromJSON(needs.shards.outputs.names)[0]
         with:
           node-version: 24
 
       - name: Accessibility of the pages of the Rust app
-        if: matrix.arch == 'amd64'
+        if: matrix.arch == 'amd64' && matrix.shard == fromJSON(needs.shards.outputs.names)[0]
         run: |
           mkdir "$RUNNER_TEMP/a11y" && chmod 777 "$RUNNER_TEMP/a11y"
           docker run -d --name a11y -p 127.0.0.1:8080:8080 -v "$RUNNER_TEMP/a11y:/data" \

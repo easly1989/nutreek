@@ -4,6 +4,7 @@ before the sign-in and the settings of the account (P10), the You page and the o
 
     python3 rust/compare.py                                       # builds both from this tree
     python3 rust/compare.py --go-image <image> --rust-image <image>
+    python3 rust/compare.py --shard 2                             # one of the parts CI runs side by side
 
 Both apps read their own copy of a synthetic database made by perf/gen. Every day of the last
 13 weeks is requested from both, and the two pages must be the same: every element, attribute,
@@ -655,6 +656,22 @@ EXTRAS = {
     "NUTREEK_BASE_URL": ORIGIN, "NUTREEK_OIDC_NAME": "Casa <b>&\"", "NUTREEK_PREMIUM_ENABLED": "true",
 }
 NEW_ACCOUNTS = {**EXTRAS, "NUTREEK_OIDC_AUTO_CREATE": "true"}
+# What is compared, in parts that each start apps of their own, so they can run in any order or
+# apart. A shard is what one job of CI runs; without --shard all of them run, one after another.
+DATASETS = {"plain": (), "varied": ("--users", "2")}  # by name: the options of perf/gen
+SIGN_INS = {  # the parts whose apps have more ways to sign in: their name in what is printed, settings
+    "sign-ins": (", all sign-ins", EXTRAS),
+    "new-accounts": (", accounts from the provider", NEW_ACCOUNTS),
+}
+PHASES = (*DATASETS, *SIGN_INS, "pages", "account", "owner", "signed-out", "household", "food", "workout",
+          "shopping")
+# Balanced on the time each part takes; the first job does the other checks of CI too.
+SHARDS = {
+    "1": ("plain", "varied", "pages", "owner", "signed-out", "household", "new-accounts", "workout"),
+    "2": ("account",),
+    "3": ("food",),
+    "4": ("sign-ins", "shopping"),
+}
 # Tokens for the first account, a coach whose page never sleeps. It is the owner too.
 TOKENS = """
 UPDATE users SET keep_awake = 1, role = 'coach' WHERE id = {0};
@@ -3115,7 +3132,7 @@ def new_account_steps(lang, provider):
     yield "a new account, its email again, page", 200, lambda v: taken(v) and v.ask("/auth/oidc/link")
 
 
-def compare_server(today, work, args):
+def compare_server(today, work, args, phases):
     """The number of differences on the pages of the two apps as they are."""
     images = bool(args.go_image)
     source = work / "signed_out" / "nutreek.db"
@@ -3136,10 +3153,20 @@ def compare_server(today, work, args):
     # The server refuses a file of Go that was not backed up and migrated; Go goes on with it.
     subprocess.run(["cargo", "run", "--quiet", "--locked", "-p", "nutreek-store", "--example", "roundtrip",
                     "--", "adopt", str(source)], cwd=REPO / "rust", check=True)
+    # What a signed-in part asks, in each language; the others are told apart below.
+    signed_in = {
+        "signed-out": lambda lang: signed_out_steps(login, broken),
+        "household": lambda lang: household_steps(login, today),
+        "food": lambda lang: food_steps(login, today, lang),
+        "workout": lambda lang: workout_steps(login, today, lang),
+        "shopping": lambda lang: shopping_steps(login, lang),
+    }
     bad = count = 0
-    for name, extras in {"": {}, ", all sign-ins": EXTRAS, ", accounts from the provider": NEW_ACCOUNTS}.items():
+    for phase in phases:
+        name, extras = SIGN_INS.get(phase, ("", {}))
+        started, before = time.monotonic(), count
         servers = []
-        sinks = [Sink(images) for _ in range(2)] if extras is EXTRAS else [None, None]
+        sinks = [Sink(images) for _ in range(2)] if phase == "sign-ins" else [None, None]
         provider = Provider(images) if extras else None
         food_facts = OpenFoodFacts(images)
         ips = iter(range(1, 10_000))
@@ -3169,7 +3196,7 @@ def compare_server(today, work, args):
 
         try:
             for app, sink in zip(("go", "rust"), sinks):
-                data = work / f"signed-out-{app}-{len(extras)}"
+                data = work / f"{phase}-{app}"
                 data.mkdir()
                 shutil.copy(source, data / "nutreek.db")
                 if images:  # the containers do not run as this user
@@ -3186,48 +3213,45 @@ def compare_server(today, work, args):
                 provider.down = True
                 both("the provider is down", 401, lambda v: v.ask("/auth/oidc/start"), {"lang": "en"})
                 provider.down = False
-            if extras is NEW_ACCOUNTS:
+            if phase == "new-accounts":
                 for lang in ("it", "en"):
                     for what, want, ask in new_account_steps(lang, provider):
                         both(what, want, ask, {"lang": lang})
-                continue
-            pages = ["/", "/login", "/login/", "/register", "/register/"]
-            pages += ["/forgot", "/forgot/", "/forgot/sent", "/reset/x"] if extras else []
-            for path in pages:
-                want = 410 if path == "/reset/x" else 200
+            if phase in ("pages", "sign-ins"):
+                pages = ["/", "/login", "/login/", "/register", "/register/"]
+                pages += ["/forgot", "/forgot/", "/forgot/sent", "/reset/x"] if extras else []
+                for path in pages:
+                    want = 410 if path == "/reset/x" else 200
+                    for lang in ("it", "en"):
+                        for theme in THEMES:
+                            both(f"GET {path}", want, lambda v: v.ask(path), {"lang": lang, **theme})
+                    for wish in ("it-IT,it;q=0.9,en;q=0.5", "en-GB", "fr"):
+                        both(f"GET {path} for {wish}", want, lambda v: v.ask(path, **{"Accept-Language": wish}), {})
+            if phase in ("account", "sign-ins"):
                 for lang in ("it", "en"):
-                    for theme in THEMES:
-                        both(f"GET {path}", want, lambda v: v.ask(path), {"lang": lang, **theme})
-                for wish in ("it-IT,it;q=0.9,en;q=0.5", "en-GB", "fr"):
-                    both(f"GET {path} for {wish}", want, lambda v: v.ask(path, **{"Accept-Language": wish}), {})
-            for lang in ("it", "en"):
-                for what, want, ask in account_steps(lang, provider, today):
-                    both(what, want, ask, {"lang": lang})
-            if extras:
+                    for what, want, ask in account_steps(lang, provider, today):
+                        both(what, want, ask, {"lang": lang})
+            if phase == "sign-ins":
                 bad += compare_mails(*sinks)
-            else:
+            if phase == "owner":
                 mine = {"email": login[1], "password": login[2]}
                 for theme in THEMES:
                     both("an account with tokens", 200,
                          lambda v: v.post("/login", mine) and v.ask("/settings/account"), theme)
                     for path in ("/tu", "/settings/aspetto"):  # of the owner, a coach
                         both(f"{path} of the owner", 200, lambda v: v.post("/login", mine) and v.ask(path), theme)
+            if phase in signed_in:
                 for lang in ("it", "en"):
-                    for what, want, ask in signed_out_steps(login, broken):
-                        both(what, want, ask, {"lang": lang})
-                    for what, want, ask in household_steps(login, today):
-                        both(what, want, ask, {"lang": lang})
-                    for what, want, ask in food_steps(login, today, lang):
-                        both(what, want, ask, {"lang": lang})
-                    for what, want, ask in workout_steps(login, today, lang):
-                        both(what, want, ask, {"lang": lang})
-                    for what, want, ask in shopping_steps(login, lang):
+                    for what, want, ask in signed_in[phase](lang):
                         both(what, want, ask, {"lang": lang})
         finally:
             for server in servers:
                 server.stop()
             for helper in filter(None, [*sinks, provider, food_facts]):
                 helper.close()
+        if count == before:
+            fail(f"{phase}: nothing was compared")
+        print(f"{phase}: {count - before} answers compared in {time.monotonic() - started:.0f} s")
     print(f"the server: {count} answers compared, {bad} differences")
     return bad
 
@@ -3252,14 +3276,23 @@ def generate(file, today, *options):
 
 def run(args, work):
     today = the_day()
-    plain, varied = work / "plain.db", work / "varied.db"
-    logins = {plain: generate(plain, today), varied: generate(varied, today, "--users", "2")}
-    db = sqlite3.connect(varied)
-    db.executescript(VARIED)
-    db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    db.close()
-    bad = sum(compare_dataset(file.stem, file, users, today, work, args) for file, users in logins.items())
-    bad += compare_server(today, work, args)
+    shards = [args.shard] if args.shard else list(SHARDS)
+    phases = [phase for shard in shards for phase in SHARDS[shard]]
+    bad = 0
+    for name in (p for p in phases if p in DATASETS):
+        file = work / f"{name}.db"
+        users = generate(file, today, *DATASETS[name])
+        if name == "varied":
+            db = sqlite3.connect(file)
+            db.executescript(VARIED)
+            db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            db.close()
+        started = time.monotonic()
+        bad += compare_dataset(name, file, users, today, work, args)
+        print(f"{name}: {time.monotonic() - started:.0f} s")
+    server = [p for p in phases if p not in DATASETS]
+    if server:
+        bad += compare_server(today, work, args, server)
     return bad, today == the_day()
 
 
@@ -3267,10 +3300,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--go-image")
     parser.add_argument("--rust-image")
+    parser.add_argument("--shard", choices=SHARDS, help="compare this part only")
+    parser.add_argument("--list-shards", action="store_true", help="print the names of the parts, as JSON")
     args = parser.parse_args()
+    # A part in no shard would never run in CI.
+    if sorted(p for phases in SHARDS.values() for p in phases) != sorted(PHASES):
+        fail("the shards do not hold each part once")
+    if args.list_shards:
+        print(json.dumps(list(SHARDS)))
+        return
     if bool(args.go_image) != bool(args.rust_image):
         parser.error("give both images or none")
-    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)  # CI dates each line as it comes
     field = '<input name="csrf_token"{}>'
     if Page(field.format(""), False).tokens == Page(field.format(' value="x"'), False).tokens:
         fail("a form without its CSRF token would pass")
