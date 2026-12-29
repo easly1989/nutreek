@@ -1,0 +1,7 @@
+{# manual.js puts what a button carries in the form. #}
+{% if !items.is_empty() %}<ul class="suggest-list">{% for s in items %}
+  <li><button type="button" class="suggest-item" data-suggest data-desc="{{ s.description }}" data-qty="{% if let Some((q, _)) = s.quantity %}{{ q }}{% endif %}" data-unit="{% if let Some((_, unit)) = s.quantity %}{{ unit }}{% endif %}">
+    <span class="min-w-0 truncate">{% if !s.text.0.is_empty() %}<b>{{ s.text.0 }}</b>{% endif %}{{ s.text.1 }}</span>
+    <span class="shrink-0 text-muted text-[12.5px]">{% if let Some(q) = &s.quantity %}{{ self.quantity(q) }}{% if s.uses > 1 %} · {% endif %}{% endif %}{% if s.uses > 1 %}{{ self.uses(s.uses) }}{% endif %}</span>
+  </button></li>{% endfor %}
+</ul>{% endif %}

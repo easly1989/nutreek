@@ -11,6 +11,8 @@ jiff.workspace = true
 nutreek-domain.workspace = true
 regex = { version = "1", default-features = false, features = ["std", "unicode-gencat"] }
 rusqlite = { version = "0.44.0", features = ["bundled", "hooks"] }
+# What the undo of a merge keeps, which the session holds as text.
+serde = { version = "1", features = ["derive"] }
 sha2 = "0.11.3"
 tokio = { version = "1.55.0", features = ["rt"] }
 

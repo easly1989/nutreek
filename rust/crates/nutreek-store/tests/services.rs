@@ -334,6 +334,48 @@ fn undoing_a_merge_keeps_the_later_changes() {
     refused(&db, |tx| shopping_plan::undo_merge(tx, alice, 1, &undo));
 }
 
+/// Merges by hand stop where a correction does, and only pairs of the list are kept apart (DV-166,
+/// DV-167).
+#[test]
+fn what_a_list_takes_by_hand_has_an_end() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    let foil = |tx: &Write<'_>, n: usize, q: f64| {
+        shopping::add_item(tx, alice, 1, &format!("Foil {n}"), q, "g")
+    };
+    let [a, b, c] = db
+        .write_blocking(|tx| {
+            for (n, q) in [600_000.0, 400_000.0, 1.0].into_iter().enumerate() {
+                foil(tx, n, q)?;
+            }
+            let items = shopping::load(tx, alice, 1)?.user_items;
+            let new: Vec<_> = items.iter().rev().take(3).rev().collect();
+            Ok([0, 1, 2].map(|n: usize| RowKey::UserItem(new[n].id)))
+        })
+        .unwrap();
+    db.write_blocking(|tx| shopping_plan::merge(tx, alice, 1, a, b))
+        .unwrap();
+    refused(&db, |tx| shopping_plan::merge(tx, alice, 1, a, c));
+    refused(&db, |tx| {
+        shopping_plan::merge(tx, alice, 1, RowKey::Ingredient(5), a)
+    });
+    db.write_blocking(|tx| {
+        let before = shopping::load(tx, alice, 1)?.kept_apart;
+        for (x, y) in [(a, a), (a, b), (RowKey::Ingredient(99_999), c)] {
+            shopping::keep_apart(tx, alice, 1, x, y)?; // `b` is merged by now
+        }
+        assert_eq!(shopping::load(tx, alice, 1)?.kept_apart, before);
+        shopping::keep_apart(tx, alice, 1, c, a)?;
+        assert!(
+            shopping::load(tx, alice, 1)?
+                .kept_apart
+                .contains(&a.pair(c))
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
 /// DV-51: what was changed by hand stays when the list is worked out again, also by a merge.
 #[test]
 fn changes_by_hand_outlive_a_new_list() {

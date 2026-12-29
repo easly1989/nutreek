@@ -10,6 +10,7 @@ pub(crate) mod recovery;
 pub(crate) mod second_step;
 pub(crate) mod security;
 pub(crate) mod settings;
+pub(crate) mod shopping;
 pub(crate) mod sso;
 pub(crate) mod week;
 
@@ -124,6 +125,7 @@ impl Frame {
     pub fn section(&self) -> &'static str {
         match self.path.split('/').nth(1) {
             Some("") => "week",
+            Some("shopping-list") => "shopping",
             Some("settings" | "tu") => "you",
             _ => "",
         }

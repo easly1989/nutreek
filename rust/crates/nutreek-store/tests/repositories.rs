@@ -712,6 +712,12 @@ fn shopping_lists() {
 
         let id = |name| user_item(&full(), name).id;
         let (candles, pepper, salt) = (id("Candles"), id("Pepper"), id("Salt"));
+        // Too much for a row: an item of its own.
+        assert!(!shopping::add_item(
+            tx, alice, list, "Rice", 999_900.0, "g"
+        )?);
+        assert_eq!(row(rice).0, 200.0);
+        shopping::remove_item(tx, alice, id("Rice"))?;
         let grams = |q| Have::Some(q, "g".into());
         let pieces = |q| Have::Some(q, "pz".into());
         shopping::apply_at_home(
@@ -788,32 +794,14 @@ fn shopping_lists() {
         let order = full().order;
         assert_eq!((order.len(), order[&a], order[&c], order[&b]), (3, 0, 1, 2));
         // A pair is one, both ways; the order is of the text: "i10" comes before "i9".
-        shopping::keep_apart(
-            tx,
-            alice,
-            list,
-            RowKey::Ingredient(9),
-            RowKey::Ingredient(10),
-        )?;
-        shopping::keep_apart(
-            tx,
-            alice,
-            list,
-            RowKey::Ingredient(10),
-            RowKey::Ingredient(9),
-        )?;
-        assert_eq!(
-            number(
-                tx,
-                "SELECT count(*) FROM shopping_similar_dismissed WHERE key_a = 'i10' AND key_b = 'i9'"
-            ),
-            1
-        );
-        assert!(
-            full()
-                .kept_apart
-                .contains(&RowKey::Ingredient(9).pair(RowKey::Ingredient(10)))
-        );
+        let (nine, ten) = (RowKey::Ingredient(9), RowKey::Ingredient(10));
+        assert_eq!((nine.pair(ten), ten.pair(nine)), ((ten, nine), (ten, nine)));
+        for (x, y) in [(a, b), (b, a)] {
+            shopping::keep_apart(tx, alice, list, x, y)?;
+        }
+        let saved = "SELECT count(*) FROM shopping_similar_dismissed";
+        assert_eq!(number(tx, saved), 1);
+        assert!(full().kept_apart.contains(&b.pair(a)));
         for bad in [
             "",
             "i",

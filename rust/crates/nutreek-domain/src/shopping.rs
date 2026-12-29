@@ -1,7 +1,10 @@
 //! R-14 to R-17 of specs/shopping.md, and the total of R-26: the shopping list.
 
+use std::borrow::Borrow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
+
+use serde::{Deserialize, Serialize};
 
 use crate::float::go_int;
 use crate::household::Person;
@@ -105,7 +108,7 @@ pub fn merge_target(merges: &BTreeMap<i64, i64>, from: i64) -> i64 {
 
 /// What the user changed by hand of a row of the meals. It stays when the list is worked out again
 /// (DV-51).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, Serialize)]
 pub struct ByHand {
     /// The row less what the meals need: corrections, what is at home, and `typed`.
     pub change: f64,
@@ -264,33 +267,38 @@ pub fn manual_pieces(text: &str) -> Option<i64> {
 }
 
 /// By name, then id. In the user's own order the rows that have a place come first.
-pub fn sort(rows: &mut [Row], placed: Option<&HashMap<RowKey, i64>>) {
+pub fn sort<R: Borrow<Row>>(rows: &mut [R], placed: Option<&HashMap<RowKey, i64>>) {
     rows.sort_by_cached_key(|r| {
+        let r: &Row = r.borrow();
         let place = placed.and_then(|p| p.get(&r.key).copied());
         (place.is_none(), place, lower(&r.name), r.id)
     });
 }
 
 /// The rows by category, in the order of the categories; those without one last.
-pub fn by_category<'a>(
-    rows: impl IntoIterator<Item = &'a Row>,
-) -> Vec<(Option<&'a str>, Vec<&'a Row>)> {
+pub fn by_category<'a, R: Borrow<Row>>(
+    rows: impl IntoIterator<Item = &'a R>,
+) -> Vec<(Option<&'a str>, Vec<&'a R>)> {
     let mut rows: Vec<_> = rows.into_iter().collect();
     rows.sort_by_key(|r| {
-        let category = r.category.as_ref();
+        let row: &'a Row = (*r).borrow();
+        let category = row.category.as_ref();
         (
             category.is_none(),
             category.map(|(name, place)| (*place, name)),
         )
     });
-    let name = |r: &&'a Row| r.category.as_ref().map(|c| c.0.as_str());
+    let name = |r: &&'a R| {
+        let row: &'a Row = (*r).borrow();
+        row.category.as_ref().map(|c| c.0.as_str())
+    };
     let groups = rows.chunk_by(|a, b| name(a) == name(b));
     groups.map(|rows| (name(&rows[0]), rows.to_vec())).collect()
 }
 
 /// The rows in the cart, those that count, and the first in percent of the second.
-pub fn progress(rows: &[Row]) -> (usize, usize, usize) {
-    let counted = rows.iter().filter(|r| !r.ignored);
+pub fn progress<R: Borrow<Row>>(rows: &[R]) -> (usize, usize, usize) {
+    let counted = rows.iter().map(R::borrow).filter(|r| !r.ignored);
     let total = counted.clone().count();
     let done = counted.filter(|r| r.checked).count();
     (done, total, (done * 100).checked_div(total).unwrap_or(0))
@@ -399,15 +407,15 @@ pub struct Similar {
 /// The pairs to offer among the rows to buy, a row in one pair at most. `apart` are the pairs the
 /// user keeps apart (`RowKey::pair`); `usage` says how many rows of the plan use an ingredient: the
 /// more used one is kept.
-pub fn similar_rows(
-    rows: &[Row],
+pub fn similar_rows<R: Borrow<Row>>(
+    rows: &[R],
     apart: &HashSet<(RowKey, RowKey)>,
     usage: &HashMap<i64, i64>,
 ) -> Vec<Similar> {
     if rows.len() > MAX_COMPARED {
         return Vec::new();
     }
-    let tokens: Vec<_> = rows.iter().map(|r| tokens(&r.name)).collect();
+    let tokens: Vec<_> = rows.iter().map(|r| tokens(&r.borrow().name)).collect();
     let mut used = HashSet::new();
     let mut out = Vec::new();
     for i in 0..rows.len() {
@@ -415,7 +423,7 @@ pub fn similar_rows(
             continue;
         }
         let pair = (i + 1..rows.len()).find_map(|j| {
-            let (a, b) = (&rows[i], &rows[j]);
+            let (a, b): (&Row, &Row) = (rows[i].borrow(), rows[j].borrow());
             if used.contains(&j)
                 || apart.contains(&RowKey::pair(a.key, b.key))
                 || !similar_tokens(&tokens[i], &tokens[j])

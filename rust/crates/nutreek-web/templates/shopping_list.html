@@ -1,0 +1,118 @@
+{# internal/web/templates/pages/shopping_list.html; the list itself is in shop_list.html. #}
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}{{ f.t("shopping.title") }} — Nutreek{% endblock %}
+{% block page_width %}max-w-6xl xl:max-w-[1800px]{% endblock %}
+{% block content %}
+{% let weeks = list.weeks.to_string() %}
+<div class="flex flex-col gap-4 lg:gap-[18px] no-print">
+  <header class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+    <div class="min-w-0 max-w-[34rem]">
+      <h1 class="h1">{{ f.t("shopping.title") }}</h1>
+      <p class="text-muted mt-0.5">{% if list.weeks > 1 %}{{ f.t1("shopping.intro_weeks", "Weeks", weeks) }}{% else %}{{ f.t("shopping.intro_week") }}{% endif %}</p>
+    </div>
+    <div class="flex items-center gap-2 shrink-0 max-lg:ml-auto">
+      {% if !check && !(self.rows().is_empty() && self.section(true).is_empty()) %}<a href="/shopping-list?week={{ list.monday }}&weeks={{ weeks }}&check=1" class="btn-secondary" title="{{ f.t("shopping.precheck_title") }}">{{ f.t("shopping.precheck") }}</a>{% endif %}
+      {# On a wide screen the search and the "+" are here; on a phone they are the dock at the bottom. #}
+      {% if !check %}<label class="shop-search max-lg:hidden w-56">{% call ui::icon_sm("i-search") %}{% endcall %}<input type="search" data-shop-search placeholder="{{ f.t("shopping.search") }}" aria-label="{{ f.t("shopping.search") }}" autocomplete="off" enterkeyhint="search"></label>{% endif %}
+      <button type="button" class="btn-secondary btn-icon max-lg:hidden" data-sheet="shop-add" aria-label="{{ f.t("shopping.add_label") }}" title="{{ f.t("shopping.add_label") }}">{% call ui::icon("i-plus") %}{% endcall %}</button>
+      <div class="relative">
+        <button type="button" class="btn-secondary btn-icon" data-popover="shop-menu" aria-expanded="false" aria-controls="shop-menu" aria-label="{{ f.t("shopping.more") }}" title="{{ f.t("shopping.more") }}">{% call ui::icon("i-dots") %}{% endcall %}</button>
+        <div id="shop-menu" class="menu-panel hidden absolute right-0 top-full mt-1 w-60 z-20 p-1.5 flex flex-col">
+          <a href="/?start={{ list.monday }}" class="nav-link">{% call ui::icon("i-week") %}{% endcall %}{{ f.t("shopping.go_to_week") }}</a>
+          <form method="post" action="/shopping-list/generate?week={{ list.monday }}&weeks={{ weeks }}">
+            <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+            <button class="nav-link w-full">{% call ui::icon("i-refresh") %}{% endcall %}{{ f.t("shopping.regenerate") }}</button>
+          </form>
+          {% if !past.is_empty() %}<button type="button" class="nav-link w-full" data-menu-close data-open-sheet="shop-sheet-copy">{% call ui::icon("i-copy") %}{% endcall %}{{ f.t("shopping.copy_title") }}</button>{% endif %}
+          {# awake.js shows it where the browser can keep the screen on, and flips it after the save. #}
+          <form method="post" action="/settings/keep-awake" hx-post="/settings/keep-awake" hx-swap="none" class="hidden" data-awake-menu>
+            <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+            <input type="hidden" name="keep_awake" value="{% if f.keep_awake %}0{% else %}1{% endif %}">
+            <button class="nav-link w-full" role="switch" aria-checked="{{ f.keep_awake }}">{% call ui::icon("i-sun") %}{% endcall %}<span class="grow text-left">{{ f.t("settings.awake.label") }}<span data-awake-status data-held="{{ f.t("settings.awake.held") }}" data-denied="{{ f.t("settings.awake.denied") }}" data-released="{{ f.t("settings.awake.released") }}" class="block text-[12px] font-normal text-muted" aria-live="polite"></span></span><span class="text-accent{% if !f.keep_awake %} invisible{% endif %}" data-awake-mark>{% call ui::icon_sm("i-check") %}{% endcall %}</span></button>
+          </form>
+          <button type="button" class="nav-link w-full" onclick="window.print()">{% call ui::icon("i-printer") %}{% endcall %}{{ f.t("shopping.print") }}</button>
+        </div>
+        {% if !past.is_empty() %}{% include "shop_copy.html" %}{% endif %}
+      </div>
+    </div>
+  </header>
+
+  <div class="flex flex-wrap items-center gap-2">
+    <div class="inline-flex rounded-[10px] border border-border bg-surface overflow-hidden">
+      <a href="/shopping-list?week={{ self.week(-1) }}" class="w-9 h-9 grid place-items-center text-muted hover:bg-surface-2" aria-label="{{ f.t("shopping.prev_week") }}" title="{{ f.t("shopping.prev_week") }}">{% call ui::icon("i-chevron-left") %}{% endcall %}</a>
+      <span class="h-9 px-3 grid place-items-center border-x border-border text-[13px] font-semibold">{{ self.range(list) }}</span>
+      <a href="/shopping-list?week={{ self.week(1) }}" class="w-9 h-9 grid place-items-center text-muted hover:bg-surface-2" aria-label="{{ f.t("shopping.next_week") }}" title="{{ f.t("shopping.next_week") }}">{% call ui::icon("i-chevron-right") %}{% endcall %}</a>
+    </div>
+    <nav class="segmented" aria-label="{{ f.t("shopping.weeks_nav") }}">
+      {% for n in 1..=4_i64 %}
+      <a href="/shopping-list?week={{ list.monday }}&weeks={{ n }}"{% if n == list.weeks %} aria-current="page"{% endif %}>{% if n == 1 %}{{ f.t("shopping.one_week") }}{% else %}{{ n }}{% endif %}</a>
+      {% endfor %}
+    </nav>
+  </div>
+
+  {% if list.weeks > 1 %}
+  <p class="rounded-xl bg-warn-bg text-warn-fg px-4 py-2.5">{{ f.t1("shopping.multi_week_warning", "Weeks", weeks) }}</p>
+  {% endif %}
+
+  {# On a phone the last row and the sections end above the dock: scrolled to the bottom nothing hides under it. #}
+  <div class="flex flex-col gap-3 max-w-3xl lg:max-w-none [overflow-anchor:none] max-lg:pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]">
+    {% include "shop_list.html" %}
+
+    <p class="px-1 text-[12.5px] text-muted">{{ f.t("shopping.category_note") }}</p>
+  </div>
+
+</div>
+
+{# shop_queue.js shows it when a change could not be sent yet. Go takes data-one for an event handler ("on...") and writes a script string, quotes included: kept. #}
+<p data-shop-sync hidden role="status" data-one="{{ f.t("shopping.sync_one")|js }}" data-many="{{ f.t("shopping.sync_many") }}" data-auth="{{ f.t("shopping.sync_auth") }}" class="no-print fixed z-30 left-1/2 -translate-x-1/2 bottom-[calc(8.25rem+env(safe-area-inset-bottom,0px))] lg:bottom-6 max-w-[calc(100vw-2rem)] rounded-full bg-[#1f2328] text-white px-4 py-2 text-[12.5px] shadow-lg"></p>
+
+{% if !check %}
+<div class="shop-dock lg:hidden no-print fixed z-20 inset-x-3 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] flex items-center gap-2 p-2 rounded-2xl bg-surface border border-border shadow-lg">
+  <label class="shop-search grow min-w-0">{% call ui::icon_sm("i-search") %}{% endcall %}<input type="search" data-shop-search placeholder="{{ f.t("shopping.search") }}" aria-label="{{ f.t("shopping.search") }}" autocomplete="off" enterkeyhint="search"></label>
+  <button type="button" class="btn-primary btn-icon shrink-0" data-sheet="shop-add" aria-label="{{ f.t("shopping.add_label") }}" title="{{ f.t("shopping.add_label") }}">{% call ui::icon("i-plus") %}{% endcall %}</button>
+</div>
+{% endif %}
+
+<dialog id="shop-add" data-modal class="dialog-panel no-print" aria-label="{{ f.t("shopping.add_label") }}">
+  <div class="flex items-center gap-3 pl-5 pr-4 pt-4 pb-3">
+    <h2 class="grow text-[17px] font-bold">{{ f.t("shopping.add_label") }}</h2>
+    <button type="button" data-modal-close class="btn-secondary btn-icon" aria-label="{{ f.t("common.close") }}">{% call ui::icon("i-close") %}{% endcall %}</button>
+  </div>
+  <form method="post" action="/shopping-list/{{ list.id }}/user-items"
+        hx-post="/shopping-list/{{ list.id }}/user-items" hx-target="#shop-list" hx-select="#shop-list" hx-swap="outerHTML"
+        hx-disabled-elt="find button" data-reset-on-success data-close-dialog
+        class="flex flex-col gap-3 px-5 pb-5">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <input type="hidden" name="week" value="{{ list.monday }}">
+    <input type="hidden" name="weeks" value="{{ weeks }}">
+    <div class="relative min-w-0">
+      <input id="ui-desc" name="description" data-reset-focus data-suggest-field required maxlength="200" autocomplete="off" class="field w-full" placeholder="{{ f.t("shopping.add_placeholder") }}" aria-label="{{ f.t("shopping.add_label") }}"
+             hx-get="/shopping-list/suggest" hx-trigger="input changed delay:200ms" hx-target="#shop-suggest" hx-swap="innerHTML" hx-select="unset" hx-sync="this:replace" hx-disabled-elt="unset">
+      <div id="shop-suggest" class="suggest-panel empty:hidden" aria-live="polite"></div>
+    </div>
+    <div class="flex items-center gap-2">
+      <input name="quantity" inputmode="decimal" maxlength="10" class="field min-w-0 flex-1 tabular-nums" placeholder="{{ f.t("shopping.quantity") }} ({{ f.t("shopping.optional") }})" aria-label="{{ f.t("shopping.quantity") }}">
+      <select name="unit" class="field w-auto" aria-label="{{ f.t("shopping.unit") }}">
+        <option value="g">g</option>
+        <option value="ml">ml</option>
+        <option value="pz">{{ f.t("shopping.unit_pieces") }}</option>
+      </select>
+    </div>
+    <p class="text-[12.5px] text-muted">{{ f.t("shopping.add_note") }}</p>
+    <div class="flex items-center justify-end gap-2 pt-1">
+      <button type="button" data-modal-close class="btn-secondary">{{ f.t("common.cancel") }}</button>
+      <button class="btn-primary">{{ f.t("shopping.add") }}</button>
+    </div>
+  </form>
+</dialog>
+
+{# The printed sheet: black on white only, two columns, one box per item. #}
+<div class="only-print shop-print">
+  <h1>{{ f.t("shopping.title") }}</h1>
+  <p>{% if list.weeks > 1 %}{{ f.t1("shopping.print_weeks", "Weeks", weeks) }}{% endif %}{{ self.range(list) }} · {{ self.count("shopping.print_items", progress.1) }}</p>
+  <div class="shop-print-cols">
+    {% for r in self.counted() %}<div class="shop-print-line"><i></i><span>{{ r.row.name }}</span><b>{{ self.quantity(r) }}</b></div>{% endfor %}
+  </div>
+</div>
+{% endblock %}

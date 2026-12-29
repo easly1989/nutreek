@@ -1,0 +1,98 @@
+{# A row of the list, `r`: of an ingredient of the meals, or added by hand. A tap puts it in the cart or
+   takes it out. The menu opens the editor, a panel on the row or a sheet on a phone (sheet.js,
+   picker.js). #}
+{% let path = r.path() %}{% let tag = r.tag() %}{% let by_hand = r.by_hand() %}{% let name = &r.row.name %}
+<li class="swipe-row{% if r.row.ignored %} is-ignored{% endif %}" data-id="{{ r.row.key }}" data-cat="{{ r.category() }}" data-csrf="{{ f.csrf }}" data-swipe-ignore="{{ path }}/ignore?week={{ list.monday }}&weeks={{ list.weeks }}"{% if by_hand %} data-swipe-delete="{{ path }}/delete?week={{ list.monday }}&weeks={{ list.weeks }}"{% endif %}>
+  {# What a swipe shows behind the row (swipe.js): right ignores, left deletes. #}
+  <span class="swipe-bg swipe-bg-l" aria-hidden="true">{% call ui::icon_sm("i-ban") %}{% endcall %}{% if r.row.ignored %}{{ f.t("shopping.restore") }}{% else %}{{ f.t("shopping.ignore") }}{% endif %}</span>
+  {% if by_hand %}<span class="swipe-bg swipe-bg-r" aria-hidden="true">{{ f.t("shopping.delete") }}{% call ui::icon_sm("i-trash") %}{% endcall %}</span>{% endif %}
+  <div class="swipe-fg flex items-center pr-2 bg-surface">
+  {# In the user's own order: a grip to drag by and, once "Reorder" is on, the arrows (reorder.js). #}
+  {% if r.movable %}<span data-shop-grip class="grid place-items-center w-6 h-9 shrink-0 text-muted cursor-grab touch-none ml-1" aria-hidden="true"><svg class="w-4 h-4" fill="currentColor" aria-hidden="true"><use href="#i-grip"/></svg></span>
+  <span data-move-btns class="hidden items-center shrink-0"><button type="button" data-move="up" class="icon-action" aria-label="{{ f.t("shopping.move_up") }}"><span class="inline-flex rotate-180">{% call ui::icon_sm("i-chevron-down") %}{% endcall %}</span></button><button type="button" data-move="down" class="icon-action" aria-label="{{ f.t("shopping.move_down") }}">{% call ui::icon_sm("i-chevron-down") %}{% endcall %}</button></span>{% endif %}
+  <form method="post" action="{{ path }}/toggle?week={{ list.monday }}&weeks={{ list.weeks }}" data-shop-check="{% if by_hand %}user-items{% else %}items{% endif %}" data-id="{{ r.row.id }}"
+        hx-post="{{ path }}/toggle?week={{ list.monday }}&weeks={{ list.weeks }}"
+        hx-target="#shop-list" hx-select="#shop-list" hx-swap="outerHTML" class="grow min-w-0">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <button id="{% if by_hand %}shop-user-{% else %}shop-item-{% endif %}{{ r.row.id }}" class="shop-item" aria-pressed="{{ r.row.checked }}">
+      <span class="shop-box" aria-hidden="true">{% if r.row.checked %}{% call ui::icon_sm("i-check") %}{% endcall %}{% endif %}</span>
+      <span class="shop-name">{% if r.row.ignored %}<span class="sr-only">{{ f.t("shopping.ignored") }}</span>{% endif %}<span class="shop-nm block"><span data-shop-name>{{ name }}{% if let Some(brand) = &r.brand %} <span class="text-[12.5px] text-muted">{{ brand }}</span>{% endif %}</span>
+        {%- if by_hand %}<span class="inline-block align-[-2px] ml-1 text-muted" title="{{ f.t("shopping.by_hand") }}">{% call ui::icon_sm("i-user") %}{% endcall %}<span class="sr-only">{{ f.t("shopping.by_hand") }}</span></span>{% endif %}
+        {%- if r.duplicate %} <span class="chip chip-warn ml-1" title="{{ f.t("shopping.duplicate_title") }}">{{ f.t("shopping.duplicate") }}</span>{% endif %}</span>
+        {%- if r.shows_category %}<span class="block text-[12.5px] text-muted">{% if r.category().is_empty() %}{{ f.t("shopping.other") }}{% else %}{{ r.category() }}{% endif %}</span>{% endif %}</span>
+      {% if !by_hand %}<span class="flex flex-col items-end shrink-0">{% endif -%}
+      <span class="shop-qty"><span class="shop-pc">{% if let Some(n) = &r.pieces %}<b>{{ self.pieces(n) }}</b>{% endif %}</span><span class="shop-gr"{% if !r.amount().is_empty() %} title="{{ r.amount() }}"{% endif %}>{% if by_hand %}{{ r.amount() }}{% else %}{{ self.grams(r) }}{% endif %}</span></span>
+      {%- if let Some(p) = &r.price %}<span class="shop-price" title="{{ p.shop }}"><b>{{ self.money(p.cents, p.currency) }}</b>{% if p.packs > 1 %}<small>{{ self.packs(p) }}</small>{% endif %}{% if !p.available %}<small class="shop-out">{{ f.t("shopping.prices.unavailable") }}</small>{% endif %}</span>{% endif %}
+      {%- if !by_hand %}</span>{% endif %}
+    </button>
+  </form>
+  <details id="shop-sheet-{{ tag }}" class="relative shrink-0" data-sheet>
+    <summary class="hidden"></summary>
+    {% let action = r.editor_path() %}{% let editor = r.editor() %}
+    <form method="post" action="{{ action }}?week={{ list.monday }}&weeks={{ list.weeks }}"
+          hx-post="{{ action }}?week={{ list.monday }}&weeks={{ list.weeks }}" hx-target="#shop-list" hx-select="#shop-list" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]"
+          class="sheet-panel"{% if let Some(w) = r.piece_weight() %} data-unit-weight="{{ w }}"{% endif %}>
+      <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+      <div class="flex items-center justify-between gap-2"><h3 class="font-bold{% if !by_hand %} truncate{% endif %}">{% if by_hand %}{{ f.t("shopping.edit_item_title") }}{% else %}{{ name }}{% endif %}</h3><button type="button" class="icon-action" data-sheet-close aria-label="{{ f.t("common.close") }}">{% call ui::icon("i-close") %}{% endcall %}</button></div>
+      {% if by_hand %}
+      <div><label class="block text-[12.5px] font-semibold text-muted mb-1" for="ui-name-{{ r.row.id }}">{{ f.t("shopping.item_name") }}</label><input id="ui-name-{{ r.row.id }}" name="description" required maxlength="200" value="{{ name }}" class="field"></div>
+      {% endif %}
+      {% if r.is_text() %}
+      <div><label class="block text-[12.5px] font-semibold text-muted mb-1" for="ui-qt-{{ r.row.id }}">{{ f.t("shopping.quantity") }}</label><input id="ui-qt-{{ r.row.id }}" name="quantity_text" maxlength="200" value="{{ r.text }}" class="field sheet-qty"></div>
+      {% else %}
+      <div class="flex items-center gap-2">
+        <input name="quantity" inputmode="decimal" maxlength="10"{% if by_hand %} placeholder="{{ f.t("shopping.quantity") }}"{% else %} required{% endif %}{% if !by_hand || editor.0 != 0.0 %} value="{{ self.dec(editor.0) }}"{% endif %} class="field sheet-qty" aria-label="{{ f.t("shopping.quantity") }}">
+        <span class="segmented" role="radiogroup" aria-label="{{ f.t("shopping.unit") }}">
+          {% for unit in r.units() %}
+          <label><input type="radio" name="qty_unit" value="{{ unit }}"{% if unit == editor.1 %} checked{% endif %}>{{ self.unit(unit) }}</label>
+          {% endfor %}
+        </span>
+      </div>
+      {% endif %}
+      {% if let Some(w) = r.piece_weight() %}<p class="text-[12.5px] text-muted">{{ self.piece_hint(w, r) }}</p>{% endif %}
+      <div class="flex justify-end gap-2"><button type="button" class="btn-secondary" data-sheet-close>{{ f.t("common.cancel") }}</button><button class="btn-primary" type="submit">{{ f.t("shopping.save") }}</button></div>
+    </form>
+  </details>
+  <div class="shop-menu relative shrink-0">
+    <button type="button" class="icon-action" data-popover="shop-menu-{{ tag }}" aria-expanded="false" aria-controls="shop-menu-{{ tag }}" aria-label="{{ f.t1("shopping.item_actions", "Name", name) }}" title="{{ f.t("shopping.item_actions_title") }}">{% call ui::icon("i-dots") %}{% endcall %}</button>
+    <div id="shop-menu-{{ tag }}" class="menu-panel hidden absolute right-0 top-full mt-1 w-56 z-20 p-1.5 flex flex-col">
+      <button type="button" class="nav-link w-full" data-menu-close data-open-sheet="shop-sheet-{{ tag }}">{% if by_hand %}{{ f.t("shopping.edit_item_title") }}{% else %}{{ f.t("shopping.edit_qty_title") }}{% endif %}</button>
+      <form method="post" action="{{ path }}/ignore?week={{ list.monday }}&weeks={{ list.weeks }}" hx-post="{{ path }}/ignore?week={{ list.monday }}&weeks={{ list.weeks }}" hx-target="#shop-list" hx-select="#shop-list" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+        <button class="nav-link w-full">{% if r.row.ignored %}{{ f.t("shopping.restore") }}{% else %}{{ f.t("shopping.ignore") }}{% endif %}</button>
+      </form>
+      {% if by_hand %}
+      <hr class="my-1 border-border">
+      <form method="post" action="{{ path }}/delete?week={{ list.monday }}&weeks={{ list.weeks }}" hx-post="{{ path }}/delete?week={{ list.monday }}&weeks={{ list.weeks }}" hx-target="#shop-list" hx-select="#shop-list" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+        <button class="nav-link w-full text-danger">{% call ui::icon("i-trash") %}{% endcall %}{{ f.t("shopping.remove_title") }}</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  </div>
+  {% if let Some(s) = &r.similar %}
+  {# `relative`, here and below: over the hidden layers of the swipe, which would take the clicks (DV-169). #}
+  <div class="relative flex flex-wrap items-center gap-2 px-4 py-2.5 bg-warn-bg text-warn-fg text-[12.5px]" data-similar>
+    <span class="grow min-w-0 basis-full sm:basis-72">{{ f.t1("shopping.similar", "Name", s.other) }}: {{ self.num(s.quantities.0) }} + {{ self.num(s.quantities.1) }} = <b>{{ self.num(s.sum()) }}</b> {{ self.unit(s.unit) }}</span>
+    {% for o in s.options %}
+    <form method="post" action="/shopping-list/{{ list.id }}/merge?week={{ list.monday }}&weeks={{ list.weeks }}" hx-post="/shopping-list/{{ list.id }}/merge?week={{ list.monday }}&weeks={{ list.weeks }}" hx-target="#shop-list" hx-select="#shop-list" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="csrf_token" value="{{ f.csrf }}"><input type="hidden" name="keep" value="{{ o.keep }}"><input type="hidden" name="drop" value="{{ o.drop }}">
+      <button class="btn {% if o.proposed %}btn-primary{% else %}btn-secondary{% endif %} h-7 px-2.5 text-[12.5px]">{% if let Some(name) = &o.name %}{{ f.t1("shopping.merge_into", "Name", name) }}{% else %}{{ f.t("shopping.merge") }}{% endif %}</button>
+    </form>
+    {% endfor %}
+    <form method="post" action="/shopping-list/{{ list.id }}/similar/dismiss?week={{ list.monday }}&weeks={{ list.weeks }}" hx-post="/shopping-list/{{ list.id }}/similar/dismiss?week={{ list.monday }}&weeks={{ list.weeks }}" hx-target="#shop-list" hx-select="#shop-list" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="csrf_token" value="{{ f.csrf }}"><input type="hidden" name="a" value="{{ s.pair.0 }}"><input type="hidden" name="b" value="{{ s.pair.1 }}">
+      <button class="btn btn-secondary h-7 px-2.5 text-[12.5px]">{{ f.t("shopping.keep_apart") }}</button>
+    </form>
+  </div>
+  {% endif %}
+  {% if !r.shares.is_empty() %}
+  <details data-similar class="relative group px-4 pb-2 pl-[3.25rem] text-[13px]">
+    <summary class="inline-flex items-center gap-1 min-h-6 cursor-pointer list-none text-muted font-semibold italic [&::-webkit-details-marker]:hidden">{{ f.t("household.shopping.detail") }}<span class="transition-transform group-open:rotate-180" aria-hidden="true">{% call ui::icon_sm("i-chevron-down") %}{% endcall %}</span></summary>
+    <ul class="mt-1 flex flex-col gap-1">
+      {% for p in r.shares %}<li class="flex items-center gap-2" style="--hh-c:var(--hh{{ p.color }})"><span class="hh-dot" aria-hidden="true"></span><span class="grow truncate">{{ p.name }}</span><span class="tabular-nums font-semibold">{{ self.num(p.quantity) }} {{ p.unit }}</span></li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</li>

@@ -1,0 +1,45 @@
+{# The check before shopping: every row gets "Have it", "Some" or "Need it". precheck.js shows the
+   quantity of "Some". #}
+<form method="post" action="/shopping-list/{{ list.id }}/precheck?week={{ list.monday }}&weeks={{ list.weeks }}" class="flex flex-col gap-3" data-precheck>
+  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+  <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl bg-warn-bg text-warn-fg px-4 py-3">
+    <div class="min-w-0"><b>{{ f.t("shopping.precheck_title") }}</b><p class="text-[12.5px]">{{ f.t("shopping.precheck_hint") }}</p></div>
+    <div class="flex items-center gap-2">
+      <a href="/shopping-list?week={{ list.monday }}&weeks={{ list.weeks }}" class="btn-secondary h-8 px-2.5 text-[12.5px]">{{ f.t("common.cancel") }}</a>
+      <button class="btn-primary h-8 px-3 text-[12.5px]">{{ f.t("shopping.precheck_done") }}</button>
+    </div>
+  </div>
+  <div class="card overflow-hidden">
+    <ul>
+      {% for r in self.rows().into_iter().chain(self.section(true)) %}{% let k = r.row.key %}
+      <li class="pc-row px-4 py-2.5 border-t border-border first:border-t-0">
+        <input type="hidden" name="row" value="{{ k }}">
+        <div class="flex items-center gap-3">
+          <div class="grow min-w-0">
+            <div class="font-medium truncate">{{ r.row.name }}</div>
+            <div class="text-[12.5px] text-muted tabular-nums">{{ self.quantity(r) }}</div>
+          </div>
+          <span class="segmented pc-seg shrink-0" role="radiogroup" aria-label="{{ r.row.name }}">
+            <label><input type="radio" name="st-{{ k }}" value="have"{% if r.row.ignored %} checked{% endif %}>{{ f.t("shopping.pc_have") }}</label>
+            <label><input type="radio" name="st-{{ k }}" value="some"{% if r.by_hand() && r.editor().0 == 0.0 %} disabled{% endif %}>{{ f.t("shopping.pc_some") }}</label>
+            <label><input type="radio" name="st-{{ k }}" value="need"{% if !r.row.ignored %} checked{% endif %}>{{ f.t("shopping.pc_need") }}</label>
+          </span>
+        </div>
+        <div class="pc-have hidden items-center gap-2 pt-2 text-[12.5px]">
+          <label class="text-muted" for="have-{{ k }}">{{ f.t("shopping.pc_have_label") }}</label>
+          <input id="have-{{ k }}" name="have-{{ k }}" inputmode="decimal" maxlength="10" class="field w-24 text-right tabular-nums" disabled>
+          {% if r.by_hand() %}
+          <input type="hidden" name="unit-{{ k }}" value="{{ r.editor().1 }}" disabled>
+          <span class="text-muted">{{ self.unit(r.editor().1) }}</span>
+          {% else %}
+          <select name="unit-{{ k }}" class="field w-auto" aria-label="{{ f.t("shopping.unit") }}" disabled>
+            <option value="{{ r.unit() }}"{% if !r.in_pieces() %} selected{% endif %}>{{ r.unit() }}</option>
+            {% if r.piece_weight().is_some() %}<option value="pz"{% if r.in_pieces() %} selected{% endif %}>{{ f.t("shopping.unit_pieces") }}</option>{% endif %}
+          </select>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</form>
