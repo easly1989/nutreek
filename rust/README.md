@@ -36,6 +36,7 @@ Flags: `-healthcheck`, `-version` and `--allow-unreadable-sealed`, which starts 
 ```bash
 cd rust && cargo test                 # NUTREEK_VECTORS=<dir> for a bigger set of oracle/gen
 python3 rust/compare.py               # the same pages from Go and from Rust, compared
+python3 rust/compare.py --shard 2     # one of the parts CI runs side by side (SHARDS in the script)
 python3 rust/roundtrip.py             # a database written by Go, then Rust, then Go
 node rust/a11y/check.mjs <address>    # axe on the pages of a server with an empty database (after `npm ci`)
 ```
