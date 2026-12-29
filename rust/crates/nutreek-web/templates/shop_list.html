@@ -1,0 +1,103 @@
+{# The list: the page draws it, and its refresh (shop_queue.js) asks for it alone. #}
+{% import "ui.html" as ui %}
+{% let (done, total, percent) = progress %}
+<div id="shop-list" class="flex flex-col gap-3">
+  {% if merged %}
+  {# After a merge, for some seconds (`toast-undo` in input.css); it can be undone for three minutes. #}
+  <div class="toast-undo print:hidden fixed z-40 inset-x-4 bottom-[calc(8.5rem+env(safe-area-inset-bottom,0px))] lg:inset-x-auto lg:right-6 lg:bottom-6 lg:w-[360px] flex items-center justify-between gap-3 rounded-xl bg-[#1f2328] text-white px-4 py-3 shadow-lg" role="status">
+    <span>{{ f.t("shopping.merged") }}</span>
+    <form method="post" action="/shopping-list/{{ list.id }}/merge/undo?week={{ list.monday }}&weeks={{ list.weeks }}" hx-post="/shopping-list/{{ list.id }}/merge/undo?week={{ list.monday }}&weeks={{ list.weeks }}" hx-target="#shop-list" hx-select="#shop-list" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+      <button class="font-bold text-[#5fbf8c]">{{ f.t("shopping.undo") }}</button>
+    </form>
+  </div>
+  {% endif %}
+  {% if check %}
+  {% include "shop_precheck.html" %}
+  {% else if !lines.is_empty() %}
+  {% if *total > 0 %}
+  {# shop_progress.js animates the bar when the items in the cart change. It reads the numbers from the
+     progressbar: htmx keeps the old attributes of a swapped element that has an id until it settles. #}
+  <div id="shop-progress" class="flex flex-col gap-2 relative">
+    <div class="flex items-baseline gap-1">
+      <b class="tabular-nums">{{ self.fill2("shopping.progress", ("Done", done), ("Total", total)) }}</b><span class="text-muted">{{ f.t("shopping.in_cart") }}</span>
+      <span class="ml-auto text-[12.5px] text-muted tabular-nums">{{ percent }}%</span>
+    </div>
+    <div class="relative h-1.5 rounded-full bg-track overflow-hidden" role="progressbar" data-list="{{ list.id }}" aria-label="{{ f.t("shopping.progress_label") }}" aria-valuemin="0" aria-valuemax="{{ total }}" aria-valuenow="{{ done }}">
+      <span data-progress-fill class="block h-full bg-accent" style="clip-path: inset(0 {{ 100 - percent }}% 0 0 round 9999px)"></span>
+    </div>
+    {% if done == total %}<p data-progress-done class="flex items-center gap-1.5 text-[13px] font-bold text-accent">{% call ui::icon_sm("i-check") %}{% endcall %}{{ f.t("shopping.complete") }}</p>{% endif %}
+  </div>
+  {% endif %}
+
+  {% let grouping = self.grouping_name() %}
+  <form method="post" action="/shopping-list/grouping?week={{ list.monday }}&weeks={{ list.weeks }}" hx-post="/shopping-list/grouping?week={{ list.monday }}&weeks={{ list.weeks }}" hx-trigger="change" hx-target="#shop-list" hx-select="#shop-list" hx-swap="outerHTML" class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <span class="text-[12.5px] font-semibold text-muted">{{ f.t("shopping.group_by") }}</span>
+    <span class="segmented" role="radiogroup" aria-label="{{ f.t("shopping.group_by") }}">
+      {% for (value, label) in [("none", "shopping.group_none"), ("category", "shopping.group_category"), ("custom", "shopping.group_custom")] %}
+      <label><input type="radio" id="shop-group-{{ value }}" name="group" value="{{ value }}"{% if *value == grouping %} checked{% endif %}>{{ f.t(label) }}</label>
+      {% endfor %}
+    </span>
+    {% if grouping == "custom" %}<button type="button" class="btn-ghost ml-auto h-[30px] px-2.5 text-[12.5px]" data-reorder-toggle aria-pressed="false">{{ f.t("shopping.reorder") }}</button>{% endif %}
+    <noscript><button class="btn-secondary">{{ f.t("shopping.save") }}</button></noscript>
+  </form>
+
+  {% let buy = self.rows() %}{% let skipped = self.section(true) %}{% let cart = self.section(false) %}{% let groups = self.groups() %}
+  <div class="card overflow-hidden sm:overflow-visible">
+    {# On a wide screen the categories flow into columns; one never splits. #}
+    {% if !groups.is_empty() %}
+    <div class="lg:columns-2 xl:columns-3 min-[1700px]:columns-4 lg:gap-x-6">
+    {% for (name, rows) in groups %}
+    <div class="break-inside-avoid" data-shop-group="{{ name.unwrap_or_default() }}">
+    <h2 class="flex justify-between px-4 pt-3 pb-1 text-[12.5px] font-bold text-muted"><span>{% if let Some(name) = name %}{{ name }}{% else %}{{ f.t("shopping.other") }}{% endif %}</span><span class="tabular-nums" data-shop-count>{{ rows.len() }}</span></h2>
+    <ul>
+      {% for r in rows %}{% include "shop_row.html" %}{% endfor %}
+    </ul>
+    </div>
+    {% endfor %}
+    </div>
+    {% else if *total > 0 %}
+    {# With every row in the cart the heading and the list stay, hidden: shop_queue.js shows them when a row comes out of the cart. #}
+    <h2 class="{% if buy.is_empty() %}hidden {% endif %}flex justify-between px-4 pt-3 pb-1 text-[12.5px] font-bold text-muted"><span>{{ f.t("shopping.all_items") }}</span><span class="tabular-nums" data-shop-count>{{ buy.len() }}</span></h2>
+    <ul class="{% if buy.is_empty() %}hidden {% endif %}lg:columns-2 xl:columns-3 min-[1700px]:columns-4 lg:gap-x-6 [&>li]:break-inside-avoid"{% if grouping == "custom" %} data-sortable="shop" data-sortable-handle="[data-shop-grip]" data-sort-url="/shopping-list/{{ list.id }}/order" data-csrf="{{ f.csrf }}" data-reorder-list{% endif %}>
+      {% for r in &buy %}{% include "shop_row.html" %}{% endfor %}
+    </ul>
+    {% if !cart.is_empty() %}<p data-shop-allin class="{% if !buy.is_empty() %}hidden {% endif %}px-4 py-6 text-center text-muted">{{ f.t("shopping.all_in_cart") }}</p>{% endif %}
+    {% endif %}
+
+    {% if !skipped.is_empty() %}{% let (acc, icon, title) = ("skipped", "i-ban", "shopping.skipped_group") %}{% let rows = &skipped %}{% include "shop_section.html" %}{% endif %}
+    {% if !cart.is_empty() %}{% let (acc, icon, title) = ("cart", "i-check", "shopping.cart_group") %}{% let rows = &cart %}{% include "shop_section.html" %}{% endif %}
+
+    <p class="px-4 py-6 text-center text-muted" hidden data-shop-none>{{ f.t("shopping.search_none") }}</p>
+
+    {% if notice %}
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 border-t border-border bg-warn-bg text-warn-fg text-[12.5px]" role="note" data-prices-notice>
+      <p class="grow min-w-0 basis-full sm:basis-0">{{ f.t("shopping.prices.notice") }}</p>
+      <form method="post" action="/shopping-list/prices-notice?week={{ list.monday }}&weeks={{ list.weeks }}" class="flex items-center gap-2 shrink-0">
+        <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+        <button class="btn-secondary h-7 px-2.5 text-[12.5px]" name="forever" value="0">{{ f.t("shopping.prices.notice_close") }}</button>
+        <button class="btn-secondary h-7 px-2.5 text-[12.5px]" name="forever" value="1">{{ f.t("shopping.prices.notice_never") }}</button>
+      </form>
+    </div>
+    {% endif %}
+
+    {% if let Some(e) = estimate %}
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 border-t border-border bg-surface-2">
+      <div class="grow min-w-0"><b class="block">{{ f.t1("shopping.prices.estimate", "Stores", e.shops) }}</b><span class="text-[12.5px] text-muted">{{ self.fill2("shopping.prices.count", ("Priced", e.priced), ("Rows", e.rows)) }}</span></div>
+      <b class="tabular-nums text-[15px]">{{ self.money(e.cents, e.currency) }}</b>
+      <form method="post" action="/shopping-list/{{ list.id }}/prices?week={{ list.monday }}&weeks={{ list.weeks }}">
+        <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+        <button class="btn-secondary h-8 px-2.5 text-[12.5px]">{{ f.t("shopping.prices.refresh") }}</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="card px-4 py-8 flex flex-col items-center gap-3 text-center">
+    <span class="thumb w-12 h-12 rounded-xl bg-accent-soft text-accent">{% call ui::icon_lg("i-cart") %}{% endcall %}</span>
+    <p class="font-semibold">{{ f.t("shopping.empty_title") }}</p>
+    <p class="text-muted max-w-sm">{{ f.t("shopping.empty_text") }}</p>
+  </div>
+  {% endif %}
+</div>

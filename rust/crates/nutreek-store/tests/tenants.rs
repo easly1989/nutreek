@@ -403,6 +403,7 @@ fn reads() -> Vec<(&'static str, Call<bool>)> {
         shopping::get => |c, u, t, _| shopping::get(c, u, t.list).map(|_| true);
         shopping::load => |c, u, t, _| shopping::load(c, u, t.list).map(|_| true);
         shopping::shares => |c, u, t, _| Ok(!shopping::shares(c, u, t.list)?.is_empty());
+        shopping::usage => |c, u, t, _| Ok(!shopping::usage(c, u, &[t.ingredient])?.is_empty());
         shopping::merges => |c, u, t, _| Ok(!shopping::merges(c, u, t.list)?.is_empty());
         stores::get => |c, u, t, _| stores::get(c, u, t.shop).map(|_| true);
         stores::linked_ingredient => |c, u, t, _| Ok(stores::linked_ingredient(c, u, t.shop, "p1")?.is_some());

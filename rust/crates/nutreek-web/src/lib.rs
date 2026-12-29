@@ -85,6 +85,8 @@ struct App {
     passwords: passwords::Passwords,
     /// The mails, and the checks of the mail server, that go on after an answer: 8 at once.
     mails: Arc<Semaphore>,
+    /// The items the queue of the shopping list has added.
+    added: auth::shopping::Added,
 }
 
 /// Tries in a minute, of an address but for the last three.
@@ -129,6 +131,7 @@ impl App {
             keys: session::Keys::new(settings.session_key.as_deref()),
             passwords: passwords::Passwords::new(),
             mails: Arc::new(Semaphore::new(8)),
+            added: Default::default(),
             settings,
         }
     }

@@ -11,10 +11,12 @@ binary starts in one of two ways:
   page, the index of Settings and its sections for appearance, meal times, lists and the app, and the
   week: its page, the card of a day, meals and reminders (added, moved in time, ordered, removed), the
   food of the meals (searched, added, eaten instead, changed, moved, replaced, shared with the
-  household), the water and the workouts (with `GET /api/v1/activities`) and the guided tour. The
-  search of the food reads only the local copy of OpenFoodFacts: the live lookup of a barcode and the
-  shops come with P13 (DV-138). What is not built answers 501, as do the other pages after the
-  sign-in.
+  household), the water and the workouts (with `GET /api/v1/activities`) and the guided tour; and the
+  shopping list: its page, the state, the quantity and the order of its rows, the items added by hand
+  or copied from past weeks, the rows merged and the check before shopping. The search of the food
+  reads only the local copy of OpenFoodFacts: the live lookup of a barcode and the shops come with P13
+  (DV-138), and until then no prices are refreshed (DV-168). What is not built answers 501, as do the
+  other pages after the sign-in.
   It creates its database; one of the Go app is refused until `nutreek-migrate` (P14) has backed it up
   and migrated it.
 - **The walking skeleton** (P04a), with `NUTREEK_USER_ID`: the Today page of that user, read only, on

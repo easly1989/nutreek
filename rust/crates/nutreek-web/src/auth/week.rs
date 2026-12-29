@@ -56,14 +56,14 @@ impl AddDialog {
 }
 
 /// A query as Go reads it: the first value of a name counts.
-struct Query(Vec<(String, String)>);
+pub(super) struct Query(Vec<(String, String)>);
 
 impl Query {
-    fn of(query: &str) -> Self {
+    pub(super) fn of(query: &str) -> Self {
         Self(pairs(query.as_bytes()).0)
     }
 
-    fn get(&self, name: &str) -> &str {
+    pub(super) fn get(&self, name: &str) -> &str {
         let found = self.0.iter().find(|(n, _)| n == name);
         found.map_or("", |(_, value)| value)
     }
@@ -75,7 +75,7 @@ impl Query {
     }
 }
 
-fn today() -> Date {
+pub(super) fn today() -> Date {
     ZonedDateTime::now().date()
 }
 
@@ -96,7 +96,7 @@ fn id_list(text: &str) -> Option<Vec<i64>> {
     (!ids.is_empty()).then_some(ids)
 }
 
-fn header<'a>(headers: &'a HeaderMap, name: &str) -> &'a [u8] {
+pub(super) fn header<'a>(headers: &'a HeaderMap, name: &str) -> &'a [u8] {
     headers.get(name).map_or(b"", HeaderValue::as_bytes)
 }
 
@@ -216,7 +216,7 @@ impl Done {
 }
 
 /// An error in plain text, in the language of the page.
-fn said(visit: &Visit, status: StatusCode, key: &str) -> Response {
+pub(super) fn said(visit: &Visit, status: StatusCode, key: &str) -> Response {
     text(status, &i18n::t(visit.lang, key))
 }
 

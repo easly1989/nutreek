@@ -1,0 +1,27 @@
+{# The sheet that copies what was added by hand to past lists. #}
+<details id="shop-sheet-copy" class="relative shrink-0" data-sheet>
+  <summary class="hidden"></summary>
+  <form method="post" action="/shopping-list/{{ list.id }}/copy?week={{ list.monday }}&weeks={{ list.weeks }}"
+        hx-post="/shopping-list/{{ list.id }}/copy?week={{ list.monday }}&weeks={{ list.weeks }}" hx-target="#shop-list" hx-select="#shop-list" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]"
+        class="sheet-panel sheet-wide" data-copy>
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <div class="flex items-center justify-between gap-2"><h3 class="font-bold">{{ f.t("shopping.copy_title") }}</h3><button type="button" class="icon-action" data-sheet-close aria-label="{{ f.t("common.close") }}">{% call ui::icon("i-close") %}{% endcall %}</button></div>
+    {% if past.len() > 1 %}
+    <div class="segmented overflow-x-auto" role="tablist">
+      {% for p in past %}<button type="button" role="tab" data-copy-tab="{{ loop.index0 }}" aria-selected="{{ loop.first }}" class="px-3 whitespace-nowrap">{{ self.range(p.list) }}</button>{% endfor %}
+    </div>
+    {% else %}{% for p in past %}<p class="text-[12.5px] text-muted">{{ self.range(p.list) }}</p>{% endfor %}{% endif %}
+    {% for p in past %}
+    <ul data-copy-pane="{{ loop.index0 }}" class="max-h-[45vh] overflow-y-auto divide-y divide-border"{% if !loop.first %} hidden{% endif %}>
+      {% for (item, ticked) in p.items %}
+      <li><label class="flex items-center gap-3 py-2.5 cursor-pointer">
+        <input type="checkbox" class="check" name="item" value="{{ item.id }}"{% if *ticked %} checked{% endif %}>
+        <span class="grow min-w-0 truncate">{{ item.description }}</span>
+        <span class="shrink-0 text-muted tabular-nums">{{ self.past_quantity(item) }}</span>
+      </label></li>
+      {% endfor %}
+    </ul>
+    {% endfor %}
+    <div class="flex justify-end gap-2"><button type="button" class="btn-secondary" data-sheet-close>{{ f.t("common.cancel") }}</button><button class="btn-primary" type="submit" data-copy-submit data-single="{{ self.count("shopping.copy_n", 1_usize) }}" data-plural="{{ self.count("shopping.copy_n", 2_usize) }}">{{ self.count("shopping.copy_n", 2_usize) }}</button></div>
+  </form>
+</details>

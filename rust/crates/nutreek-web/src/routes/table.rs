@@ -8,7 +8,9 @@ use super::Limit::*;
 use super::Needs::{self, *};
 use super::{Build, healthz, pending};
 use crate::auth::week::{food, picker, water, workout};
-use crate::auth::{account, passkeys, quick, recovery, second_step, security, settings, sso, week};
+use crate::auth::{
+    account, passkeys, quick, recovery, second_step, security, settings, shopping, sso, week,
+};
 use crate::cookies::language;
 use crate::{api, assets, auth, pwa};
 
@@ -212,26 +214,26 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/settings/stores/{key}/enabled", USER, Always, pending),
     ("POST", "/settings/workouts-in-goal", USER, Always, |m| on(m, settings::workouts_in_goal)),
     ("GET", "/settings/{section:(aspetto|orari|elenchi|app|account|sicurezza)}", USER, Always, |m| on(m, account::page)),
-    ("GET", "/shopping-list", USER, Always, pending),
-    ("POST", "/shopping-list/generate", USER, Always, pending),
-    ("POST", "/shopping-list/grouping", USER, Always, pending),
-    ("POST", "/shopping-list/items/{id}/ignore", USER, Always, pending),
-    ("POST", "/shopping-list/items/{id}/quantity", USER, Always, pending),
-    ("POST", "/shopping-list/items/{id}/toggle", USER, Always, pending),
-    ("POST", "/shopping-list/prices-notice", USER, Always, pending),
-    ("GET", "/shopping-list/suggest", USER, Always, pending),
-    ("POST", "/shopping-list/user-items/{id}/delete", USER, Always, pending),
-    ("POST", "/shopping-list/user-items/{id}/edit", USER, Always, pending),
-    ("POST", "/shopping-list/user-items/{id}/ignore", USER, Always, pending),
-    ("POST", "/shopping-list/user-items/{id}/toggle", USER, Always, pending),
-    ("POST", "/shopping-list/{id}/copy", USER, Always, pending),
-    ("POST", "/shopping-list/{id}/merge", USER, Always, pending),
-    ("POST", "/shopping-list/{id}/merge/undo", USER, Always, pending),
-    ("POST", "/shopping-list/{id}/order", USER, Always, pending),
-    ("POST", "/shopping-list/{id}/precheck", USER, Always, pending),
-    ("POST", "/shopping-list/{id}/prices", USER, Always, pending),
-    ("POST", "/shopping-list/{id}/similar/dismiss", USER, Always, pending),
-    ("POST", "/shopping-list/{id}/user-items", USER, Always, pending),
+    ("GET", "/shopping-list", USER, Always, |m| on(m, shopping::show)),
+    ("POST", "/shopping-list/generate", USER, Always, |m| on(m, shopping::generate)),
+    ("POST", "/shopping-list/grouping", USER, Always, |m| on(m, shopping::group)),
+    ("POST", "/shopping-list/items/{id}/ignore", USER, Always, |m| on(m, shopping::ignore::<false>)),
+    ("POST", "/shopping-list/items/{id}/quantity", USER, Always, |m| on(m, shopping::set_quantity)),
+    ("POST", "/shopping-list/items/{id}/toggle", USER, Always, |m| on(m, shopping::check::<false>)),
+    ("POST", "/shopping-list/prices-notice", USER, Always, |m| on(m, shopping::close_notice)),
+    ("GET", "/shopping-list/suggest", USER, Always, |m| on(m, shopping::suggest)),
+    ("POST", "/shopping-list/user-items/{id}/delete", USER, Always, |m| on(m, shopping::delete)),
+    ("POST", "/shopping-list/user-items/{id}/edit", USER, Always, |m| on(m, shopping::edit)),
+    ("POST", "/shopping-list/user-items/{id}/ignore", USER, Always, |m| on(m, shopping::ignore::<true>)),
+    ("POST", "/shopping-list/user-items/{id}/toggle", USER, Always, |m| on(m, shopping::check::<true>)),
+    ("POST", "/shopping-list/{id}/copy", USER, Always, |m| on(m, shopping::copy)),
+    ("POST", "/shopping-list/{id}/merge", USER, Always, |m| on(m, shopping::merge)),
+    ("POST", "/shopping-list/{id}/merge/undo", USER, Always, |m| on(m, shopping::undo_merge)),
+    ("POST", "/shopping-list/{id}/order", USER, Always, |m| on(m, shopping::order)),
+    ("POST", "/shopping-list/{id}/precheck", USER, Always, |m| on(m, shopping::precheck)),
+    ("POST", "/shopping-list/{id}/prices", USER, Always, |m| on(m, shopping::refresh_prices)),
+    ("POST", "/shopping-list/{id}/similar/dismiss", USER, Always, |m| on(m, shopping::keep_apart)),
+    ("POST", "/shopping-list/{id}/user-items", USER, Always, |m| on(m, shopping::add)),
     ("*", "/static/*", OPEN, Always, |_| any(assets::serve)),
     ("GET", "/stats", USER, Always, pending),
     ("GET", "/sw.js", OPEN, Always, |m| on(m, pwa::service_worker)),

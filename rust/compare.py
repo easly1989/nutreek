@@ -18,7 +18,8 @@ the account, with the change of its password, its tokens for the API and its end
 sign-in with its settings, the passkeys, made by rust/authenticator.py, the link for a new password and the
 sign-in with a provider, rust/provider.py, which both apps ask. So must the You page, the index of Settings, its
 sections, their switches and the meal times, and the food of the meals: what is added, searched for, changed,
-moved, replaced and removed. Go asks an OpenFoodFacts that is here.
+moved, replaced and removed; and the shopping list, with the state of its rows and what is added to it by hand.
+Go asks an OpenFoodFacts that is here.
 Each app has a mail server here that keeps what it gets: the mails must be the same too. /healthz and
 /static must answer the same, and the file the Rust app read must not change. Exit status 1 on any
 difference.
@@ -107,6 +108,44 @@ INSERT INTO workout_logs (user_id, activity_id, logged_at, duration_minutes, kca
 INSERT INTO workout_logs (user_id, activity_id, logged_at, duration_minutes, kcal_burned, at_time)
     SELECT p.user_id, (SELECT min(id) FROM workout_activities WHERE code IS NOT NULL),
     date(substr(p.week_start, 1, 10), '+1 day'), 50, 301.7, '07:10' FROM weekly_plans p;
+"""
+
+SHOPPING = """
+-- An account of its own, with the password of the first.
+INSERT INTO users (id, email, password_hash, display_name)
+    SELECT 9100, 'shop@example.com', password_hash, 'Io <&>' FROM users WHERE id = {0};
+INSERT INTO household_people (id, user_id, name, target_kcal, sort_order) VALUES
+    (9100, 9100, 'Ada <b>"&''', 1500, 0), (9101, 9100, 'èva', 2500, 1);
+INSERT INTO ingredients (id, source, name, brand, unit, kcal_per_100, protein_per_100, carbs_per_100, fat_per_100,
+    created_by, unit_weight_g) VALUES
+    (9101, 'local', 'Riso <b>&"''', 'Risaia & co', 'g', 350, 7, 78, 1, 9100, NULL),
+    (9102, 'local', 'èrbe', '', 'g', 20, 1, 2, 0, 9100, NULL),
+    (9103, 'local', 'Uova fresche', NULL, 'g', 143, 12.6, 0.7, 9.5, 9100, 60),
+    (9104, 'local', 'Uova fresche (6)', NULL, 'g', 143, 12.6, 0.7, 9.5, 9100, NULL),
+    (9105, 'local', 'Latte', 'Latteria', 'ml', 47, 3.3, 5, 1.6, 9100, NULL),
+    (9106, 'local', 'Pane', NULL, 'g', 270, 9, 49.5, 3.2, 9100, NULL);
+INSERT INTO recipes (id, user_id, name, servings, is_public) VALUES (9100, 9100, 'Frittata', 2, 0);
+INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, sort_order, quantity_unit) VALUES
+    (9100, 9103, 2, 0, 'pz'), (9100, 9105, 100, 1, 'ml');
+INSERT INTO ingredient_categories (id, user_id, name, sort_order) VALUES (9101, 9100, 'Frigo', 1), (9102, 9100, 'Dispensa <&>', 0);
+INSERT INTO ingredient_user_categories (user_id, ingredient_id, category_id) VALUES
+    (9100, 9101, 9102), (9100, 9103, 9101), (9100, 9105, 9101);
+INSERT INTO store_plugins (id, user_id, name, base_url, token_sealed) VALUES
+    (9100, 9100, 'Bottega <&>', 'http://127.0.0.1:9', ''), (9101, 9100, 'Mercato', 'http://127.0.0.1:9', '');
+INSERT INTO ingredient_store_products (user_id, ingredient_id, plugin_id, product_id, product_name, size_qty, size_unit,
+    price_cents, currency, available) VALUES
+    (9100, 9101, 9100, 'a', 'Riso', 62.5, 'g', 199, 'EUR', 1), (9100, 9105, 9101, 'b', 'Latte', 1000, 'ml', 1234567, 'EUR', 0),
+    (9100, 9103, 9100, 'c', 'Uova', 6, 'pz', 210, 'EUR', 1), (9100, 9106, 9100, 'd', 'Pane', 500, 'g', 300, 'USD', 1),
+    (9100, 9104, 9100, 'e', 'Uova', 0, '', NULL, 'EUR', 1);
+-- Lists of the past: what the copy sheet and the suggestions are made of.
+INSERT INTO shopping_lists (id, user_id, week_start, week_count) VALUES
+    (9100, 9100, '2001-01-01', 1), (9101, 9100, '2001-01-08', 2), (9102, 9100, '2001-01-29', 1);
+INSERT INTO shopping_user_items (id, shopping_list_id, description, quantity_text, quantity, unit, checked, ignored) VALUES
+    (9100, 9100, 'Carta <i>&"', '', NULL, NULL, 0, 0), (9101, 9100, 'Sapone', '3 pz', 3, 'pz', 1, 0),
+    (9102, 9101, 'sapone', '2.5 pz', 2.5, 'pz', 0, 0), (9103, 9101, 'Basilico', 'un mazzo', NULL, NULL, 0, 0),
+    (9104, 9101, 'Spugne', '1500 g', 1500, 'g', 0, 1), (9105, 9102, 'Sapone', '4 pz', 4, 'pz', 0, 0),
+    (9106, 9102, 'Basilico', 'un mazzo', NULL, NULL, 1, 0), (9107, 9102, 'riso <B>&"''', '7.5 g', 7.5, 'g', 0, 0),
+    (9108, 9102, 'Candele', '2 pz', NULL, NULL, 0, 0), (9109, 9102, 'Olio', '900 ml', 900, 'ml', 0, 0);
 """
 
 # What the varied pages must contain (regular expressions), or the comparison would prove less than it says.
@@ -472,6 +511,14 @@ def differences(path, go, rust, images, tokens=True):
         # The Go of CI is the image of the oracle, which links the tour's stylesheet after the app's (DV-135).
         app, tour = (rf'<link rel="stylesheet" href="/static/css/{name}\.css[^"]*">' for name in ("tailwind", "shepherd"))
         text = re.sub(rf"({app})(.*?)({tour})", r"\3\n\1\2", text, flags=re.S)
+        # Roles and a name of the shopping list that say what is not so (DV-162).
+        text = text.replace('role="menuitemcheckbox" aria-checked', 'role="switch" aria-checked')
+        text = text.replace('class="suggest-list" role="listbox"', 'class="suggest-list"')
+        text = text.replace('role="option" class="suggest-item"', 'class="suggest-item"')
+        text = re.sub(r'(/user-items/\d+/delete[^>]*>\s*<input[^>]*>\s*<button [^>]*?) aria-label="[^"]*"', r"\1", text)
+        # What is under a row is over the layers of its swipe (DV-169).
+        text = text.replace('class="relative flex flex-wrap items-center gap-2 px-4 py-2.5 bg-warn-bg', 'class="flex flex-wrap items-center gap-2 px-4 py-2.5 bg-warn-bg')
+        text = text.replace('<details data-similar class="relative ', '<details data-similar class="')
         text = re.sub(r"nutreek_[0-9a-f]{64}", "nutreek_new", text)
         text = re.sub(APP_KEY, "app key", text)
         # The link, in the forms of the page and of the language. DV-71: the app in Rust shows it at /reset.
@@ -1672,6 +1719,517 @@ def workout_steps(login, today, lang):
         yield counted(step("as yesterday of a long day", 200, many), b"202", b"100")
 
 
+def shopping_steps(login, lang):
+    """The shopping list of an account of its own: its page, its rows and what changes more of them at once.
+    Not here: a cheat and a variation in the meals (DV-12, DV-52), and the answers of a shop (DV-168)."""
+    email, password = "shop@example.com", login[2]
+    monday = dt.date(2040, 1, 2)
+    htmx = {"HX-Request": "true"}
+    queued = {**htmx, "X-Shop-Queue": "1"}
+    kinds = {"htmx": (htmx, 303), "a plain form": ({}, 303), "the queue": (queued, 204)}
+    refused = {"htmx": (htmx, 204), "a plain form": ({}, 303), "the queue": (queued, 400)}
+    numbers = itertools.count(0 if lang == "it" else 1000, 5)
+
+    class List(Week):
+        """A list of its own for a step, with four weeks for it, and what the browser does in it."""
+
+        def show(self, query="", v=None, **headers):
+            """Go makes the rows of the meals in the order of a map: here their ids are those of the ingredients."""
+            answer = (v or self.v).ask(f"/shopping-list?week={self.start}{query}", **headers)
+            rows = {}
+            for ingredient, row in re.findall(rb'data-id="i(\d+)"[^>]*data-swipe-ignore="/shopping-list/items/(\d+)/', answer[2]):
+                rows[row] = b"of-" + ingredient
+            ids = rb'(/shopping-list/items/|shop-item-|shop-sheet-a|shop-menu-a|data-shop-check="items" data-id=")(\d+)'
+            return (*answer[:2], re.sub(ids, lambda m: m[1] + rows[m[2]], answer[2]))
+
+        def text(self):
+            return self.v.ask(f"/shopping-list?week={self.start}")[2].decode()
+
+        def id(self):
+            return re.search(r"/shopping-list/(\d+)/user-items", self.text())[1]
+
+        def item(self, ingredient=9101):
+            """The id of the row of an ingredient."""
+            return re.search(rf'data-id="i{ingredient}"[^>]*data-swipe-ignore="/shopping-list/items/(\d+)/', self.text())[1]
+
+        def typed(self):
+            """The ids of the items added by hand, in the order they were added."""
+            return sorted(set(re.findall(r'data-id="u(\d+)"', self.text())), key=int)
+
+        def post(self, path, headers=htmx, v=None, weeks=1, **form):
+            return (v or self.v).post(f"/shopping-list/{path}?week={self.start}&weeks={weeks}", form, **headers)
+
+        def type(self, description, quantity="", unit="g", headers=htmx, **more):
+            return self.post(f"{self.id()}/user-items", headers, description=description, quantity=quantity, unit=unit, **more)
+
+    def step(name, want, ask):
+        """`ask` gets a list of its own of the account, signed in."""
+        start = monday + dt.timedelta(weeks=next(numbers))
+
+        def run(v):
+            if v.post("/login", {"email": email, "password": password})[0] != 303:
+                fail(f"{name}: no sign-in")
+            v.post("/language", {"lang": v.cookies["lang"], "next": "/"})
+            v.ask("/")  # the message of the sign-in
+            return ask(List(v, start))
+        return f"shopping: {name}", want, run
+
+    def fixed(one, old_status, new):
+        """An intended difference: Go must answer `old_status`; `new(go, language)` is what replaces it."""
+        def check(go, language):
+            if go[0] != old_status:
+                fail(f"{one[0]}: Go answers {go[0]}, not {old_status}: {go[2][:200]!r}")
+            return new(go, language)
+        one[2].go_fix = check
+        return one
+
+    def all_of(answers):
+        """More answers in one step: where each goes and what it says, then the last."""
+        answers = list(answers)
+        texts = [f"\n[{status} {to}] ".encode() + body for status, to, body in answers]
+        return (*answers[-1][:2], b"".join(texts))
+
+    def not_found(answer):
+        """Go draws its page of the 404 in the layout; not built yet (DV-98)."""
+        return (answer[0], None, b"") if answer[0] == 404 else answer
+
+    def food(w):
+        """The meals of the week, one row of every kind, and of the second and fourth week."""
+        meal = w.meal()
+        for ref, quantity, more in ((9101, 125, {}), (9103, 3, {"qty_unit": "pz"}), (9104, 90.5, {}), (9105, "200", {}),
+                                    (9106, 1400, {})):
+            w.add(meal, ref, quantity, **more)
+        w.add(meal, 9100, 2, "recipe")
+        for after, ref, quantity in ((1, 9102, 5.25), (3, 9101, 1000)):
+            Week(w.v, w.start + dt.timedelta(weeks=after)).row(ref, quantity)
+
+    def a_list(w):
+        """With items added by hand, and rows of each kind in the cart and set aside."""
+        food(w)
+        for what in (("Pellicola", "1,5", "pz"), ("Aceto <b>&\"'", "750", "ml"), ("Candele",), ("LATTE", "2", "pz"),
+                     ("Tovaglioli", "12.345")):
+            w.type(*what)
+        typed = w.typed()
+        for path, field in ((f"items/{w.item(9105)}/toggle", "checked"), (f"items/{w.item(9106)}/ignore", "ignored"),
+                            (f"user-items/{typed[0]}/toggle", "checked"), (f"user-items/{typed[1]}/ignore", "ignored")):
+            w.post(path, **{field: "1"})
+        return typed
+
+    # --- the page.
+    def past(w):
+        old = List(w.v, dt.date(2001, 2, 5))
+        latest = List(w.v, dt.date(2001, 1, 29))
+        first = List(w.v, dt.date(2001, 1, 1))
+        return all_of((old.show(), latest.show(), first.show()))
+
+    yield step("lists of the past", 200, past)
+
+    def empty(w):
+        return all_of((w.show(), w.show("&check=1"), w.v.ask("/shopping-list?week="), w.v.ask("/shopping-list"), w.show("&weeks=5"),
+                       w.show("&weeks=x"), w.v.ask("/shopping-list?week=2040-13-01"),
+                       w.v.ask(f"/shopping-list?week=+{w.start + dt.timedelta(days=3)}+&weeks=+2+")))
+
+    yield step("nothing to buy", 200, empty)
+
+    def weeks(w):
+        food(w)
+        answers = [w.show(f"&weeks={n}") for n in (1, 2, 3, 4)]
+        return all_of((*answers, w.show(), w.show("&weeks=1", **{"X-Shop-Refresh": "1"}), w.show("&weeks=2")))
+
+    yield step("one to four weeks", 200, weeks)
+
+    def groupings(w):
+        typed = a_list(w)
+        if len(typed) != 5:
+            fail(f"the list has {len(typed)} items added by hand")
+        answers = []
+        for kind, (headers, _) in kinds.items():
+            for group in ("category", "custom", "none"):
+                answers += [w.post("grouping", headers, group=group), w.show(), w.show("&check=1")]
+        answers += [w.post("grouping", group="custom"),
+                    w.post(f"{w.id()}/order", ids=f"u{typed[4]},i9104,,x,i0,u9100,i9104,i9101,u{typed[1]}"), w.show(),
+                    w.post(f"{w.id()}/order", ids="i9103"), w.show(), w.post(f"{w.id()}/order", ids=""), w.show(),
+                    w.show("&weeks=1", **{"X-Shop-Refresh": "1"}), w.post("grouping", group="none")]
+        page = b"".join(a[2] for a in answers)
+        for what in ("data-shop-acc=\"skipped\"", "data-shop-acc=\"cart\"", "shop-price", "shop-out", "data-similar",
+                     "hh-dot", "data-shop-group", "data-shop-grip", "chip-warn", "data-prices-notice", "Dispensa"):
+            if what.encode() not in page:
+                fail(f"no {what} in the lists")
+        return all_of(answers)
+
+    yield step("the groupings and an order", 303, groupings)
+    yield step("a wrong grouping", 400, lambda w: w.post("grouping", group="name"))
+
+    def all_in_cart(w):
+        w.row(9101, 60)
+        w.type("Pellicola")
+        w.post(f"items/{w.item()}/toggle", checked="1")
+        half = w.show()
+        w.post(f"user-items/{w.typed()[0]}/toggle", checked="1")
+        done = w.show()
+        w.post(f"items/{w.item()}/ignore", ignored="1")
+        w.post(f"user-items/{w.typed()[0]}/ignore", ignored="1")
+        return all_of((half, done, w.show()))
+
+    yield step("everything in the cart, then set aside", 200, all_in_cart)
+
+    # --- the state of a row.
+    for action, field in (("toggle", "checked"), ("ignore", "ignored")):
+        for kind, (headers, want) in kinds.items():
+            def states(w, action=action, field=field, headers=headers):
+                w.row(9101, 60)
+                w.type("Pellicola")
+                rows = (f"items/{w.item()}", f"user-items/{w.typed()[0]}")
+                answers = []
+                for form in ({field: "1"}, {field: "1"}, {field: "0"}, {}, {}, {field: "0"}, {field: "1"}):
+                    answers += [w.post(f"{row}/{action}", headers, **form) for row in rows] + [w.show()]
+                wrong = [w.post(f"{row}/{action}", headers, **{field: "x"}) for row in rows]
+                return all_of((*answers, *wrong, w.show(), w.post(f"{rows[0]}/{action}", headers, **{field: "0"})))
+            yield step(f"{action} from {kind}", want, states)
+
+    def body(w, path, data, kind="application/x-www-form-urlencoded"):
+        return w.v.ask(f"/shopping-list/{path}?week={w.start}&weeks=1", body=data.encode(), **htmx,
+                       **{"Content-Type": kind, "X-CSRF-Token": w.v.token()})
+
+    # What is not read does not stand for "flip it" (DV-160).
+    for action, says in (("toggle", b"shopping: checked must be 0 or 1\n"), ("ignore", b"ignored must be 0 or 1\n")):
+        def multipart(w, action=action):
+            w.row(9101, 60)
+            field = "checked" if action == "toggle" else "ignored"
+            data = f'--x\r\nContent-Disposition: form-data; name="{field}"\r\n\r\n1\r\n--x--\r\n'
+            return body(w, f"items/{w.item()}/{action}", data, "multipart/form-data; boundary=x")
+        yield fixed(step(f"{action} in a multipart body", 400, multipart), 303,
+                    lambda go, language, says=says: (400, "text/plain; charset=utf-8", says))
+
+    # --- what the user writes.
+    typed_wrong = {"nothing": "", "a word": "x", "zero": "0", "less than zero": "-1", "too much": "100000.01", "nan": "NaN",
+                   "infinity": "Infinity", "past every number": "1e999"}
+
+    def quantities(headers):
+        def ask(w):
+            w.row(9103, 2, qty_unit="pz")
+            answers = []
+            for q, unit in (("200", "g"), ("2,5", "pz"), ("4", "pz"), (" 7.25 ", "ml"), ("100000", "g"), ("0.001", "x")):
+                answers += [w.post(f"items/{w.item(9103)}/quantity", headers, quantity=q, qty_unit=unit), w.show()]
+            return all_of((*answers, w.post(f"items/{w.item(9103)}/quantity", headers, quantity="120", qty_unit="g")))
+        return ask
+
+    def wrong_quantities(headers):
+        def ask(w):
+            w.row(9103, 2, qty_unit="pz")
+            answers = []
+            for q in typed_wrong.values():
+                answers += [w.post(f"items/{w.item(9103)}/quantity", headers, quantity=q, qty_unit="g"), w.show()]
+            return all_of((*answers, w.post(f"items/{w.item(9103)}/quantity", headers, quantity="100000", qty_unit="pz"),
+                           w.show(), w.post(f"items/{w.item(9103)}/quantity", headers)))
+        return ask
+
+    for kind in kinds:
+        yield step(f"a quantity corrected from {kind}", kinds[kind][1], quantities(kinds[kind][0]))
+        yield step(f"a wrong quantity from {kind}", refused[kind][1], wrong_quantities(refused[kind][0]))
+
+    def additions(headers):
+        def ask(w):
+            food(w)
+            answers = []
+            for form in (("Pellicola",), (" Aceto ", "1,5", "ml"), ("latte", "300", "ml"), ("UOVA FRESCHE", "2", "pz"),
+                         ("Pane", "3", "pz"), ("riso <b>&\"'", "20"), ("è" * 200, "100000", "x"), ("Pellicola", "1")):
+                answers += [w.type(*form, headers=headers), w.show()]
+            again = [w.type("Pane", "50", "g", headers, cid=cid) for cid in ("a", "a", "b", "è" * 32)]
+            return all_of((*answers, *again, w.show(), w.type("Pane", "50", "g", headers, cid="b")))
+        return ask
+
+    def wrong_additions(headers):
+        def ask(w):
+            answers = [w.type(*form, headers=headers) for form in (("",), ("  ", "2"), ("è" * 201,), ("", "x"))]
+            answers += [w.type("Pane", q, headers=headers) for q in list(typed_wrong.values())[1:]]
+            return all_of((*answers, w.show(), w.type("", headers=headers)))
+        return ask
+
+    def edits(headers):
+        def ask(w):
+            w.type("Pellicola", "3", "pz")
+            row = f"user-items/{w.typed()[0]}/edit"
+            answers = []
+            for form in ({"description": " Aceto ", "quantity": "1,5", "qty_unit": "ml"}, {"description": "Pane"},
+                         {"description": "Pane", "quantity": "2", "qty_unit": "x"},
+                         {"description": "Pane", "quantity_text": " un mazzo "}, {"description": "Pane", "quantity_text": "3 pz"},
+                         {"description": "è" * 200, "quantity_text": "è" * 200}, {"description": "Pane", "quantity_text": ""}):
+                answers += [w.post(row, headers, **form), w.show()]
+            return all_of((*answers, w.post(row, headers, description="Riso", quantity="100000", qty_unit="pz")))
+        return ask
+
+    def wrong_edits(headers):
+        def ask(w):
+            w.type("Pellicola", "3", "pz")
+            row = f"user-items/{w.typed()[0]}/edit"
+            forms = [{}, {"description": " "}, {"description": "è" * 201},
+                     {"description": "Pane", "quantity_text": "è" * 201}]
+            forms += [{"description": "Pane", "quantity": q} for q in list(typed_wrong.values())[1:]]
+            answers = [w.post(row, headers, **form) for form in forms]
+            return all_of((*answers, w.show(), w.post(row, headers, description="", quantity="x")))
+        return ask
+
+    def deletions(headers):
+        def ask(w):
+            for name in ("Pellicola", "Aceto"):
+                w.type(name)
+            first, second = w.typed()
+            return all_of((w.post(f"user-items/{first}/delete", headers), w.show(),
+                           w.post(f"user-items/{first}/delete", headers), w.post(f"user-items/{second}/delete", headers),
+                           w.show(), w.post(f"items/{second}/toggle", headers, checked="1"), w.type("Pane", headers=headers)))
+        return ask
+
+    for name, right, wrong in (("added", additions, wrong_additions), ("changed", edits, wrong_edits)):
+        for kind in kinds:
+            yield step(f"items {name} from {kind}", kinds[kind][1], right(kinds[kind][0]))
+            yield step(f"wrong items {name} from {kind}", refused[kind][1], wrong(refused[kind][0]))
+    for kind, (headers, want) in kinds.items():
+        yield step(f"items deleted from {kind}", want, deletions(headers))
+    yield step("an item with an id of the queue that is too long", 400,
+               lambda w: w.type("Pane", headers=queued, cid="x" * 65))
+
+    def grown(w):
+        """Go adds without a bound (DV-159)."""
+        w.row(9101, 99_999)
+        for _ in range(8):  # with what the three people need, the last goes past 1,000,000
+            w.type("Riso <b>&\"'", "100000")
+        rows = re.findall(r'data-id="([iu])\d+"', w.text())
+        for item in w.typed():  # or the ids of the next items differ
+            w.post(f"user-items/{item}/delete")
+        return 200, None, " ".join(sorted(rows)).encode()
+
+    yield fixed(step("a row grown past the limit", 200, grown), 200, lambda go, language: (
+        (200, None, b"i u") if go[2] == b"i" else fail(f"Go has {go[2]!r}")))
+
+    # --- the suggestions.
+    def suggestions(w):
+        queries = ("", "?description=", "?description=s", "?description=sa", "?description=+SAPO+", "?description=as",
+                   "?description=%C3%A8", "?description=%25%25", "?description=riso+%3Cb", "?description=zzzz",
+                   "?description=" + "a" * 201, "?description=ba", "?description=ol", "?description=ca")
+        return all_of(w.v.ask(f"/shopping-list/suggest{q}", **htmx) for q in queries)
+
+    yield step("suggestions", 200, suggestions)
+
+    # --- the list worked out again, and the notice about the prices.
+    def again(w):
+        food(w)
+        w.type("Pellicola")
+        w.post(f"items/{w.item()}/toggle", checked="1")
+        w.post(f"items/{w.item(9106)}/ignore", ignored="1")
+        w.row(9106, 40)
+        w.row(9102, 40)
+        answers = []
+        for headers in (htmx, {}):
+            answers += [w.post("generate", headers), w.show(), w.show()]
+        return all_of((*answers, w.post("generate", {}, weeks=2), w.show(), w.post("generate", {}, weeks=9)))
+
+    yield step("worked out again", 303, again)
+
+    def notice(w):
+        w.row(9101, 60)
+        w.show()
+        return all_of((w.post("prices-notice", {}, forever="0"), w.show(), w.post("prices-notice", {}), w.show()))
+
+    yield step("the notice closed for the visit", 200, notice)
+
+    # --- two rows merged, or kept apart.
+    def merges(w):
+        """Each kind, shown, undone, and undone again."""
+        food(w)
+        for what in (("Pellicola", "1,5", "pz"), ("Pellicola fine", "2.25", "pz"), ("Uova", "2", "pz"), ("Latte fresco", "0,3", "ml")):
+            w.type(*what)
+        one, two, eggs, milk = (f"u{i}" for i in w.typed())
+        mine, answers = w.id(), []
+        for keep, drop, headers in (("i9103", "i9104", htmx), ("i9104", "i9103", {}), ("i9103", eggs, queued), ("i9105", milk, htmx),
+                                    (one, two, {})):
+            answers += [w.post(f"{mine}/merge", headers, keep=keep, drop=drop), w.show("&weeks=1", **{"X-Shop-Refresh": "1"}),
+                        w.show(), w.show()]
+            if answers[-4][0] != 303 or b"toast-undo" not in answers[-2][2]:
+                fail(f"{drop} was not merged into {keep}: {answers[-4][:2]}")
+            answers += [w.post(f"{mine}/merge/undo", headers), w.show(), w.post(f"{mine}/merge/undo", headers), w.show()]
+        w.post(f"{mine}/merge", keep="i9103", drop="i9104")
+        return all_of((*answers, w.v.ask(f"/shopping-list?week={w.start + dt.timedelta(weeks=2)}"), w.show("&check=1")))
+
+    yield step("rows merged, and the merge undone", 200, merges)
+
+    def wrong_merges(w):
+        food(w)
+        w.type("Pellicola", "2", "pz")
+        w.type("Candele")
+        (film, candles), mine, answers = w.typed(), w.id(), []
+        for headers, _ in refused.values():
+            for keep, drop in (("i9101", "i9105"), (f"u{film}", "i9101"), ("i9101", f"u{film}"), ("i9101", f"u{candles}"),
+                               (f"u{film}", f"u{candles}"), ("i9101", "i9101"), ("i09101", "i9103"), ("i9101", "i9999999"), ("", "")):
+                answers.append(w.post(f"{mine}/merge", headers, keep=keep, drop=drop))
+            answers += [w.show(), w.post(f"{mine}/merge/undo", headers), w.show()]
+        return all_of((*answers, w.post(f"{mine}/merge/undo", queued)))
+
+    yield step("rows that do not merge", 400, wrong_merges)
+
+    def apart(w):
+        food(w)
+        mine, before = w.id(), w.show()
+        answers = [w.post(f"{mine}/similar/dismiss", headers, a="i9104", b="i9103") for headers, _ in kinds.values()]
+        after = w.show()
+        if before[2].count(b"similar/dismiss") <= after[2].count(b"similar/dismiss"):
+            fail("the similar rows are not kept apart")
+        wrong = [w.post(f"{mine}/similar/dismiss", headers, a="i9104", b=b) for headers, _ in kinds.values() for b in ("", "x", "i05")]
+        return all_of((before, *answers, after, *wrong))
+
+    yield step("similar rows kept apart", 400, apart)
+
+    # --- the copy of past items, and the check before shopping.
+    def many(w, path, pairs, headers=htmx):
+        """A form with more fields of one name."""
+        form = [("csrf_token", w.v.token()), *pairs]
+        return w.v.ask(f"/shopping-list/{path}?week={w.start}&weeks=1", body=urllib.parse.urlencode(form).encode(), **headers)
+
+    def copies(w):
+        w.row(9101, 60)
+        w.type("Pellicola")
+        mine, [film], answers = w.id(), w.typed(), []
+        for headers, ids in ((htmx, (9107, 9103, 9101, "x", 9101)), ({}, (9105, 9100, 9104, film, 999999, 0, -1)), (queued, (9108, 9109)),
+                             (htmx, (9101, 9103)), (htmx, (*[999999] * 100, 9102))):
+            answers += [many(w, f"{mine}/copy", [("item", i) for i in ids], headers), w.show()]
+        for headers, _ in refused.values():
+            answers += [many(w, f"{mine}/copy", pairs, headers) for pairs in ((), [("item", "x"), ("item", "-1")])] + [w.show()]
+        return all_of((*answers, body(w, f"{mine}/copy", "item=9102&x=%G1"), w.show()))
+
+    yield step("items of past lists copied", 200, copies)
+
+    def answered(*rows):
+        """The fields of the check: a key, its answer, and what there is at home."""
+        fields = []
+        for key, state, *have in rows:
+            fields += [("row", key), (f"st-{key}", state), *zip((f"have-{key}", f"unit-{key}"), have)]
+        return fields
+
+    def checks(w):
+        typed, mine, answers = [f"u{i}" for i in a_list(w)], w.id(), []
+        for headers, rows in (
+            (htmx, (("i9101", "have"), ("i9103", "some", "2", "pz"), ("i9104", "some", "100000", "g"), ("i9105", "need"), ("i9106", "need"),
+                    (typed[0], "some", "0,25", "pz"), (typed[1], "need"), (typed[2], "have"), (typed[4], "some", "12.345", "g"))),
+            ({}, (("i9103", "some", " 60.5 ", " g "), ("i9103", "have"), ("i9101", "need"), ("i999999", "some", "x", "g"), ("u9100", "have"))),
+            (queued, ((typed[1], "some", "250.5", "ml"),)), (htmx, ())):
+            answers += [many(w, f"{mine}/precheck", answered(*rows), headers), w.show(), w.show("&check=1")]
+        long = answered(*[("i999999", "need")] * 500, ("x", "x"))
+        return all_of((*answers, many(w, f"{mine}/precheck", long)))
+
+    yield step("the check before shopping", 303, checks)
+
+    def wrong_checks(w):
+        typed, mine, answers = [f"u{i}" for i in a_list(w)], w.id(), []
+        wrong = [("i9103", ""), ("i9103", "all"), ("i05", "have"), ("x", "need"), ("i9103", "some"), ("i9103", "some", "1", "ml"),
+                 ("i9103", "some", "1", ""), ("i9101", "some", "1", "pz"), (typed[2], "some", "1", "g"), (typed[0], "some", "1", "g")]
+        wrong += [("i9103", "some", q, "g") for q in typed_wrong.values()]
+        for headers, _ in refused.values():  # a right answer before the wrong one is not saved either
+            for row in wrong if headers is queued else wrong[::4]:
+                answers.append(many(w, f"{mine}/precheck", answered(("i9104", "some", "10", "g"), row), headers))
+            answers.append(w.show("&check=1"))
+        return all_of((*answers, w.show()))
+
+    yield step("the check before shopping refused", 200, wrong_checks)
+
+    def broken_check(w):
+        w.row(9101, 60)
+        data = f"csrf_token={urllib.parse.quote(w.v.token())}&row=i9101&st-i9101=have&row=%G1"
+        return w.v.ask(f"/shopping-list/{w.id()}/precheck?week={w.start}&weeks=1", body=data.encode(), **htmx)
+
+    # An answer that is not read must not leave the others to be saved alone (DV-160).
+    yield fixed(step("a check before shopping with a broken pair", 204, broken_check), 303, lambda go, language: (
+        204, go[1] + "&check=1", b""))
+
+    # A form that is not read changes nothing (DV-160).
+    for path, fields, status in (("merge", {"keep": "i9103", "drop": "i9104"}, 204), ("similar/dismiss", {"a": "i9103", "b": "i9104"}, 400),
+                                 ("copy", {"item": "9101"}, 204), ("precheck", {"row": "i9103", "st-i9103": "have"}, 204)):
+        def unread(w, path=path, fields=fields):
+            food(w)
+            mine, rows = w.id(), lambda: re.findall(r'data-id="[iu]\d+"|is-ignored|similar/dismiss', w.text())
+            before = rows()
+            data = "".join(f'--x\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in fields.items()) + "--x--\r\n"
+            answer = body(w, f"{mine}/{path}", data, "multipart/form-data; boundary=x")
+            if answer[0] != 303 and rows() != before:
+                fail(f"{path} was refused, and changed the list")
+            for item in w.typed():  # what Go copied would be a past list for the steps after this
+                w.post(f"user-items/{item}/delete")
+            return answer
+
+        def refusal(go, language, path=path):
+            if path == "similar/dismiss":
+                return 400, "text/plain; charset=utf-8", b"ids non valido\n" if language == "it" else b"invalid ids\n"
+            return 204, go[1] + "&check=1" * (path == "precheck"), b""
+        yield fixed(step(f"{path} in a multipart body", status, unread), 303, refusal)
+
+    def prices(w):
+        """The token of the shop is one that does not open: Go cannot ask it either."""
+        mine = w.id()
+        answers = [w.post(f"{mine}/prices", {}), w.show()]
+        w.row(9101, 60)
+        w.show()
+        for headers, _ in kinds.values():
+            answers += [w.post(f"{mine}/prices", headers), w.show()]
+        return all_of(answers)
+
+    yield step("prices asked again", 200, prices)
+
+    # --- the lists and the rows of another, and those that are not there.
+    def another(w):
+        other = Visitor(w.v.base, w.v.ip, {"lang": w.v.cookies["lang"]})
+        other.post("/register", {"email": f"list-{w.start}@example.com", "display_name": "Other",
+                                 "password": "a made-up password"})
+        other.ask("/")
+        return other
+
+    def theirs(w):
+        """Each form from another account, then for a row that is not there, then what the owner sees."""
+        w.row(9101, 60)
+        w.type("Pellicola", "3", "pz")
+        other, mine, item, typed = another(w), w.id(), w.item(), w.typed()[0]
+        answers = []
+        for headers in (htmx, {}, queued):
+            for a, i, u in ((mine, item, typed), ("999999", "999999", "999999"), ("0", "0", "-1")):
+                for path, form in (
+                    (f"items/{i}/toggle", {"checked": "1"}), (f"items/{i}/ignore", {}), (f"items/{i}/quantity", {"quantity": "5"}),
+                    (f"user-items/{u}/toggle", {}), (f"user-items/{u}/ignore", {"ignored": "1"}),
+                    (f"user-items/{u}/edit", {"description": "Preso"}), (f"user-items/{u}/delete", {}),
+                    (f"{a}/user-items", {"description": "Preso", "cid": "mine"}), (f"{a}/order", {"ids": "i9101"}),
+                    (f"{a}/copy", {"item": "9101"}), (f"{a}/merge", {"keep": "i9101", "drop": "i9103"}), (f"{a}/prices", {}),
+                    (f"{a}/similar/dismiss", {"a": "i9101", "b": "i9103"}), (f"{a}/precheck", {"row": "i9101", "st-i9101": "have"})):
+                    answers.append(not_found(w.post(path, headers, other, **form)))
+        kinds_of = {a[0] for a in answers}
+        if kinds_of != {404}:
+            fail(f"the rows of another: {kinds_of}")
+        # A form of their own list may name rows of another: they are left out, or refused.
+        their_list = w.show(v=other)
+        a = re.search(rb"/shopping-list/(\d+)/user-items", their_list[2])[1].decode()
+        answers += [w.post(f"{a}/order", v=other, ids=f"u{typed},i9101"), w.post(f"{a}/copy", v=other, item=typed),
+                    w.post(f"{a}/merge", v=other, keep="i9101", drop=f"u{typed}"), w.post(f"{mine}/merge/undo", v=other),
+                    w.post(f"{a}/similar/dismiss", v=other, a=f"u{typed}", b="i9101"),
+                    w.post(f"{a}/precheck", v=other, row=f"u{typed}", **{f"st-u{typed}": "have"}),
+                    their_list, w.show(v=other), w.show()]
+        return all_of(answers)
+
+    yield step("the lists and the rows of another", 200, theirs)
+    yield step("ids that are no numbers", 404, lambda w: all_of(not_found(w.post(path, checked="1")) for path in (
+        "items/x/toggle", "items/x/ignore", "items/x/quantity", "user-items/x/toggle", "user-items/x/ignore",
+        "user-items/x/edit", "user-items/x/delete", "x/user-items", "99999999999999999999/order", "x/copy", "x/merge",
+        "x/merge/undo", "x/precheck", "x/prices", "x/similar/dismiss")))
+
+    def long_order(w):
+        w.type("Pellicola")
+        return all_of((w.post(f"{w.id()}/order", ids=",".join(["u1"] * 2000)), w.post(f"{w.id()}/order", ids=",".join(["u1"] * 2001))))
+
+    yield step("an order at the limit and past it", 400, long_order)
+
+    def for_good(w):
+        w.row(9101, 60)
+        return all_of((w.post("prices-notice", {}, forever="1"), w.show()))
+
+    if lang == "en":  # the last: after it no list of the account has the notice
+        yield step("the notice closed for good", 200, for_good)
+
+
 def signed_out_steps(login, broken):
     """(name, status, what a visitor asks last) for the forms. Each has a visitor of its own."""
     _, email, password = login
@@ -2570,6 +3128,7 @@ def compare_server(today, work, args):
     db.executescript(TOKENS.format(login[0]))
     db.executescript(FOOD.format(login[0], second))
     db.executescript(WORKOUT.format(login[0], second))
+    db.executescript(SHOPPING.format(login[0]))
     db.commit()
     db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     db.execute("PRAGMA journal_mode = DELETE")
@@ -2661,6 +3220,8 @@ def compare_server(today, work, args):
                     for what, want, ask in food_steps(login, today, lang):
                         both(what, want, ask, {"lang": lang})
                     for what, want, ask in workout_steps(login, today, lang):
+                        both(what, want, ask, {"lang": lang})
+                    for what, want, ask in shopping_steps(login, lang):
                         both(what, want, ask, {"lang": lang})
         finally:
             for server in servers:

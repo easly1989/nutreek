@@ -13,9 +13,12 @@ use nutreek_domain::shopping::{
 };
 use nutreek_domain::stores::Measure;
 use rusqlite::params;
+use serde::{Deserialize, Serialize};
 
 use crate::row::{all, exec, first, number, some};
-use crate::shopping::{self, ListFull, NewItem, RowKey, Share, UserItem, quantity_text};
+use crate::shopping::{
+    self, ListFull, MAX_QUANTITY, NewItem, RowKey, Share, UserItem, quantity_text,
+};
 use crate::{Error, Result, Write, household, users, weeks};
 
 const MERGE: Error = Error::Invalid("merge");
@@ -62,7 +65,10 @@ fn work_out(
         .collect();
     let mut covered = Vec::new();
     for n in 0..old.list.weeks {
-        let monday = old.list.monday.saturating_add((7 * n).days());
+        // Past the last day of the calendar there is no week, not the last one again.
+        let Ok(monday) = old.list.monday.checked_add((7 * n).days()) else {
+            break;
+        };
         let Some(week) = weeks::find(tx, user, monday)? else {
             continue;
         };
@@ -146,13 +152,13 @@ fn work_out(
 // ---- merging two rows ------------------------------------------------------------------------------
 
 /// What a merge changed, to put it back: plain data, for the caller to keep between two requests.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct MergeUndo {
     pub list: i64,
     pub merged: Merged,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub enum Merged {
     /// Two ingredients of the meals: the plan uses `to` now.
     Plan {
@@ -184,7 +190,7 @@ pub enum Merged {
 }
 
 /// A row of the plan before the merge.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct PlanRow {
     pub id: i64,
     pub quantity: f64,
@@ -195,7 +201,7 @@ pub struct PlanRow {
 }
 
 /// The item that went.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct Dropped {
     pub item: UserItem,
     pub sort_order: i64,
@@ -234,7 +240,7 @@ fn rule_row(list: &ListFull, key: RowKey) -> Option<rules::Row> {
 
 /// Merges the row `drop` of a list into `keep`. Of two ingredients of the meals, the weeks the list
 /// covers use the one kept from now on, and the list remembers it for what comes from a recipe.
-/// `Invalid` when the two do not add up.
+/// `Invalid` when the two do not add up, or add up to more than a row takes by hand.
 pub fn merge(
     tx: &Write<'_>,
     user: UserId,
@@ -245,7 +251,16 @@ pub fn merge(
     let list = shopping::load(tx, user, id)?;
     let kept = rule_row(&list, keep).ok_or(MERGE)?;
     let dropped = rule_row(&list, drop).ok_or(MERGE)?;
-    let merged = match rules::merge(&kept, &dropped).ok_or(MERGE)? {
+    let merge = rules::merge(&kept, &dropped).ok_or(MERGE)?;
+    let total = match merge {
+        Merge::Plan => 0.0, // as much as the meals need
+        Merge::Add(more) => kept.quantity.map_or(0.0, |q| q.0) + more,
+        Merge::Set(total) => total,
+    };
+    if total > MAX_QUANTITY {
+        return Err(MERGE);
+    }
+    let merged = match merge {
         Merge::Plan => {
             let (Some(keep), Some(drop)) = (&kept.ingredient, &dropped.ingredient) else {
                 return Err(MERGE);

@@ -1,0 +1,13 @@
+{# A closed section, `rows` with the icon and the name of it. shop_sections.js keeps it open across the
+   swaps of #shop-list, and opens the one a search matches. #}
+<details data-shop-acc="{{ acc }}" class="group border-t border-border">
+  <summary class="flex flex-wrap items-center gap-x-2 px-4 py-3 text-muted font-semibold text-[13px] cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+    {% call ui::icon_sm(icon) %}{% endcall %}{{ f.t(title) }} · {{ rows.len() }}
+    <span class="ml-auto text-accent group-open:hidden">{{ f.t("shopping.show") }}</span>
+    <span class="ml-auto text-accent hidden group-open:inline">{{ f.t("shopping.hide") }}</span>
+    <span class="basis-full truncate text-[12.5px] font-normal group-open:hidden">{{ self.preview(rows) }}{% if rows.len() > 3 %} <b class="font-semibold text-accent">+{{ rows.len() - 3 }}</b>{% endif %}</span>
+  </summary>
+  <ul>
+    {% for r in rows %}{% include "shop_row.html" %}{% endfor %}
+  </ul>
+</details>

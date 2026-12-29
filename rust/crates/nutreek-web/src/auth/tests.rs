@@ -23,6 +23,7 @@ mod recovery;
 mod second_step;
 mod security;
 mod settings;
+mod shopping;
 mod sso;
 mod week;
 

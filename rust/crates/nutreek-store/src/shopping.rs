@@ -12,17 +12,18 @@ use nutreek_domain::id::UserId;
 use nutreek_domain::nutrition;
 use nutreek_domain::shopping::ByHand;
 use rusqlite::{Connection, Row, params};
+use serde::{Deserialize, Serialize};
 
 use crate::error::found;
 use crate::ingredients::{food, food_columns};
 use crate::row::{
-    all, day, exec, first, insert, like, lower, number, opt_number, positive, reorder, some,
+    all, day, exec, first, insert, json, like, lower, number, opt_number, positive, reorder, some,
     unit_text,
 };
 use crate::{Error, Result, What, Write};
 
 /// In grams or ml.
-const MAX_QUANTITY: f64 = 1_000_000.0;
+pub(crate) const MAX_QUANTITY: f64 = 1_000_000.0;
 /// The items one copy takes.
 const MAX_COPIED: usize = 100;
 
@@ -76,6 +77,7 @@ impl fmt::Display for RowKey {
 pub struct Item {
     pub id: i64,
     pub ingredient: nutrition::Ingredient,
+    pub brand: Option<String>,
     pub quantity: f64,
     /// What of `quantity` is not of the meals.
     pub by_hand: ByHand,
@@ -85,7 +87,7 @@ pub struct Item {
 }
 
 /// What the user added by hand.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct UserItem {
     pub id: i64,
     pub description: String,
@@ -204,7 +206,7 @@ pub fn load(c: &Connection, user: UserId, id: i64) -> Result<ListFull> {
     let list = get(c, user, id)?;
     let sql = concat!(
         "SELECT s.id, s.total_quantity, s.checked, s.ignored,
-           COALESCE(s.base_quantity, s.total_quantity), COALESCE(s.typed_quantity, 0.0), ",
+           COALESCE(s.base_quantity, s.total_quantity), COALESCE(s.typed_quantity, 0.0), i.brand, ",
         food_columns!(),
         " FROM shopping_list_items s JOIN ingredients i ON i.id = s.ingredient_id
           WHERE s.shopping_list_id = ? ORDER BY LOWER(i.name), i.id"
@@ -220,7 +222,8 @@ pub fn load(c: &Connection, user: UserId, id: i64) -> Result<ListFull> {
             },
             checked: r.get(2)?,
             ignored: r.get(3)?,
-            ingredient: food(r, 6)?,
+            brand: r.get(6)?,
+            ingredient: food(r, 7)?,
         })
     })?;
     // Keys that are not of a row are left out: no row can have them.
@@ -331,6 +334,18 @@ pub fn merges(c: &Connection, user: UserId, id: i64) -> Result<HashMap<i64, i64>
                JOIN shopping_lists l ON l.id = m.shopping_list_id
                WHERE l.id = ? AND l.user_id = ? AND m.from_ingredient_id <> m.to_ingredient_id";
     let rows = all(c, sql, [id, user.get()], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.into_iter().collect())
+}
+
+/// How many rows of the weeks of the user use each of `ingredients`; those in none are absent.
+pub fn usage(c: &Connection, user: UserId, ingredients: &[i64]) -> Result<HashMap<i64, i64>> {
+    let sql = "SELECT mi.ingredient_id, COUNT(*) FROM meal_items mi
+               JOIN meals m ON m.id = mi.meal_id JOIN weekly_plans p ON p.id = m.weekly_plan_id
+               WHERE p.user_id = ? AND mi.ingredient_id IN (SELECT value FROM json_each(?))
+               GROUP BY mi.ingredient_id";
+    let rows = all(c, sql, params![user.get(), json(ingredients)], |r| {
+        Ok((r.get(0)?, r.get(1)?))
+    })?;
     Ok(rows.into_iter().collect())
 }
 
@@ -466,9 +481,16 @@ pub fn save_order(tx: &Write<'_>, user: UserId, id: i64, keys: &[RowKey]) -> Res
     Ok(())
 }
 
-/// Does not offer to merge two rows again.
+/// Does not offer to merge two rows again. Nothing is saved of rows the list does not have.
 pub fn keep_apart(tx: &Write<'_>, user: UserId, id: i64, a: RowKey, b: RowKey) -> Result<()> {
-    get(tx, user, id)?;
+    let full = load(tx, user, id)?;
+    let has = |key: RowKey| match key {
+        RowKey::Ingredient(id) => full.items.iter().any(|i| i.ingredient.id == id),
+        RowKey::UserItem(id) => full.user_items.iter().any(|i| i.id == id),
+    };
+    if a == b || !has(a) || !has(b) {
+        return Ok(());
+    }
     let (a, b) = a.pair(b);
     let sql = "INSERT OR IGNORE INTO shopping_similar_dismissed (shopping_list_id, key_a, key_b) VALUES (?, ?, ?)";
     exec(tx, sql, params![id, a.to_string(), b.to_string()])?;
@@ -609,11 +631,25 @@ pub fn add_text_item(
 }
 
 /// Adds an item. When it has the name of an ingredient the meals need, and a unit that adds up, its
-/// quantity goes to that row instead: true then.
+/// quantity goes to that row instead, unless it is too much for one: true then.
 pub fn add_item(
     tx: &Write<'_>,
     user: UserId,
     id: i64,
+    description: &str,
+    quantity: f64,
+    unit: &str,
+) -> Result<bool> {
+    let mut items = load(tx, user, id)?.items;
+    put_item(tx, user, id, &mut items, description, quantity, unit)
+}
+
+/// [`add_item`] to a list whose rows of the meals are `items`, which it keeps up to date.
+fn put_item(
+    tx: &Write<'_>,
+    user: UserId,
+    id: i64,
+    items: &mut [Item],
     description: &str,
     quantity: f64,
     unit: &str,
@@ -625,16 +661,19 @@ pub fn add_item(
     if quantity.is_nan() || quantity < 0.0 || quantity.is_infinite() || !is_unit(unit) {
         return Err(QUANTITY);
     }
-    let full = load(tx, user, id)?;
     if quantity > 0.0 {
         let name = lower(description);
-        let mut items = full.items.iter();
+        let mut items = items.iter_mut();
         if let Some(item) = items.find(|i| lower(i.ingredient.name.trim()) == name) {
             let i = &item.ingredient;
             let pieces = unit == "pz";
             if unit == unit_text(i.unit) || pieces && i.piece_weight().is_some() {
-                add_typed(tx, item.id, i.grams(quantity, pieces))?;
-                return Ok(true);
+                let more = i.grams(quantity, pieces);
+                if item.quantity + more <= MAX_QUANTITY {
+                    add_typed(tx, item.id, more)?;
+                    item.quantity += more;
+                    return Ok(true);
+                }
             }
         }
     }
@@ -754,8 +793,12 @@ pub fn past_lists(
 /// not there, or whose text the list has, are skipped.
 pub fn copy_items(tx: &Write<'_>, user: UserId, id: i64, items: &[i64]) -> Result<usize> {
     let key = |text: &str| lower(text.trim());
-    let have = load(tx, user, id)?.user_items;
-    let mut have: HashSet<_> = have.iter().map(|i| key(&i.description)).collect();
+    let ListFull {
+        user_items,
+        items: mut rows,
+        ..
+    } = load(tx, user, id)?;
+    let mut have: HashSet<_> = user_items.iter().map(|i| key(&i.description)).collect();
     let mut items = items[..items.len().min(MAX_COPIED)].to_vec();
     items.sort_unstable();
     let sql = "SELECT i.id, i.description, COALESCE(i.quantity_text, ''), i.quantity, i.unit, i.checked, i.ignored
@@ -771,7 +814,7 @@ pub fn copy_items(tx: &Write<'_>, user: UserId, id: i64, items: &[i64]) -> Resul
         }
         match &item.quantity {
             Some((quantity, unit)) if *quantity > 0.0 => {
-                add_item(tx, user, id, &item.description, *quantity, unit)?;
+                put_item(tx, user, id, &mut rows, &item.description, *quantity, unit)?;
             }
             _ => {
                 add_text_item(tx, user, id, &item.description, &item.quantity_text)?;
