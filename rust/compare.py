@@ -511,7 +511,8 @@ def differences(path, go, rust, images, tokens=True):
     def known(text):
         # The Go of CI is the image of the oracle, which links the tour's stylesheet after the app's (DV-135).
         app, tour = (rf'<link rel="stylesheet" href="/static/css/{name}\.css[^"]*">' for name in ("tailwind", "shepherd"))
-        text = re.sub(rf"({app})(.*?)({tour})", r"\3\n\1\2", text, flags=re.S)
+        # Within one head: a text may be of several pages, and the next one's tour is not this one's.
+        text = re.sub(rf"({app})((?:(?!</head>).)*?)({tour})", r"\3\n\1\2", text, flags=re.S)
         # Roles and a name of the shopping list that say what is not so (DV-162).
         text = text.replace('role="menuitemcheckbox" aria-checked', 'role="switch" aria-checked')
         text = text.replace('class="suggest-list" role="listbox"', 'class="suggest-list"')
