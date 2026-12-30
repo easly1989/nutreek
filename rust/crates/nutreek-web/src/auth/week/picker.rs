@@ -1,5 +1,5 @@
 //! What is searched for to put in a meal: the page and the dialog of the picker, its results, and
-//! the dialog that replaces the ingredient of a row.
+//! the dialog that replaces the ingredient of a row. The recipes use the last two for their rows.
 
 use std::collections::HashSet;
 
@@ -8,11 +8,12 @@ use nutreek_domain::nutrition::{self, Macros, Unit};
 use nutreek_domain::off::{barcode, thumb_url};
 use nutreek_domain::replacement::{self, Candidate};
 use nutreek_domain::text::lower;
+use nutreek_store::categories::{self, Allergen};
 use nutreek_store::ingredients::{self, Ingredient, Source};
 use nutreek_store::off::Product;
 use nutreek_store::stores::{self, Source as Shop};
 use nutreek_store::weeks::IngredientRow;
-use nutreek_store::{categories, nutrition_plans, off as catalog, recipes};
+use nutreek_store::{nutrition_plans, off as catalog, recipes};
 
 use super::food::{import, import_failed};
 use super::*;
@@ -21,17 +22,19 @@ use crate::auth::initial;
 const SUGGESTIONS: usize = 8;
 
 /// A row of a search: an ingredient, or a product of OpenFoodFacts that is not one yet.
-struct Hit {
+pub(in crate::auth) struct Hit {
     /// 0 for a product.
-    id: i64,
-    barcode: String,
-    name: String,
-    brand: String,
+    pub id: i64,
+    pub barcode: String,
+    pub name: String,
+    pub brand: String,
+    /// Who made the ingredient.
+    pub author: Option<i64>,
     /// The size of the pack of a product.
-    pack: String,
-    image: Option<String>,
-    allergens: Vec<String>,
-    per_100: Macros,
+    pub pack: String,
+    pub image: Option<String>,
+    pub allergens: Vec<String>,
+    pub per_100: Macros,
     unit: Unit,
     /// The weight of one piece, 0 when unknown.
     piece: f64,
@@ -43,7 +46,7 @@ struct Hit {
 }
 
 impl Hit {
-    fn of(i: Ingredient) -> Self {
+    pub fn of(i: Ingredient) -> Self {
         let off = i.source == Source::OpenFoodFacts;
         let piece = i.food.unit_weight_g.unwrap_or(0.0);
         let usual = i.default_quantity.unwrap_or(0.0);
@@ -66,6 +69,7 @@ impl Hit {
             unit: i.food.unit,
             name: i.food.name,
             brand: i.brand.unwrap_or_default(),
+            author: i.created_by,
             pack: String::new(),
             image: None,
             allergens: Vec::new(),
@@ -85,6 +89,7 @@ impl Hit {
             barcode: p.barcode,
             name: p.name,
             brand: p.brand,
+            author: None,
             allergens: Vec::new(),
             per_100: p.per_100,
             unit: Unit::Gram,
@@ -107,19 +112,20 @@ impl Hit {
     }
 }
 
+pub(in crate::auth) fn allergen_name(lang: Lang, a: &Allergen) -> String {
+    if a.code.is_empty() {
+        return a.name.clone();
+    }
+    i18n::t_or(lang, &format!("reference.allergen.{}", a.code), &a.name)
+}
+
 /// The allergens of the ingredients among `hits`, in the language of the page.
-fn tag(c: &Connection, lang: Lang, hits: &mut [Hit]) -> Result<(), Error> {
+pub(in crate::auth) fn tag(c: &Connection, lang: Lang, hits: &mut [Hit]) -> Result<(), Error> {
     let ids: Vec<_> = hits.iter().map(|h| h.id).filter(|id| *id != 0).collect();
     let found = categories::allergens_of(c, &ids)?;
     for hit in hits {
         for a in found.get(&hit.id).into_iter().flatten() {
-            let name = if a.code.is_empty() {
-                a.name.clone()
-            } else {
-                let key = format!("reference.allergen.{}", a.code);
-                i18n::t_or(lang, &key, &a.name)
-            };
-            hit.allergens.push(name);
+            hit.allergens.push(allergen_name(lang, a));
         }
     }
     Ok(())
@@ -127,7 +133,25 @@ fn tag(c: &Connection, lang: Lang, hits: &mut [Hit]) -> Result<(), Error> {
 
 /// Go's `searchPicker`: the ingredients, the ones used first with no text, and with `off` the
 /// products of the local copy of OpenFoodFacts. No live lookup and no shops yet (DV-138).
-fn search(c: &Connection, user: UserId, lang: Lang, q: &str, off: bool) -> Result<Vec<Hit>, Error> {
+pub(in crate::auth) fn search(
+    c: &Connection,
+    user: UserId,
+    lang: Lang,
+    q: &str,
+    off: bool,
+) -> Result<Vec<Hit>, Error> {
+    search_in(c, user, lang, q, off, None)
+}
+
+/// The same, a text being searched for among the ingredients of `only` when it is given.
+pub(in crate::auth) fn search_in(
+    c: &Connection,
+    user: UserId,
+    lang: Lang,
+    q: &str,
+    off: bool,
+    only: Option<&[i64]>,
+) -> Result<Vec<Hit>, Error> {
     // A barcode finds one thing at most.
     if let Some(code) = barcode(q) {
         let mut hits = match ingredients::by_barcode(c, &code) {
@@ -142,7 +166,7 @@ fn search(c: &Connection, user: UserId, lang: Lang, q: &str, off: bool) -> Resul
         return Ok(hits);
     }
     let limit = if q.is_empty() { 50 } else { 20 };
-    let local = ingredients::search(c, user, q, limit)?;
+    let local = ingredients::search_in(c, user, q, limit, only)?;
     let shown: HashSet<String> = local.iter().filter_map(|i| i.barcode.clone()).collect();
     let mut hits: Vec<_> = local.into_iter().map(Hit::of).collect();
     let mut products = Vec::new();
@@ -169,13 +193,13 @@ fn search(c: &Connection, user: UserId, lang: Lang, q: &str, off: bool) -> Resul
 }
 
 /// `q` as typed, and whether OpenFoodFacts is asked too.
-fn asked(query: &Query) -> (String, bool) {
+pub(in crate::auth) fn asked(query: &Query) -> (String, bool) {
     let q = query.get("q").trim().to_owned();
     (q, matches!(query.get("off"), "1" | "true"))
 }
 
 /// Go's `urlquery`.
-fn query_escape(text: &str) -> String {
+pub(in crate::auth) fn query_escape(text: &str) -> String {
     let escaped: String = form_urlencoded::byte_serialize(text.as_bytes()).collect();
     // The two that the rules of a form and Go's tell apart.
     escaped.replace("%7E", "~").replace('*', "%2A")
@@ -282,10 +306,12 @@ struct Eater {
 
 #[derive(Template)]
 #[template(path = "picker_results.html")]
-struct Results {
+pub(in crate::auth) struct Results {
     f: Frame,
-    meal: i64,
-    week_start: Date,
+    /// Where the form of a row posts.
+    action: String,
+    /// The rows go in a recipe, on its page.
+    in_recipe: bool,
     cheat: bool,
     in_dialog: bool,
     query: String,
@@ -391,8 +417,8 @@ pub(crate) async fn results(
             });
             let page = Results {
                 f,
-                meal,
-                week_start,
+                action: action(meal, week_start, cheat),
+                in_recipe: false,
                 cheat,
                 in_dialog,
                 code: barcode(&q),
@@ -462,6 +488,23 @@ fn macros_title(lang: Lang, m: &Macros) -> String {
 }
 
 impl Results {
+    /// What was found for a recipe, whose form of a row posts to `action`.
+    pub fn of_recipe(f: Frame, action: String, query: String, off: bool, hits: Vec<Hit>) -> Self {
+        Self {
+            f,
+            action,
+            in_recipe: true,
+            cheat: false,
+            in_dialog: false,
+            code: barcode(&query),
+            query,
+            searched_off: off,
+            suggested: Vec::new(),
+            hits,
+            people: Vec::new(),
+        }
+    }
+
     /// Some of what was found are ingredients, some products.
     fn has(&self, products: bool) -> bool {
         self.hits.iter().any(|h| (h.id == 0) == products)
@@ -498,11 +541,6 @@ impl Results {
         ];
         i18n::fill(self.f.lang, "picker.piece_weight", &args)
     }
-
-    /// Where the form of a row posts.
-    fn action(&self) -> String {
-        action(self.meal, self.week_start, self.cheat)
-    }
 }
 
 fn action(meal: i64, week_start: Date, cheat: bool) -> String {
@@ -525,39 +563,54 @@ impl Recipes {
 }
 
 /// The row being replaced: what it holds, the weight it keeps and its macros now.
-struct Target {
-    row: IngredientRow,
+pub(in crate::auth) struct Target {
     ingredient: Ingredient,
     quantity: f64,
     unit: Unit,
     macros: Macros,
 }
 
+impl Target {
+    /// The row that holds `quantity` of `ingredient`, in `unit`.
+    pub fn of(ingredient: Ingredient, quantity: f64, unit: &str) -> Self {
+        let old = Some(&ingredient.food);
+        let (quantity, unit) = replacement::quantity(quantity, unit, old);
+        Self {
+            macros: ingredient.food.macros(quantity),
+            ingredient,
+            quantity,
+            unit,
+        }
+    }
+}
+
 /// `None` when the row is not an ingredient in a meal of the user.
-fn target(c: &Connection, user: UserId, item: i64) -> Result<Option<Target>, Error> {
+fn target(
+    c: &Connection,
+    user: UserId,
+    item: i64,
+) -> Result<Option<(IngredientRow, Target)>, Error> {
     let row = match weeks::ingredient_row(c, user, item) {
         Err(Error::NotFound(What::Item)) => return Ok(None),
         row => row?,
     };
     let ingredient = ingredients::get(c, row.ingredient_id)?;
-    let old = Some(&ingredient.food);
-    let (quantity, unit) = replacement::quantity(row.quantity, &row.unit, old);
-    Ok(Some(Target {
-        macros: ingredient.food.macros(quantity),
-        row,
-        ingredient,
-        quantity,
-        unit,
-    }))
+    let target = Target::of(ingredient, row.quantity, &row.unit);
+    Ok(Some((row, target)))
 }
 
 #[derive(Template)]
 #[template(path = "replace.html")]
-struct ReplaceDialog {
+pub(in crate::auth) struct ReplaceDialog {
     f: Frame,
-    item: i64,
-    week_start: Date,
-    /// "in Breakfast".
+    /// Where the choices come from, and what goes with their query.
+    results: String,
+    extra: String,
+    /// Where the form posts.
+    action: String,
+    /// Over the week: the answer takes the card of the day.
+    in_week: bool,
+    /// "in Breakfast", or the name of the recipe.
     context: String,
     name: String,
     brand: String,
@@ -567,6 +620,27 @@ struct ReplaceDialog {
 }
 
 impl ReplaceDialog {
+    /// `at` is where the form of the row posts, `start` the week it is in, if it is in one.
+    pub fn of(f: Frame, target: Target, context: String, at: &str, start: Option<Date>) -> Self {
+        let extra = start.map(|day| format!("start={day}")).unwrap_or_default();
+        Self {
+            f,
+            results: format!("{at}/results"),
+            action: match start {
+                Some(_) => format!("{at}?{extra}"),
+                None => at.to_owned(),
+            },
+            extra,
+            in_week: start.is_some(),
+            context,
+            name: target.ingredient.food.name,
+            brand: target.ingredient.brand.unwrap_or_default(),
+            quantity: target.quantity,
+            unit: target.unit,
+            macros: target.macros,
+        }
+    }
+
     fn num(&self, v: &f64) -> String {
         self.f.lang.num(*v)
     }
@@ -605,27 +679,18 @@ pub(crate) async fn replace_form(
         return Ok(see_other(&week_url(monday)));
     }
     let found = visit.look(&app, &user, move |c, id| target(c, id, item));
-    let Some(target) = found.await? else {
+    let Some((row, target)) = found.await? else {
         let why = "week.error.item_not_found";
         return Ok(said(&visit, StatusCode::NOT_FOUND, why));
     };
-    let meal = [("Meal", target.row.meal_name.as_str())];
-    let page = ReplaceDialog {
-        context: i18n::fill(visit.lang, "replace.in_meal", &meal),
-        f: visit.fragment(&app),
-        item,
-        week_start: monday,
-        name: target.ingredient.food.name,
-        brand: target.ingredient.brand.unwrap_or_default(),
-        quantity: target.quantity,
-        unit: target.unit,
-        macros: target.macros,
-    };
+    let context = i18n::fill(visit.lang, "replace.in_meal", &[("Meal", &row.meal_name)]);
+    let (f, at) = (visit.fragment(&app), format!("/meal-items/{item}/replace"));
+    let page = ReplaceDialog::of(f, target, context, &at, Some(monday));
     Ok(visit.page(StatusCode::OK, &page))
 }
 
 /// A suggestion or a result of the dialog.
-struct Choice {
+pub(in crate::auth) struct Choice {
     /// "ing:<id>" or "off:<barcode>".
     value: String,
     name: String,
@@ -651,7 +716,7 @@ fn choice(target: &Target, hit: Hit, same: Option<String>) -> Choice {
 }
 
 /// With no text the ingredients nearest to the row, else a search.
-fn choices(
+pub(in crate::auth) fn choices(
     c: &Connection,
     user: UserId,
     lang: Lang,
@@ -693,10 +758,10 @@ fn choices(
 
 #[derive(Template)]
 #[template(path = "replace_results.html")]
-struct Choices {
-    f: Frame,
-    query: String,
-    choices: Vec<Choice>,
+pub(in crate::auth) struct Choices {
+    pub f: Frame,
+    pub query: String,
+    pub choices: Vec<Choice>,
 }
 
 impl Choices {
@@ -741,7 +806,7 @@ pub(crate) async fn replace_results(
     let (q, off) = asked(&Query::of(&query.unwrap_or_default()));
     let lang = visit.lang;
     let found = visit.look(&app, &user, move |c, id| {
-        let Some(target) = target(c, id, item)? else {
+        let Some((_, target)) = target(c, id, item)? else {
             return Ok(None);
         };
         let choices = choices(c, id, lang, &target, &q, off)?;
@@ -775,6 +840,20 @@ impl<'a> Chosen<'a> {
     }
 }
 
+/// The ingredient the dialog's form chose, imported when it was a product; `None` when it names
+/// nothing, `Err` is the key of why the product could not be imported.
+pub(in crate::auth) fn chosen(
+    tx: &Write<'_>,
+    user: UserId,
+    choice: &str,
+) -> Result<Result<Option<i64>, &'static str>, Error> {
+    Ok(match Chosen::read(choice) {
+        None => Ok(None),
+        Some(Chosen::Ingredient(id)) => Ok(Some(id)),
+        Some(Chosen::Product(code)) => import(tx, user, code)?.map(Some),
+    })
+}
+
 /// `POST /meal-items/{itemID}/replace`: the row keeps its place and its weight.
 pub(crate) async fn replace(
     State(app): Shared,
@@ -794,20 +873,17 @@ pub(crate) async fn replace(
     drop(sent); // as in `login`
     change(&app, &user, &visit, &headers, monday, move |tx, id| {
         let why = "week.error.item_not_found";
-        let Some(target) = target(tx, id, item)? else {
+        let Some((row, target)) = target(tx, id, item)? else {
             return Ok(Done::Error(StatusCode::NOT_FOUND, why));
         };
         let unchosen = || Done::refused("week.flash.select_ingredient", None);
-        let new = match Chosen::read(&choice) {
-            None => return Ok(unchosen()),
-            Some(Chosen::Ingredient(new)) => new,
-            Some(Chosen::Product(code)) => match import(tx, id, code)? {
-                Ok(new) => new,
-                Err(reason) => {
-                    let message = import_failed(lang, reason);
-                    return Ok(Done::Refused(message.into(), None));
-                }
-            },
+        let new = match chosen(tx, id, &choice)? {
+            Ok(Some(new)) => new,
+            Ok(None) => return Ok(unchosen()),
+            Err(reason) => {
+                let message = import_failed(lang, reason);
+                return Ok(Done::Refused(message.into(), None));
+            }
         };
         if new != target.ingredient.food.id {
             let unit = target.unit.to_string();
@@ -816,7 +892,7 @@ pub(crate) async fn replace(
                 done => done?,
             }
         }
-        Ok(Done::Day(target.row.day))
+        Ok(Done::Day(row.day))
     })
     .await
 }

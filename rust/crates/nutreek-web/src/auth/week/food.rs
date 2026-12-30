@@ -36,7 +36,7 @@ fn positive_id(text: &str) -> Option<i64> {
 
 /// The id of the ingredient of a barcode, imported from the local copy of OpenFoodFacts when it is
 /// not one yet (DV-138); else the key of why not.
-pub(super) fn import(
+pub(in crate::auth) fn import(
     tx: &Write<'_>,
     user: UserId,
     barcode: &str,
@@ -115,7 +115,7 @@ fn food_of(
     }
 }
 
-pub(super) fn import_failed(lang: Lang, reason: &str) -> String {
+pub(in crate::auth) fn import_failed(lang: Lang, reason: &str) -> String {
     let reason = i18n::t(lang, reason);
     i18n::fill(lang, "week.flash.off_import_failed", &[("Error", &reason)])
 }

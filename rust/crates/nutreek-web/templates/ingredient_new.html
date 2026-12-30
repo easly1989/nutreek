@@ -1,0 +1,19 @@
+{# pages/ingredient_new.html #}
+{% extends "base.html" %}
+{% block title %}{{ f.t("ingredients.new") }} — Nutreek{% endblock %}
+{% block content %}
+<form method="post" action="/ingredients" class="flex flex-col gap-4 lg:gap-[18px] max-w-[760px]">
+  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+  <div>
+    <a href="/ingredients" class="crumb">{% call ui::icon_sm("i-chevron-left") %}{% endcall %}{{ f.t("ingredients.title") }}</a>
+    <h1 class="h1">{{ f.t("ingredients.new") }}</h1>
+    <p class="text-muted mt-1">{{ f.t("ingredients.new.hint") }}</p>
+  </div>
+  {% if !error.is_empty() %}<p class="rounded-xl bg-danger-soft text-danger px-4 py-2.5" role="alert">{{ error }}</p>{% endif %}
+  <div>{% include "ingredient_fields.html" %}</div>
+  <div class="formbar">
+    <a href="/ingredients" class="btn-secondary">{{ f.t("common.cancel") }}</a>
+    <button class="btn-primary">{{ f.t("ingredients.new.save") }}</button>
+  </div>
+</form>
+{% endblock %}

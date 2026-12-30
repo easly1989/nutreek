@@ -1,0 +1,75 @@
+{# pages/ingredients_list.html. The filters are a GET form: without scripts they apply with Enter or when
+   a menu changes. The live search (ingredient_search.js) carries them along through data-search-extra. #}
+{% extends "base.html" %}
+{% block title %}{{ f.t("ingredients.title") }} — Nutreek{% endblock %}
+{% block content %}
+{% let filter = &found.filter %}{% let tags = filter.tags() %}
+<div class="flex flex-col gap-4 lg:gap-[18px]">
+  {% call ui::library_tabs("ingredients") %}{% endcall %}
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="h1">{{ f.t("ingredients.title") }}</h1>
+      <p class="text-muted">{{ f.t("ingredients.subtitle") }}</p>
+    </div>
+    <a href="/ingredients/new" class="btn-primary">{% call ui::icon("i-plus") %}{% endcall %}{{ f.t("ingredients.new") }}</a>
+  </div>
+
+  <form method="get" action="/ingredients" class="flex flex-col gap-3" role="search">
+    {% if !filter.source.is_empty() %}<input type="hidden" name="src" value="{{ filter.source }}">{% endif %}
+    <div class="flex items-center gap-2">
+      <label class="field-ico grow min-w-0">
+        {% call ui::icon("i-search") %}{% endcall %}
+        <input type="search" name="q" value="{{ found.query }}" placeholder="{{ f.t("ingredients.search.placeholder") }}" aria-label="{{ f.t("ingredients.search.label") }}"
+               class="field field-lg" autocomplete="off" autofocus
+               data-ingredient-search
+               data-search-url="/ingredients/search"
+               data-search-target="#ingredient-results"
+               data-search-spinner="#ingredient-search-spinner"
+               {% if !filter.is_empty() %}data-search-extra="{{ filter.query("", 1) }}"{% endif %}
+               {% if !filter.wants_off() %}data-search-no-off="1"{% endif %}>
+      </label>
+      {% if !categories.is_empty() || !allergens.is_empty() %}
+      <div class="relative shrink-0">
+        <button type="button" class="btn-secondary" data-popover="ing-filters" aria-expanded="false" aria-controls="ing-filters">{{ f.t("ingredients.filter.title") }}{% if tags != 0 %} <span class="chip chip-soft">{{ tags }}</span>{% endif %}</button>
+        <div id="ing-filters" class="menu-panel hidden absolute right-0 top-full mt-1 w-72 z-20 p-3 flex flex-col gap-3">
+          {% if !categories.is_empty() %}
+          <label class="lab">{{ f.t("ingredients.filter.category") }}
+            <select name="category" onchange="this.form.requestSubmit()" class="field font-normal text-text">
+              <option value="">{{ f.t("ingredients.filter.category_all") }}</option>
+              {% for c in categories %}<option value="{{ c.id }}"{% if filter.has_category(c.id) %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+            </select>
+          </label>
+          {% endif %}
+          {% if !allergens.is_empty() %}
+          <label class="lab">{{ f.t("ingredients.filter.allergen") }}
+            <select name="allergen" onchange="this.form.requestSubmit()" class="field font-normal text-text">
+              <option value="">{{ f.t("ingredients.filter.allergen_all") }}</option>
+              {% for (id, name) in allergens %}<option value="{{ id }}"{% if filter.has_allergen(id) %} selected{% endif %}>{{ name }}</option>{% endfor %}
+            </select>
+          </label>
+          {% endif %}
+          {% if tags != 0 %}<a href="{{ filter.without_tags().href(found.query, 1) }}" class="btn-ghost self-start h-8 px-2.5">{{ f.t("ingredients.filter.reset") }}</a>{% endif %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <nav class="segmented" aria-label="{{ f.t("ingredients.filter.source") }}">
+        <a href="{{ filter.with_source("").href(found.query, 1) }}"{% if filter.source.is_empty() %} aria-current="page"{% endif %}>{{ f.t("ingredients.filter.all") }}</a>
+        <a href="{{ filter.with_source("mine").href(found.query, 1) }}"{% if filter.source == "mine" %} aria-current="page"{% endif %}>{{ f.t("ingredients.filter.mine") }}</a>
+        <a href="{{ filter.with_source("off").href(found.query, 1) }}"{% if filter.source == "off" %} aria-current="page"{% endif %}>OpenFoodFacts</a>
+      </nav>
+      {# What the Filters menu has set stays in view. #}
+      {% for c in categories %}{% if filter.has_category(c.id) %}<span class="chip chip-n">{{ c.name }}</span>{% endif %}{% endfor %}
+      {% for (id, name) in allergens %}{% if filter.has_allergen(id) %}<span class="chip chip-warn">{{ f.t1("ingredients.filter.contains", "Name", name) }}</span>{% endif %}{% endfor %}
+      <noscript><button class="btn-secondary h-8">{{ f.t("ingredients.filter.apply") }}</button></noscript>
+    </div>
+  </form>
+
+  <p id="ingredient-search-spinner" class="hidden text-[12.5px] text-muted"><span class="htmx-spinner mr-1.5" aria-hidden="true"></span>{{ f.t("ingredients.search.searching_off") }}</p>
+
+  <div id="ingredient-results">
+    {% include "ingredient_results.html" %}
+  </div>
+</div>
+{% endblock %}

@@ -139,8 +139,14 @@ pub(crate) fn active(c: &Connection, id: i64) -> Result<()> {
     first(c, sql, [id], |_| Ok(()))?.ok_or(NOT_FOUND)
 }
 
+/// As many made by hand as an account may have (DV-193): the page of an ingredient lists those of all.
+pub const MAX_LOCAL: i64 = 5000;
+
 /// Adds an ingredient made by hand.
 pub fn create_local(tx: &Write<'_>, author: UserId, v: &Values<'_>) -> Result<i64> {
+    if count_local_by(tx, author)? >= MAX_LOCAL {
+        return Err(Error::TooMany(What::Ingredient));
+    }
     insert(
         tx,
         "INSERT INTO ingredients (source, name, brand, unit, kcal_per_100, protein_per_100,
@@ -288,8 +294,8 @@ pub enum Owner {
 
 /// Whether the user may change an ingredient: its author and the owner of the installation. One with
 /// no author is everybody's when there is no owner.
-pub fn can_edit(ingredient: &Ingredient, user: UserId, owner: Owner) -> bool {
-    match (owner, ingredient.created_by) {
+pub fn can_edit(author: Option<i64>, user: UserId, owner: Owner) -> bool {
+    match (owner, author) {
         (Owner::User, _) => true,
         (_, Some(author)) => author == user.get(),
         (_, None) => owner == Owner::Unset,
@@ -320,7 +326,7 @@ pub fn save(
     category: Option<i64>,
     allergens: &[i64],
 ) -> Result<bool> {
-    let may = can_edit(&get(tx, id)?, user, owner);
+    let may = can_edit(get(tx, id)?.created_by, user, owner);
     if may {
         update(tx, id, v)?;
         categories::set_allergens(tx, id, allergens)?;
@@ -401,6 +407,17 @@ fn search_words(q: &str) -> Vec<String> {
 /// user gave them. First the one with that very name; then those of the user's weeks and recipes,
 /// the most used and most recent first; then the other handmade ones, then the imports, by name.
 pub fn search(c: &Connection, user: UserId, q: &str, limit: usize) -> Result<Vec<Ingredient>> {
+    search_in(c, user, q, limit, None)
+}
+
+/// The same among the ingredients of `only`, when it is given.
+pub fn search_in(
+    c: &Connection,
+    user: UserId,
+    q: &str,
+    limit: usize,
+    only: Option<&[i64]>,
+) -> Result<Vec<Ingredient>> {
     let limit = if (1..=100).contains(&limit) {
         limit
     } else {
@@ -421,13 +438,15 @@ pub fn search(c: &Connection, user: UserId, q: &str, limit: usize) -> Result<Vec
                   WHERE rc.user_id = ?1
               ) GROUP BY ingredient_id
           ) u ON u.used_id = i.id
-          WHERE i.superseded_by IS NULL"
+          WHERE i.superseded_by IS NULL
+              AND (?4 IS NULL OR i.id IN (SELECT value FROM json_each(?4)))"
     )
     .to_owned();
     let mut args: Vec<rusqlite::types::Value> = vec![
         user.get().into(),
         lower(q.trim()).into(),
         (limit as i64).into(),
+        only.map(json).into(),
     ];
     for word in search_words(q) {
         args.push(format!("%{}%", like(&word)).into());

@@ -204,7 +204,7 @@ fn recipes_are_private_public_or_drafts() {
         assert_eq!(recipes::get(tx, bob, public)?.author, "Alice");
         assert!(matches!(
             recipes::get(tx, bob, private),
-            Err(Error::Forbidden(What::Recipe))
+            Err(Error::NotFound(What::Recipe))
         ));
         assert!(matches!(
             recipes::get(tx, bob, 99),
@@ -246,6 +246,9 @@ fn recipes_are_private_public_or_drafts() {
             recipes::list(tx, bob)?.iter().all(|r| r.id != copy),
             "a draft is not listed"
         );
+        // It is public, and still nobody else reads it (DV-180).
+        assert!(recipes::get(tx, alice, copy).is_err());
+        assert!(recipes::photo_etag(tx, alice, copy).is_err());
         let as_source = recipes::duplicate(tx, bob, public, "public");
         assert!(matches!(as_source, Err(Error::Same(_))), "{as_source:?}");
         // Its author can plan a draft; it is public but nobody else can.
@@ -263,6 +266,70 @@ fn recipes_are_private_public_or_drafts() {
         assert_eq!(recipes::get(tx, alice, public)?.items.len(), 1);
         assert_eq!(recipes::delete_all(tx, alice, &[private, public, copy])?, 2);
         assert_eq!(recipes::count(tx, bob)?, 2);
+        Ok(())
+    });
+}
+
+/// Two recipes are the same with the same rows as often, in any order, to three decimals.
+#[test]
+fn recipes_with_the_same_content() {
+    run(|tx, alice, bob| {
+        let [a, b] = [
+            food(tx, alice, "A", Some(50.0))?,
+            food(tx, alice, "B", None)?,
+        ];
+        let make = |user, name, rows: &[(i64, f64, bool)]| {
+            let id = recipe(tx, user, name, true)?;
+            for (ingredient, quantity, pieces) in rows {
+                let unit = if *pieces { "pz" } else { "g" };
+                recipes::add_item(tx, user, id, *ingredient, *quantity, unit)?;
+            }
+            Ok::<_, Error>(id)
+        };
+        make(bob, "Of another", &[(a, 7.0, false)])?;
+        make(alice, "Empty", &[])?;
+        let twice = make(
+            alice,
+            "Twice",
+            &[(a, 1.0, false), (b, 2.0, false), (a, 1.0, false)],
+        )?;
+        make(
+            alice,
+            "Later",
+            &[(a, 1.0, false), (a, 1.0, false), (b, 2.0, false)],
+        )?;
+        make(alice, "Pieces", &[(a, 3.0, true), (b, 2.0, false)])?;
+        make(alice, "Halves", &[(a, 0.0625, false), (b, 1.0005, false)])?;
+
+        let same = |rows: &[_], except| recipes::same_content(tx, alice, rows, except);
+        let (one, two) = ((a, 1.0, false), (b, 2.0, false));
+        for (rows, name) in [
+            // The oldest, whatever the order.
+            (&[one, two, one][..], Some("Twice")),
+            (&[two, one, one], Some("Twice")),
+            (
+                &[one, (a, 1.0004, false), (b, 1.9996, false)],
+                Some("Twice"),
+            ),
+            // As often, not more and not less.
+            (&[one, two], None),
+            (&[one, two, two], None),
+            (&[one, one, two, one], None),
+            (&[one, two, (a, 1.0006, false)], None),
+            (&[(a, 3.0, true), two], Some("Pieces")),
+            (&[(a, 3.0, false), two], None),
+            // As the number is written: 0.0625 is a tie, 1.0005 is just below one.
+            (&[(a, 0.062, false), (b, 1.0, false)], Some("Halves")),
+            (&[(a, 0.063, false), (b, 1.0, false)], None),
+            (&[(a, 7.0, false)], None),
+            (&[], None),
+        ] {
+            assert_eq!(same(rows, None)?.as_deref(), name, "{rows:?}");
+        }
+        assert_eq!(
+            same(&[two, one, one], Some(twice))?.as_deref(),
+            Some("Later")
+        );
         Ok(())
     });
 }

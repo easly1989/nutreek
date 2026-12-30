@@ -1,0 +1,68 @@
+{# partials/ingredient_fields.html: the fields of the form, in sections, of a new ingredient and of one
+   that is there. For who may not edit it only the category is theirs to choose. -#}
+{% let u = fields.form.main.shown_unit() -%}
+<section class="form-sec">
+  <h2 class="h2">{{ f.t("ingredients.form.product") }}</h2>
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <label class="lab sm:col-span-2">{{ f.t("ingredients.form.name") }}<input name="name" required maxlength="200" value="{{ fields.form.main.name }}" class="field"{% if fields.read_only %} disabled{% endif %}></label>
+    <label class="lab">{{ f.t("ingredients.form.brand") }}<input name="brand" value="{{ fields.form.main.brand }}" placeholder="{{ f.t("ingredients.form.brand_placeholder") }}" class="field"{% if fields.read_only %} disabled{% endif %}></label>
+    {% if !fields.categories.is_empty() %}
+    <label class="lab">{% if fields.read_only %}{{ f.t("ingredients.form.your_category") }}{% else %}{{ f.t("ingredients.form.category") }}{% endif %}
+      <select name="category_id" class="field">
+        <option value="">{{ f.t("ingredients.form.no_category") }}</option>
+        {% for c in fields.categories %}<option value="{{ c.id }}"{% if fields.form.category == c.id.to_string() %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <div class="lab">{{ f.t("ingredients.form.measured_in") }}
+      <span class="segmented w-max" role="radiogroup" aria-label="{{ f.t("ingredients.form.unit") }}"
+            onchange="this.closest('form').querySelectorAll('[data-unit-label]').forEach(function(e){e.textContent=event.target.value})">
+        <label><input type="radio" name="unit" value="g"{% if u != "ml" %} checked{% endif %}{% if fields.read_only %} disabled{% endif %}>{{ f.t("ingredients.form.grams") }}</label>
+        <label><input type="radio" name="unit" value="ml"{% if u == "ml" %} checked{% endif %}{% if fields.read_only %} disabled{% endif %}>{{ f.t("ingredients.form.millilitres") }}</label>
+      </span>
+    </div>
+  </div>
+</section>
+
+<section class="form-sec">
+  <div class="flex items-baseline gap-2"><h2 class="h2">{{ f.t("ingredients.form.values_per_100") }} <span data-unit-label>{{ u }}</span></h2><p class="text-[12.5px] text-muted">{{ f.t("ingredients.form.from_label") }}</p></div>
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+    <label class="lab">{{ f.t("common.calories") }}<span class="field-unit"><input name="kcal" required inputmode="decimal" value="{{ fields.form.main.kcal }}" class="field tabular-nums"{% if fields.read_only %} disabled{% endif %}><em>kcal</em></span></label>
+    <label class="lab"><span><b class="text-prot">●</b> {{ f.t("common.protein") }}</span><span class="field-unit"><input name="protein" required inputmode="decimal" value="{{ fields.form.main.protein }}" class="field tabular-nums"{% if fields.read_only %} disabled{% endif %}><em>g</em></span></label>
+    <label class="lab"><span><b class="text-carb">●</b> {{ f.t("common.carbs") }}</span><span class="field-unit"><input name="carbs" required inputmode="decimal" value="{{ fields.form.main.carbs }}" class="field tabular-nums"{% if fields.read_only %} disabled{% endif %}><em>g</em></span></label>
+    <label class="lab"><span><b class="text-fat">●</b> {{ f.t("common.fat") }}</span><span class="field-unit"><input name="fat" required inputmode="decimal" value="{{ fields.form.main.fat }}" class="field tabular-nums"{% if fields.read_only %} disabled{% endif %}><em>g</em></span></label>
+  </div>
+  <details class="group border-t border-border pt-3"{% if fields.form.has_micros() %} open{% endif %}>
+    <summary class="inline-flex items-center gap-1 text-accent font-semibold cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+      <span class="transition-transform group-open:rotate-90">{% call ui::icon_sm("i-chevron-right") %}{% endcall %}</span>{{ f.t("ingredients.form.micros") }}
+    </summary>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
+      <label class="lab">{{ f.t("ingredients.form.fiber") }}<span class="field-unit"><input name="fiber" inputmode="decimal" value="{{ fields.form.fiber }}" class="field tabular-nums"{% if fields.read_only %} disabled{% endif %}><em>g</em></span></label>
+      <label class="lab">{{ f.t("ingredients.form.sugars") }}<span class="field-unit"><input name="sugars" inputmode="decimal" value="{{ fields.form.sugars }}" class="field tabular-nums"{% if fields.read_only %} disabled{% endif %}><em>g</em></span></label>
+      <label class="lab">{{ f.t("ingredients.form.saturated_fat") }}<span class="field-unit"><input name="saturated_fat" inputmode="decimal" value="{{ fields.form.saturated_fat }}" class="field tabular-nums"{% if fields.read_only %} disabled{% endif %}><em>g</em></span></label>
+      <label class="lab">{{ f.t("ingredients.form.sodium") }}<span class="field-unit"><input name="sodium" inputmode="decimal" value="{{ fields.form.sodium }}" class="field tabular-nums"{% if fields.read_only %} disabled{% endif %}><em>g</em></span></label>
+    </div>
+  </details>
+</section>
+
+<section class="form-sec">
+  <div class="flex items-baseline gap-2"><h2 class="h2">{{ f.t("ingredients.form.portion") }}</h2><p class="text-[12.5px] text-muted">{{ f.t("ingredients.form.portion_hint") }}</p></div>
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <label class="lab">{{ f.t("ingredients.form.piece_weight") }}<span class="field-unit"><input name="unit_weight_g" inputmode="decimal" value="{{ fields.form.main.unit_weight_g }}" placeholder="{{ f.t("ingredients.form.piece_weight_placeholder") }}" class="field tabular-nums"{% if fields.read_only %} disabled{% endif %}><em>g</em></span></label>
+    <label class="lab">{{ f.t("ingredients.form.default_quantity") }}<input name="default_quantity" inputmode="decimal" value="{{ fields.form.default_quantity }}" placeholder="{{ f.t("ingredients.form.default_quantity_placeholder") }}" class="field tabular-nums"{% if fields.read_only %} disabled{% endif %}></label>
+  </div>
+</section>
+
+{% if !fields.allergens.is_empty() %}
+<section class="form-sec">
+  <div class="flex items-baseline gap-2"><h2 class="h2">{{ f.t("ingredients.form.allergens") }}</h2><p class="text-[12.5px] text-muted">{{ f.t("ingredients.form.allergens_hint") }}</p></div>
+  <div class="flex flex-wrap gap-2">
+    {% for (id, name) in fields.allergens %}
+      <label class="filter cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent">
+        <input type="checkbox" name="allergen_ids" value="{{ id }}" class="peer sr-only"{% if fields.form.allergens.contains(id) %} checked{% endif %}{% if fields.read_only %} disabled{% endif %}>
+        <span class="hidden peer-checked:inline">{% call ui::icon_sm("i-check") %}{% endcall %}</span>{{ name }}
+      </label>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}

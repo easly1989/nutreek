@@ -4,8 +4,10 @@
 //! and classes.
 
 pub(crate) mod account;
+pub(crate) mod ingredients;
 pub(crate) mod passkeys;
 pub(crate) mod quick;
+pub(crate) mod recipes;
 pub(crate) mod recovery;
 pub(crate) mod second_step;
 pub(crate) mod security;
@@ -126,6 +128,9 @@ impl Frame {
         match self.path.split('/').nth(1) {
             Some("") => "week",
             Some("shopping-list") => "shopping",
+            Some(
+                "recipes" | "ingredients" | "piano-nutrizionale" | "templates" | "nutrizionista",
+            ) => "library",
             Some("settings" | "tu") => "you",
             _ => "",
         }
@@ -231,18 +236,26 @@ impl Visit {
         user: &User,
         f: impl FnOnce(&Connection, UserId) -> Result<T, Error> + Send + 'static,
     ) -> Result<T, Response> {
+        let done = self.try_look(app, user, f).await;
+        self.stood(app, done).await
+    }
+
+    /// As [`Self::try_act`].
+    async fn try_look<T: Send + 'static>(
+        &self,
+        app: &App,
+        user: &User,
+        f: impl FnOnce(&Connection, UserId) -> Result<T, Error> + Send + 'static,
+    ) -> Result<Option<T>, Error> {
         let Some(session) = self.session.clone() else {
-            return Err(see_other("/login"));
+            return Ok(None);
         };
-        let done = async {
-            let (id, hash) = (id(user)?, user.password_hash.clone());
-            let look = app.db.read(move |c| {
-                let still = sessions::still_in(c, &session, id, &hash, Timestamp::now())?;
-                still.then(|| f(c, id)).transpose()
-            });
-            look.await
-        };
-        self.stood(app, done.await).await
+        let (id, hash) = (id(user)?, user.password_hash.clone());
+        let look = app.db.read(move |c| {
+            let still = sessions::still_in(c, &session, id, &hash, Timestamp::now())?;
+            still.then(|| f(c, id)).transpose()
+        });
+        look.await
     }
 
     async fn stood<T>(&self, app: &App, done: Result<Option<T>, Error>) -> Result<T, Response> {

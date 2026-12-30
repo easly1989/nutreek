@@ -19,8 +19,8 @@ the account, with the change of its password, its tokens for the API and its end
 sign-in with its settings, the passkeys, made by rust/authenticator.py, the link for a new password and the
 sign-in with a provider, rust/provider.py, which both apps ask. So must the You page, the index of Settings, its
 sections, their switches and the meal times, and the food of the meals: what is added, searched for, changed,
-moved, replaced and removed; and the shopping list, with the state of its rows and what is added to it by hand.
-Go asks an OpenFoodFacts that is here.
+moved, replaced and removed; and the shopping list, with the state of its rows and what is added to it by hand; and the library of ingredients
+and the recipes. Go asks an OpenFoodFacts that is here.
 Each app has a mail server here that keeps what it gets: the mails must be the same too. /healthz and
 /static must answer the same, and the file the Rust app read must not change. Exit status 1 on any
 difference.
@@ -511,12 +511,15 @@ def differences(path, go, rust, images, tokens=True):
     def known(text):
         # The Go of CI is the image of the oracle, which links the tour's stylesheet after the app's (DV-135).
         app, tour = (rf'<link rel="stylesheet" href="/static/css/{name}\.css[^"]*">' for name in ("tailwind", "shepherd"))
-        text = re.sub(rf"({app})(.*?)({tour})", r"\3\n\1\2", text, flags=re.S)
+        # Within one head: a text may be of several pages, and the next one's tour is not this one's.
+        text = re.sub(rf"({app})((?:(?!</head>).)*?)({tour})", r"\3\n\1\2", text, flags=re.S)
         # Roles and a name of the shopping list that say what is not so (DV-162).
         text = text.replace('role="menuitemcheckbox" aria-checked', 'role="switch" aria-checked')
         text = text.replace('class="suggest-list" role="listbox"', 'class="suggest-list"')
         text = text.replace('role="option" class="suggest-item"', 'class="suggest-item"')
         text = re.sub(r'(/user-items/\d+/delete[^>]*>\s*<input[^>]*>\s*<button [^>]*?) aria-label="[^"]*"', r"\1", text)
+        # The message that refuses a copy of a recipe is said aloud (DV-189).
+        text = text.replace('text-warn-fg px-3 py-2" role="alert">', 'text-warn-fg px-3 py-2">')
         # What is under a row is over the layers of its swipe (DV-169).
         text = text.replace('class="relative flex flex-wrap items-center gap-2 px-4 py-2.5 bg-warn-bg', 'class="flex flex-wrap items-center gap-2 px-4 py-2.5 bg-warn-bg')
         text = text.replace('<details data-similar class="relative ', '<details data-similar class="')
@@ -664,13 +667,14 @@ SIGN_INS = {  # the parts whose apps have more ways to sign in: their name in wh
     "new-accounts": (", accounts from the provider", NEW_ACCOUNTS),
 }
 PHASES = (*DATASETS, *SIGN_INS, "pages", "account", "owner", "signed-out", "household", "food", "workout",
-          "shopping")
+          "shopping", "ingredients", "recipes")
 # Balanced on the time each part takes; the first job does the other checks of CI too.
 SHARDS = {
     "1": ("plain", "varied", "pages", "owner", "signed-out", "household", "new-accounts", "workout"),
     "2": ("account",),
     "3": ("food",),
     "4": ("sign-ins", "shopping"),
+    "5": ("ingredients", "recipes"),
 }
 # Tokens for the first account, a coach whose page never sleeps. It is the owner too.
 TOKENS = """
@@ -755,6 +759,85 @@ INSERT INTO workout_logs (id, user_id, activity_id, logged_at, duration_minutes,
     WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 101)
     SELECT 9600 + i, {0}, 1, '2001-02-05', 1 + i, 10 FROM n;
 UPDATE users SET target_kcal = COALESCE(target_kcal, 1800) WHERE id = {0};
+"""
+
+
+# What `ingredient_steps` adds: an account that made some ingredients (9200) and one that made others (9201), with the
+# password of the first, their categories, and meals, a recipe and a plan of the first whose uses can move.
+INGREDIENTS = """
+INSERT INTO users (id, email, password_hash, display_name)
+    SELECT 9200, 'library@example.com', password_hash, 'Lia <b>"&''' FROM users WHERE id = {0};
+INSERT INTO users (id, email, password_hash, display_name)
+    SELECT 9201, 'others@example.com', password_hash, 'Ugo <&>' FROM users WHERE id = {0};
+INSERT INTO ingredients (id, source, off_barcode, name, brand, unit, kcal_per_100, protein_per_100, carbs_per_100,
+    fat_per_100, created_by, unit_weight_g, default_quantity, fiber_per_100, sodium_per_100, off_aligned) VALUES
+    (9201, 'local', NULL, 'Libreria farro <b>&"''', 'Molino & co', 'g', 335.25, 15.1, 67, 2.5, 9200, NULL, 80, 6.8, NULL, 0),
+    (9202, 'local', NULL, 'Libreria avena', NULL, 'ml', 47, 1.3, 6.65, 1.5, 9200, NULL, NULL, NULL, NULL, 0),
+    (9203, 'openfoodfacts', '8000000000088', 'Libreria biscotto', 'Forno', 'g', 450, 7, 65, 18, 9201, 200, 30, NULL, 0.4, 1),
+    (9204, 'openfoodfacts', '8000000000095', 'Libreria cracker', '', 'g', 430, 10, 70, 11, 9200, NULL, NULL, 3, NULL, 0),
+    (9205, 'local', NULL, 'Libreria senza autore', NULL, 'g', 100, 1, 2, 3, NULL, NULL, NULL, NULL, NULL, 0),
+    (9206, 'local', NULL, 'Libreria di altri', 'Orto', 'g', 25, 1, 4, 0.5, 9201, NULL, NULL, NULL, NULL, 0),
+    (9207, 'local', NULL, 'Libreria uovo', NULL, 'g', 143, 12.6, 0.7, 9.5, 9200, 60, NULL, NULL, NULL, 0),
+    (9208, 'local', NULL, 'Libreria uovo grande', NULL, 'g', 143, 12.6, 0.7, 9.5, 9200, 70, NULL, NULL, NULL, 0),
+    (9209, 'local', NULL, 'Libreria limiti', NULL, 'g', 1, 1, 1, 1, 9200, NULL, NULL, NULL, NULL, 0);
+INSERT INTO ingredient_allergens (ingredient_id, allergen_id) VALUES (9202, 1), (9203, 1), (9203, 2), (9207, 3);
+INSERT INTO ingredient_categories (id, user_id, name, sort_order) VALUES
+    (9201, 9200, 'Colazione <&>', 1), (9202, 9200, 'Dispensa', 0), (9203, 9201, 'Di altri', 0);
+INSERT INTO ingredient_user_categories (user_id, ingredient_id, category_id) VALUES
+    (9200, 9201, 9202), (9200, 9202, 9201), (9200, 9203, 9201), (9201, 9203, 9203);
+INSERT INTO recipes (id, user_id, name, servings) VALUES (9200, 9200, 'Libreria frittata', 2), (9201, 9201, 'Libreria frittata', 2);
+INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, sort_order, quantity_unit) VALUES
+    (9200, 9207, 2, 0, 'pz'), (9200, 9201, 50, 1, 'g'), (9201, 9207, 2, 0, 'pz');
+INSERT INTO weekly_plans (id, user_id, week_start) VALUES (9200, 9200, '2001-03-05'), (9201, 9201, '2001-03-05');
+INSERT INTO meals (id, weekly_plan_id, day_of_week, name) VALUES
+    (9200, 9200, 0, 'Pranzo'), (9201, 9200, 1, 'Cena'), (9202, 9201, 0, 'Pranzo di Ugo');
+INSERT INTO meal_items (id, meal_id, ingredient_id, quantity, quantity_unit) VALUES
+    (9200, 9200, 9207, 2, 'pz'), (9201, 9200, 9207, 120, 'g'), (9202, 9201, 9201, 80, 'g'), (9203, 9202, 9207, 130, 'g');
+INSERT INTO meal_cheat_items (meal_id, ingredient_id, quantity) VALUES (9201, 9207, 60);
+INSERT INTO nutritionist_plans (id, user_id, name) VALUES (9200, 9200, 'Piano di Lia');
+INSERT INTO nutritionist_meal_types (id, plan_id, name) VALUES (9200, 9200, 'Pranzo');
+INSERT INTO nutritionist_meal_variations (id, meal_type_id, name) VALUES (9200, 9200, 'A');
+INSERT INTO nutritionist_meal_items (variation_id, ingredient_id, quantity) VALUES (9200, 9207, 90);
+"""
+
+
+# What `recipe_steps` adds: who made the recipes (9300), who made others (9301, no photos in the list) and who made
+# none (9302), with the password of the first, and what uses the recipes: weeks, what was eaten instead, plans.
+RECIPES = """
+INSERT INTO users (id, email, password_hash, display_name, show_recipe_photos)
+    SELECT 9300, 'cook@example.com', password_hash, 'Rina <b>"&''', 1 FROM users WHERE id = {0};
+INSERT INTO users (id, email, password_hash, display_name, show_recipe_photos)
+    SELECT 9301, 'guest@example.com', password_hash, 'Teo <&>', 0 FROM users WHERE id = {0};
+INSERT INTO users (id, email, password_hash, display_name)
+    SELECT 9302, 'no-cook@example.com', password_hash, 'Zoe' FROM users WHERE id = {0};
+INSERT INTO recipes (id, user_id, name, description, servings, is_public, is_draft) VALUES
+    (9300, 9300, 'Zuppa <b>&"''', 'Prima riga' || char(10) || 'poi <i>', 3, 0, 0), (9301, 9300, 'Pane', NULL, 1, 1, 0),
+    (9302, 9300, 'Vuota', NULL, 1, 0, 0), (9303, 9300, 'Copia di Pane', NULL, 1, 1, 1),
+    (9304, 9300, 'Tenuta <&>', NULL, 1, 1, 0), (9305, 9300, 'Tenuta spesso', NULL, 1, 0, 0),
+    (9306, 9300, 'Insalata', NULL, 2, 0, 0), (9307, 9300, 'Da mangiare', NULL, 1, 1, 0),
+    (9310, 9301, 'Torta di Teo', 'Come si fa: <b>' || char(10) || '&', 4, 1, 0), (9311, 9301, 'Segreta di Teo', NULL, 1, 0, 0),
+    (9312, 9301, 'Bozza di Teo', NULL, 1, 1, 1);
+INSERT INTO recipe_ingredients (id, recipe_id, ingredient_id, quantity, sort_order, quantity_unit) VALUES
+    (9300, 9300, 9201, 1500.55, 0, 'g'), (9301, 9300, 9207, 2.5, 1, 'pz'), (9302, 9300, 9202, 100, 2, 'ml'),
+    (9303, 9300, 9203, 1, 3, 'pz'), (9304, 9300, 9207, 30, 4, 'g'), (9305, 9301, 9201, 100, 0, 'g'),
+    (9306, 9303, 9201, 100, 0, 'g'), (9307, 9306, 9201, 100, 0, 'g'), (9308, 9306, 9206, 50, 1, 'g'),
+    (9309, 9307, 9202, 10, 0, 'ml'), (9310, 9310, 9201, 200, 0, 'g'), (9311, 9310, 9207, 3, 1, 'pz'),
+    (9312, 9311, 9201, 10, 0, 'g'), (9313, 9312, 9201, 11, 0, 'g');
+INSERT INTO recipe_photos (recipe_id, photo, thumb, etag) VALUES (9300, 'a', 'a', 'a1'), (9310, 'b', 'b', 'b2');
+INSERT INTO weekly_plans (id, user_id, week_start) VALUES (9300, 9300, '2001-04-02'), (9301, 9301, '2001-04-02');
+INSERT INTO meals (id, weekly_plan_id, day_of_week, name) VALUES
+    (9300, 9300, 0, 'Pranzo'), (9301, 9300, 2, 'Cena'), (9302, 9301, 0, 'Pranzo'), (9303, 9300, 6, 'Cena');
+INSERT INTO meal_items (id, meal_id, recipe_id, quantity) VALUES
+    (9300, 9300, 9300, 1), (9301, 9300, 9307, 1), (9302, 9301, 9307, 2), (9303, 9302, 9307, 1), (9304, 9302, 9310, 1),
+    (9305, 9300, 9310, 1);
+INSERT INTO meal_cheat_items (meal_id, recipe_id, quantity) VALUES
+    (9301, 9304, 1), (9302, 9304, 1), (9300, 9305, 1), (9301, 9305, 1), (9303, 9305, 1);
+INSERT INTO nutritionist_plans (id, user_id, name, is_active) VALUES (9300, 9300, 'Piano <&>', 1), (9301, 9300, 'Piano Nutrizionista', 0);
+INSERT INTO nutritionist_meal_types (id, plan_id, name) VALUES
+    (9300, 9300, 'Merenda <i>'), (9301, 9301, 'Spuntino'), (9302, 9300, 'Pranzo'), (9303, 9300, 'Cena');
+INSERT INTO nutritionist_meal_variations (id, meal_type_id, name) VALUES (9300, 9300, 'A'), (9301, 9301, 'A'), (9302, 9302, 'A'), (9303, 9303, 'A');
+INSERT INTO nutritionist_meal_items (variation_id, recipe_id, quantity) VALUES
+    (9300, 9304, 1), (9301, 9304, 1), (9300, 9305, 1), (9301, 9305, 1), (9302, 9305, 1), (9303, 9305, 1);
 """
 
 
@@ -2247,6 +2330,618 @@ def shopping_steps(login, lang):
         yield step("the notice closed for good", 200, for_good)
 
 
+def enter(v, email, password):
+    """Signs in, and keeps the language."""
+    if v.post("/login", {"email": email, "password": password})[0] != 303:
+        fail(f"no sign-in of {email}")
+    v.post("/language", {"lang": v.cookies["lang"], "next": "/"})
+    v.ask("/")  # the message of the sign-in
+    return v
+
+
+def beside(v, email, password):
+    """Another account, beside the one of `v`."""
+    return enter(Visitor(v.base, v.ip, {"lang": v.cookies["lang"]}), email, password)
+
+
+def all_of(answers):
+    """More answers in one step: where each goes and what it says, then the last."""
+    answers = list(answers)
+    return (*answers[-1][:2], b"".join(f"\n[{status} {to}] ".encode() + body for status, to, body in answers))
+
+
+def not_found(answer):
+    """Go draws its page of the 404 in the layout; not built yet (DV-98)."""
+    return (answer[0], None, b"") if answer[0] == 404 else answer
+
+
+def send(v, path, form, **headers):
+    body = urllib.parse.urlencode({"csrf_token": v.token(), **form}, doseq=True)
+    return v.ask(path, body=body.encode(), **{"Content-Type": FORM, **headers})
+
+
+def ingredient_steps(login, lang):
+    """The library of ingredients, for an account that made some, for one that made others, for the owner and for
+    one without categories. Not here: the import of a product, which is P13 (DV-170)."""
+    password = login[2]
+    lia, ugo, owner, bare = "library@example.com", "others@example.com", login[1], "huge@example.com"
+    everybody = {"who made some": lia, "who made others": ugo, "the owner": owner, "one without categories": bare}
+
+    also = lambda v, email: beside(v, email, password)
+
+    def step(name, want, ask, email=lia):
+        return f"ingredients: {name}", want, lambda v: ask(enter(v, email, password))
+
+    def pages(*paths):
+        def ask(v):
+            answers = [not_found(v.ask(path)) for path in paths]
+            if any(status == 429 for status, *_ in answers):
+                fail("the limit of the searches answered in place of a page")
+            return all_of(answers)
+        return ask
+
+    # --- the list and the search.
+    for name, email in everybody.items():
+        yield step(f"the list of {name}", 200, pages(
+            "/ingredients", "/ingredients?page=2", "/ingredients?q=libreria", "/ingredients?src=mine&page=3",
+            "/ingredients?category=9201", "/ingredients?q=stub"), email)
+    yield step("pages and filters", 200, pages(*(f"/ingredients?{query}" for query in (
+        "page=99", "page=99999999999999999999", "page=0", "page=-1", "page=x", "src=off", "src=x", "src=mine&page=2", "category=9201", "category=9203",
+        "category=999999", "category=x", "category=-1", "category=9201&allergen=1", "allergen=1", "allergen=999999&page=2",
+        "allergen=1&src=mine", "src=off&allergen=1", "category=9202&page=2"))))
+    texts = ("q=libreria", "q=LIBRERIA&src=mine", "q=libreria&src=off", "q=stub", "q=stub&src=off", "q=stub&src=mine",
+             "q=stub&category=9201", "q=zzzz", "q=zzzz&src=off", "q=+avena+", "q=libreria&category=9202", "q=dispensa",
+             "q=libreria&allergen=1&src=mine", "q=farro&page=2", "q=8000000000088", "q=8000000000088&category=9201",
+             "q=8000000000088&category=9202", "q=8000000000088&src=off", "q=8000000000019", "q=8000000000019&src=mine",
+             "q=8999999999995", "q=8000000000033", "q=%3Cb%3E%22%27%26%2B%25+~*%23", "q=rinominato")
+    yield step("searches", 200, pages(*(f"/ingredients?{q}" for q in texts)))
+    for off in ("", "&off=1"):
+        yield step(f"live searches{off}", 200, pages(*(f"/ingredients/search?{q}{off}" for q in texts)))
+    yield step("live search of nothing", 200, pages(
+        "/ingredients/search", "/ingredients/search?q=&off=1&page=2", "/ingredients/search?src=off",
+        "/ingredients/search?q=stub&off=true", "/ingredients/search?q=stub&off=yes", "/ingredients/search?category=9201"))
+
+    # --- the form.
+    for name, email in everybody.items():
+        yield step(f"the forms of {name}", 200, pages(
+            "/ingredients/new", *(f"/ingredients/{i}/edit" for i in range(9201, 9208))), email)
+    yield step("the form of no ingredient", 404, pages(
+        "/ingredients/x/edit", "/ingredients/0/edit", "/ingredients/999999/edit"))
+
+    good = {"name": " Libreria nuovo <b>&\"' ", "brand": " Marca ", "unit": "g", "kcal": "100,5", "protein": "1.25",
+            "carbs": "2", "fat": "0", "unit_weight_g": "", "default_quantity": "", "category_id": "", "fiber": "",
+            "sugars": "", "saturated_fat": "", "sodium": ""}
+    full = {**good, "name": f"Libreria intero {lang}", "unit": "ml", "unit_weight_g": "12,5", "default_quantity": "30",
+            "category_id": "9201", "fiber": "1", "sugars": "0,5", "saturated_fat": "0", "sodium": "0.02",
+            "allergen_ids": ["1", "x", "3", "1"]}
+
+    def made(form):
+        """The ingredient made: the list says so, then its form."""
+        def ask(v):
+            answers = [send(v, "/ingredients", form)]
+            answers.append(v.ask("/ingredients?" + urllib.parse.urlencode({"q": form["name"].strip()})))
+            new = max(map(int, re.findall(rb"/ingredients/(\d+)/edit", answers[-1][2])))
+            return all_of((*answers, v.ask(f"/ingredients/{new}/edit"), answers[0]))
+        return ask
+
+    yield step("a new one", 303, made(good))
+    yield step("a new one with everything", 303, made(full))
+    yield step("a new one with the longest name", 303, made({**good, "name": lang + "è" * 198, "default_quantity": "0"}))
+    wrong = {
+        "no name": {"name": " "}, "a long name": {"name": "è" * 201}, "a wrong unit": {"unit": "kg"}, "no unit": {"unit": ""},
+        "no kcal": {"kcal": ""}, "wrong kcal": {"kcal": "x"}, "endless kcal": {"kcal": "inf"}, "kcal of NaN": {"kcal": "NaN"},
+        "wrong protein": {"protein": "1,2,3"}, "negative carbs": {"carbs": "-1"}, "no fat": {"fat": " "},
+        "a piece of nothing": {"unit_weight_g": "0"}, "a piece that is none": {"unit_weight_g": "x"},
+        "a category of another": {"category_id": "9203"}, "a category that is not there": {"category_id": "999999"},
+        "a category that is none": {"category_id": "x"}, "a category below 0": {"category_id": "-1"},
+        "a wrong name and category": {"name": "", "category_id": "9203"}}
+    for path, what in (("/ingredients", "a new one"), ("/ingredients/9201", "a change"),
+                       ("/ingredients/9204", "a change of an import")):
+        yield step(f"{what}, refused", 422, lambda v, p=path: all_of((
+            *(send(v, p, {**full, **change}) for change in wrong.values()), v.ask("/ingredients/9201/edit"), send(v, p, {}))))
+
+    def changed(ingredient, *forms, beside=lia):
+        """Each change by who asks, then what they and another account see."""
+        def ask(v):
+            other = also(v, beside)
+            answers = []
+            for form in forms:
+                answers += [send(v, f"/ingredients/{ingredient}", form), v.ask("/ingredients?q=libreria"),
+                            v.ask(f"/ingredients/{ingredient}/edit"), other.ask(f"/ingredients/{ingredient}/edit")]
+            return all_of((*answers, answers[0]))
+        return ask
+
+    farro = {**good, "name": "Libreria farro <b>&\"'", "brand": "Molino & co", "kcal": "335.25", "protein": "15.1",
+             "carbs": "67", "fat": "2.5", "default_quantity": "80", "category_id": "9202", "fiber": "6.8"}
+    yield step("a change and back", 303, changed(9201, {**full, "name": "Libreria cambiato"}, farro, beside=ugo))
+    egg = {**good, "name": "Libreria uovo", "brand": "", "kcal": "143", "protein": "12.6", "carbs": "0.7", "fat": "9.5",
+           "unit_weight_g": "60", "allergen_ids": "3"}
+
+    # An ingredient of another, with a right form and a wrong one: only the category of who asks is saved.
+    mine = {**full, "name": "Preso", "category_id": "9201"}
+    for name, ingredient, email in (("of another", 9206, ugo), ("imported by another", 9203, ugo), ("of nobody", 9205, owner)):
+        yield step(f"a change of one {name}", 303, changed(
+            ingredient, mine, {"category_id": "9202", "name": "", "kcal": "x"}, {}, beside=email))
+        yield step(f"a change of one {name}, with a wrong category", 422, changed(
+            ingredient, {**mine, "category_id": "9203"}, {"category_id": "x"}, beside=email))
+    theirs = {**good, "name": "Libreria di altri", "brand": "Orto", "kcal": "25", "protein": "1", "carbs": "4", "fat": "0.5"}
+    yield step("a change by the owner", 303, changed(
+        9206, {**theirs, "name": "Libreria dal capo", "category_id": "9001"}, theirs, beside=ugo), owner)
+    yield step("a change of no ingredient", 404, lambda v: all_of(
+        not_found(send(v, f"/ingredients/{i}", good)) for i in ("x", "0", "999999")))
+
+    # --- the uses moved to another.
+    def moved(*moves, email=lia):
+        """What each move says, then the weeks and the recipes of who asks and of another account."""
+        def ask(v):
+            other = also(v, ugo if email == lia else lia)
+            answers = []
+            for source, into in moves:
+                answers.append(not_found(send(v, f"/ingredients/{source}/move", {} if into is None else {"into": into})))
+                if answers[-1][0] == 303:
+                    answers.append(v.ask(answers[-1][1]))
+                for who, meal in ((v, 9200 if email == lia else 9202), (other, 9202 if email == lia else 9200)):
+                    answers += [who.ask(f"/?start=2001-03-05&day=2001-03-0{day}") for day in (5, 6)]
+                    answers.append(who.ask(f"/meals/{meal}/picker?start=2001-03-05&kind=recipe", **{"HX-Request": "true"}))
+            return all_of((*answers, answers[0]))
+        return ask
+
+    yield step("moved to one with another piece, and back", 303, moved((9207, 9208), (9208, 9207)))
+    yield step("moved to one of another, and back", 303, moved((9201, 9206), (9206, 9201)))
+    yield step("moved by another account, and back", 303, moved((9207, 9206), (9206, 9207), email=ugo), ugo)
+    yield step("moved to nothing", 303, moved((9207, None), (9207, "x"), (9207, 999999), (9207, 9207), (9207, 9202)))
+    yield step("no ingredient moved", 404, moved((999999, 9207), ("x", 9207)))
+
+    def no_piece(v):
+        """Without the weight of a piece its rows in pieces become grams."""
+        answers = []
+        for form in ({**egg, "unit_weight_g": ""}, egg):
+            answers += [send(v, "/ingredients/9207", form), v.ask("/?start=2001-03-05&day=2001-03-05")]
+        return all_of(answers)
+
+    yield step("the weight of a piece taken away and set again", 200, no_piece)
+
+    # --- the categories.
+    def categories(*names):
+        def ask(v):
+            answers = []
+            for name in names:
+                answers += [send(v, "/ingredients/categories", {"name": name}), v.ask("/ingredients")]
+            return all_of((*answers, answers[0]))
+        return ask
+
+    def category_ids(v):
+        menu = re.search(r'<select name="category".*?</select>', v.ask("/ingredients")[2].decode(), re.S)[0]
+        return re.findall(r'<option value="(\d+)"', menu)
+
+    def made_and_deleted(v):
+        before = category_ids(v)
+        answers = [send(v, "/ingredients/categories", {"name": f" Nuova <b>&\"' {lang} "}), v.ask("/ingredients")]
+        [new] = [i for i in category_ids(v) if i not in before]
+        answers += [send(v, "/ingredients/9201", {**farro, "category_id": new}), v.ask(f"/ingredients?category={new}")]
+        for who in (also(v, ugo), v):  # another account deletes nothing
+            answers += [send(who, f"/ingredients/categories/{new}/delete", {}), v.ask(f"/ingredients?category={new}")]
+        return all_of((*answers, v.ask("/ingredients?q=farro"), send(v, "/ingredients/9201", farro)))
+
+    yield step("a category made and deleted", 303, made_and_deleted)
+    yield step("categories refused", 303, categories("", "  ", "Dispensa", " Dispensa ", "x" * 101))
+    for category in ("9203", "999999", "x"):
+        yield step(f"the category {category} deleted", 404,
+                   lambda v, c=category: send(v, f"/ingredients/categories/{c}/delete", {}))
+
+    # --- what only Go takes (DV-171, DV-172). Last of the last language: from here on the data of the two apps are
+    # not the same.
+    if lang != "en":
+        return
+    over = {"brand": "b" * 200, "kcal": "10000", "protein": "1000", "carbs": "1000", "fat": "1000", "unit_weight_g": "100000",
+            "default_quantity": "100000", "fiber": "1000", "sugars": "1000", "saturated_fat": "1000", "sodium": "1000"}
+    limits = {**good, "name": "Libreria limiti", **over}
+    yield step("a change at the limits", 303, changed(9209, limits))
+
+    def refused(name, change, key, **args):
+        """What the form says, then what is saved: what `limits` has, however often it is refused."""
+        def ask(v):
+            status, _, body = send(v, "/ingredients/9209", {**limits, **change})
+            saved = v.ask("/ingredients/9209/edit")[2].decode()
+            shown = [re.search(rf'<input name="{field}"[^>]* value="([^"]*)"', saved)[1] for field in ("name", *over)]
+            said = re.findall(r'role="alert"[^>]*>([^<]*)<', body.decode())[:1]  # the next is the scanner's
+            return status, None, "\n".join([*said, *shown]).encode()
+
+        one = step(f"a change with {name}", 422, ask)
+
+        def check(go, language):
+            if go[0] != 303:
+                fail(f"{one[0]}: Go answers {go[0]}, not 303")
+            said = message(language, key).decode()
+            for arg, text in args.items():
+                said = said.replace("{{." + arg + "}}", text if text.isdigit() else message(language, text).decode())
+            return 422, None, "\n".join([said, limits["name"], *over.values()]).encode()
+        one[2].go_fix = check
+        return one
+
+    def why(field, reason):
+        """The message that refuses a number of the form."""
+        if field == "brand":
+            return {"key": "ingredients.error.brand_too_long", "Max": "200"}
+        if field == "unit_weight_g":
+            return {"key": "ingredients.error.piece_weight"}
+        reason = f"ingredients.error.{reason}"
+        if field in ("kcal", "protein", "carbs", "fat"):
+            return {"key": f"ingredients.error.{field}", "Reason": reason}
+        return {"key": "ingredients.error.optional", "Field": f"ingredients.form.{field}", "Reason": reason}
+
+    def with_unknown(v):
+        """The allergens kept of a form that also names one that is not there."""
+        saved = send(v, "/ingredients/9209", {**limits, "allergen_ids": ["1", "999999"]})
+        page = v.ask("/ingredients/9209/edit")[2]
+        return saved[0], None, b",".join(re.findall(rb'name="allergen_ids" value="(\d+)"[^>]* checked', page))
+
+    def kept(go, _):
+        if go[2]:
+            fail(f"Go keeps the allergens {go[2]!r}")
+        return *go[:2], b"1"
+
+    one = step("an allergen that is not there", 303, with_unknown)
+    one[2].go_fix = kept
+    yield one
+
+    for field, most in over.items():
+        yield refused(f"too much {field}", {field: most + "b" if field == "brand" else str(int(most) + 1)}, **why(field, "too_large"))
+    for field, bad in (("default_quantity", "x"), ("fiber", "-1"), ("sugars", "x"), ("saturated_fat", "NaN"), ("sodium", "1,2,3")):
+        yield refused(f"a wrong {field}", {field: bad}, **why(field, "negative" if bad == "-1" else "not_a_number"))
+
+
+def recipe_steps(login, lang):
+    """The recipes, for who made some, who made others and who made none. Not here: the import from an address and the
+    photos, which are P13 (DV-191)."""
+    password = login[2]
+    rina, teo, zoe, huge = "cook@example.com", "guest@example.com", "no-cook@example.com", "huge@example.com"
+    htmx = {"HX-Request": "true"}
+    live = {**htmx, "HX-Target": "recipe-results"}
+    also = lambda v, email: beside(v, email, password)
+
+    def step(name, want, ask, email=rina):
+        return f"recipes: {name}", want, lambda v: ask(enter(v, email, password))
+
+    def differs(one, fix):
+        """An intended difference: `fix` turns the body Go answers into the one it must be, and fails when it cannot."""
+        one[2].go_fix = lambda go, language: (*go[:2], fix(go[2], language))
+        return one
+
+    def pages(*paths, **headers):
+        return lambda v: all_of(not_found(v.ask(path, **headers)) for path in paths)
+
+    def then(v, answer):
+        """The answer, and the page it goes to."""
+        return (answer, v.ask(answer[1])) if answer[0] == 303 or answer[0] == 204 else (answer,)
+
+    def made(v, name, *rows, **details):
+        """The address of a new recipe."""
+        _, to, _ = send(v, "/recipes", {"name": f"{name} {lang}", "servings": "2", **details})
+        for ingredient, quantity, unit in rows:
+            if send(v, to + "/items", {"ingredient_id": ingredient, "quantity": quantity, "qty_unit": unit})[1] != to:
+                fail(f"no {ingredient} in {name}")
+        return to
+
+    def rows(v, at):
+        return re.findall(r'data-qty-row="(\d+)"', v.ask(at)[2].decode())
+
+    # --- the list.
+    for name, email in (("who made some", rina), ("who made others", teo), ("who made none", zoe)):
+        yield step(f"the list of {name}", 200, pages("/recipes", *(f"/recipes?{q}" for q in (
+            "f=mine", "f=others", "f=used", "f=public", "f=x", "q=PAN", "q=+zuppa+&f=mine", "f=others&q=torta", "q=zzz",
+            "f=used&q=zzz", "f=public&q=%3Cb%3E%22%27%26%2B%25+~*%23", "q=%C3%A8"))), email)
+        yield step(f"the live search of {name}", 200, pages(
+            "/recipes?f=mine&q=", "/recipes?f=mine&q=pan", "/recipes?f=others&q=t", "/recipes?f=used&q=zzz", **live), email)
+    yield step("the list for another part of a page", 200, pages("/recipes?q=pan", **htmx))
+
+    # --- a new one, and the details.
+    yield step("the form of a new one", 200, pages("/recipes/new"))
+    apart = 500 if lang == "en" else 0  # what the first language made is still there: no recipe may equal another
+    good = {"name": f" Nuova <b>&\"' {lang} ", "description": " Uno\r\ndue <i> ", "servings": "4", "is_public": "on"}
+    fits = {"the most": {"name": "è" * 198 + lang, "description": "è" * 2000, "servings": "1000"},
+            "the least": {"name": lang, "description": " ", "servings": "+1", "is_public": "1"}}
+    wrong = {"no name": {"name": " "}, "a long name": {"name": "è" * 201}, "a long description": {"description": "è" * 2001},
+             "no servings": {"servings": ""}, "0 servings": {"servings": "0"}, "servings below 0": {"servings": "-1"},
+             "half a serving": {"servings": "1.5"}, "servings in words": {"servings": "x"}, "endless servings": {"servings": "1" * 30},
+             "a name that is taken": {"name": " PANE "}}
+    for name, change in (("a new one", {}), *((f"a new one with {name}", change) for name, change in fits.items())):
+        yield step(name, 200, lambda v, c=change: all_of(then(v, send(v, "/recipes", {**good, **c}))))
+    yield step("a new one, refused", 422, lambda v: all_of(send(v, "/recipes", {**good, **c}) for c in (*wrong.values(), {"name": ""})))
+
+    def details(v):
+        at = made(v, "Dettagli", (9201, 77 + apart, "g"))
+        answers = []
+        for form in ({**good, "name": f" Dettagli <b>&\"' {lang} "}, {**fits["the most"], "name": "d" * 198 + lang},
+                     {**fits["the least"], "name": "d" + lang}, {"name": f"Dettagli {lang}", "servings": "2"}):
+            answers += then(v, send(v, at, form))
+        return all_of(answers)
+
+    yield step("the details changed", 200, details)
+
+    def untyped(answer):
+        """Without what the form of the details holds: Go puts there what is saved, the app in Rust what was typed
+        (DV-185)."""
+        status, to, body = answer
+        if status == 422:
+            head, form, tail = re.split(rb'(<form method="post" action="/recipes/\d+" class="card.*?</form>)', body, maxsplit=1, flags=re.S)
+            form = re.sub(rb'value="[^"]*"( class="field)|(<textarea[^>]*>)[^<]*| checked|(?<="toggle" )checked', rb"\1\2", form)
+            body = head + form + tail
+        return status, to, body
+
+    yield step("the details refused", 200, lambda v: all_of((
+        *(untyped(send(v, "/recipes/9300", {**good, **c})) for c in wrong.values()), untyped(send(v, "/recipes/9300", {})),
+        # A draft has to change first.
+        untyped(send(v, "/recipes/9303", good)), v.ask("/recipes/9300"), v.ask("/recipes/9303"))))
+
+    # --- the page.
+    yield step("the pages of one's own", 200, pages(*(f"/recipes/{i}" for i in range(9300, 9308))))
+    yield step("the pages of who made others", 200, pages("/recipes/9301", "/recipes/9310", "/recipes/9311", "/recipes/9312"), teo)
+    yield step("the page of one of another", 200, pages("/recipes/9310", "/recipes/9310?edit=9310", "/recipes/9310?saved=9310"))
+    yield step("the page with a quantity open", 200, pages(*(f"/recipes/9300?{q}" for q in (
+        "edit=9300", "edit=9301", "edit=9303", "edit=9305", "edit=x", "saved=9301", "saved=9305", "edit=9300&saved=9301", "edit=0"))))
+    yield step("the page of none", 404, pages("/recipes/x", "/recipes/0", "/recipes/-1", "/recipes/999999"))
+
+    def past_every_number(body, _):
+        """DV-188. Go writes infinity as the smallest whole number, and also what is too large for a page: the
+        quantity is that (DV-25)."""
+        n = rb"--9([.,])223[.,]372[.,]036[.,]854[.,]775[.,]808"
+        body = re.sub(n + rb"(?= g\s*<svg)", rb"9\g<1>223\g<1>372\g<1>036\g<1>854\g<1>775\g<1>807", body)
+        body, shown = re.subn(n, b"0", body)
+        body, widths = re.subn(rb"width:(?:NaN|\d+\.\d)%", b"width:0.0%", body)
+        body = re.sub(rb'(<span class="text-muted">)-?\d+(%</span></span></div>)', rb"\g<1>0\2", body)
+        if not shown or not widths:
+            fail(f"Go shows no total past every number: {body[-3000:]!r}")
+        return body
+
+    yield differs(step("a total past every number", 200, pages("/recipes", "/recipes/9010"), huge), past_every_number)
+
+    # --- the ingredients.
+    def add(v, at, **form):
+        return send(v, at + "/items", form)
+
+    def added(v):
+        at = made(v, "Aggiunte", (9202, 33 + apart, ""))
+        answers = []
+        for form in ({"ingredient_id": 9201, "quantity": " 80,5 ", "qty_unit": "g"}, {"ingredient_id": 9207, "quantity": "1.5", "qty_unit": "pz"},
+                     {"ingredient_id": 9201, "quantity": "2", "qty_unit": "pz"}, {"ingredient_id": 9201, "quantity": "100000", "qty_unit": "ml"},
+                     {"ingredient_id": 9201, "quantity": "80,5"}, {"barcode": " 8000000000088 ", "quantity": "10", "qty_unit": "g", "ingredient_id": 9201},
+                     {"barcode": "8000000000019", "quantity": "10", "qty_unit": "g"}, {"barcode": "8000000000019", "quantity": "1", "qty_unit": "pz"}):
+            answers += then(v, add(v, at, **form))
+        return all_of(answers)
+
+    yield step("ingredients added", 200, added)
+    one = {"ingredient_id": 9201, "quantity": "80", "qty_unit": "g"}
+    yield step("ingredients refused", 422, lambda v: all_of(add(v, "/recipes/9300", **{**one, **c}) for c in (
+        *({"quantity": q} for q in ("", "0", "-1", "x", "NaN", "inf", "1e999", "100001", "1,2,3")), {"qty_unit": "kg"},
+        *({"ingredient_id": i} for i in ("", "x", "0", "-1", "1.5")), {"barcode": "8000000000033"}, {"barcode": "8999999999995"},
+        {"barcode": "x"}, {"barcode": "store:1:2"}, {"barcode": "8000000000026", "quantity": "x"},
+        # More than one is wrong: which of them is said.
+        {"ingredient_id": "", "qty_unit": "kg"}, {"ingredient_id": "", "quantity": ""}, {"barcode": "8000000000033", "qty_unit": "kg"},
+        {"barcode": "8000000000088", "qty_unit": "kg"})))
+    yield step("an ingredient that makes it another", 422, lambda v: all_of((
+        add(v, "/recipes/9302", ingredient_id=9201, quantity="100", qty_unit="pz"), v.ask("/recipes/9302"),
+        add(v, "/recipes/9302", ingredient_id=9201, quantity="100.0001", qty_unit="g"))))
+
+    def change(v, item, quantity, unit="g", at="/recipes/9306"):
+        return send(v, f"{at}/items/{item}", {"quantity": quantity, **({} if unit is None else {"qty_unit": unit})})
+
+    def quantities(v):
+        at = made(v, "Quantità", (9201, 41 + apart, "g"), (9207, 2, "pz"))
+        flour, egg = rows(v, at)
+        return all_of(a for item, quantity, unit in (
+            (flour, str(41 + apart), "g"), (flour, " 42,25 ", "g"), (flour, str(3 + apart), "pz"), (flour, str(3 + apart), None), (egg, "2", "g"), (egg, "2.125", "pz"),
+            (egg, "100000", "ml")) for a in then(v, change(v, item, quantity, unit, at)))
+
+    yield step("quantities changed", 200, quantities)
+    yield step("quantities refused", 422, lambda v: all_of((
+        *(change(v, 9308, q) for q in ("", "0", "-1", "x", "NaN", "inf", "100001", '"<b>')), change(v, 9308, "5", "kg"),
+        change(v, 9301, "0", "pz", "/recipes/9300"), change(v, 9301, "x", "g", "/recipes/9300"), change(v, 9308, "", "pz"))))
+
+    def twins(v, second, act):
+        """Two recipes that `act` on the row of the `second` would make equal: what it says, then the second."""
+        made(v, "Gemella", (9202, 7, "ml"))
+        at = made(v, "Diversa", second)
+        [row] = rows(v, at)
+        answers = [act(at, row)]
+        answers.append(v.ask(at))
+        for one in v.ask("/recipes?q=gemella")[2], v.ask("/recipes?q=diversa")[2]:
+            for recipe in re.findall(rb'id="recipe-delete-(\d+)"', one):
+                send(v, f"/recipes/{recipe.decode()}/delete", {})
+        v.ask("/recipes")
+        return all_of((*answers, answers[0]))
+
+    yield step("a quantity that makes it another", 422, lambda v: twins(
+        v, (9202, 8, "ml"), lambda at, row: change(v, row, "7", "ml", at)))
+    yield step("rows removed", 200, lambda v: all_of(
+        a for at in [made(v, "Tolte", (9201, 51, "g"), (9202, 52, "ml"))] for row in rows(v, at)
+        for a in then(v, send(v, f"{at}/items/{row}/delete", {}))))
+    yield step("a row removed that makes it another", 422, lambda v: all_of((
+        v.ask("/recipes/9306"), send(v, "/recipes/9306/items/9308/delete", {}))))
+
+    def drafts(act):
+        """A copy, which changes: then it is a recipe as the others, and its details can be saved."""
+        def ask(v):
+            at = send(v, "/recipes/9300/duplicate", {"new_name": f"Bozza {lang}"})[1]
+            answers = [v.ask(at), *then(v, act(v, at, rows(v, at))), v.ask("/recipes?q=bozza"), *then(v, send(v, at, {**good, "name": f"Bozza {lang}"}))]
+            return all_of(map(untyped, (*answers, *then(v, send(v, at + "/delete", {})))))
+        return ask
+
+    for name, act in (("an ingredient more", lambda v, at, _: add(v, at, **one)),
+                      ("a row less", lambda v, at, all: send(v, f"{at}/items/{all[1]}/delete", {})),
+                      ("another quantity", lambda v, at, all: change(v, all[0], "3", "g", at)),
+                      ("another ingredient", lambda v, at, all: send(v, f"{at}/items/{all[0]}/replace", {"choice": "ing:9206"})),
+                      ("the same ingredient", lambda v, at, all: send(v, f"{at}/items/{all[0]}/replace", {"choice": "ing:9201"})),
+                      ("the same quantity", lambda v, at, all: change(v, all[1], "2,5", "pz", at))):
+        yield step(f"a draft with {name}", 200, drafts(act))
+
+    # --- what is searched for.
+    texts = ("", "?q=libreria", "?q=libreria&off=1", "?q=stub", "?q=stub&off=1", "?q=stub&off=true", "?q=zzzz&off=1", "?q=8000000000088",
+             "?q=8000000000019", "?q=8000000000019&off=1", "?q=8999999999995", "?q=8999999999995&off=1", "?q=%3Cb%3E%22%27%26")
+    yield step("the picker", 200, pages(*(f"/recipes/9300/picker{q}" for q in texts), **htmx))
+    yield step("the dialog that replaces a row", 200, pages(*(f"/recipes/9300/items/{i}/replace" for i in range(9300, 9305)), **htmx))
+    yield step("the dialog that replaces a row, without scripts", 303, pages("/recipes/9300/items/9300/replace"))
+    yield step("what replaces a row", 200, pages(*(
+        f"/recipes/9300/items/{i}/replace/results{q}" for i in (9300, 9301, 9302) for q in texts[:9]), **htmx))
+
+    def replaced(v):
+        at = made(v, "Sostituite", (9207, 3 + apart, "pz"))
+        [row] = rows(v, at)
+        return all_of(a for choice in ("ing:9201", "ing:9201", "ing:999999", "", "x", "ing:x", "ing:0", "off:", "off:8000000000088",
+                                       "off:8000000000026", "ing:9202", "ing:9207")
+                      for a in then(v, send(v, f"{at}/items/{row}/replace", {"choice": choice})))
+
+    yield step("rows replaced", 200, replaced)
+    yield step("a product that cannot replace", 422, lambda v: all_of(
+        send(v, "/recipes/9300/items/9300/replace", {"choice": f"off:{code}"}) for code in ("8000000000033", "8999999999995", "store:1:2")))
+    yield step("a row replaced that makes it another", 422, lambda v: twins(
+        v, (9201, 7, "g"), lambda at, row: send(v, f"{at}/items/{row}/replace", {"choice": "ing:9202"})))
+
+    # --- a copy.
+    yield step("the dialog of a copy", 200, pages("/recipes/9300/duplicate", "/recipes/9303/duplicate", "/recipes/9310/duplicate", **htmx))
+    yield step("a copy refused", 200, lambda v: all_of(send(v, f"/recipes/{i}/duplicate", {"new_name": name}, **htmx) for i, name in (
+        (9300, ""), (9300, "  "), (9300, "è" * 201), (9300, ' ZUPPA <B>&"\' '), (9310, "torta di teo"), (9310, "PANE"), (9301, "copia di pane"))))
+    yield step("a copy without scripts", 200, lambda v: all_of((
+        v.ask("/recipes/9300/duplicate"), send(v, "/recipes/9300/duplicate", {"new_name": f"Senza script {lang}"}),
+        send(v, "/recipes/9300/duplicate", {"new_name": ""}))))
+    for name, source in (("one's own", 9300), ("one of another", 9310), ("a draft", 9303), ("an empty one", 9302)):
+        yield step(f"a copy of {name}", 200, lambda v, s=source: all_of(then(v, send(
+            v, f"/recipes/{s}/duplicate", {"new_name": f" Copia {s} {lang} "}, **htmx))))
+
+    # --- deleting.
+    planned = lambda v: v.ask("/?start=2001-04-02&day=2001-04-02")
+
+    def deleted(v):
+        """One nobody uses, and one that the weeks of two accounts lose."""
+        at, used = made(v, "Eliminata"), made(v, "In settimana", (9201, 61, "g"), is_public="on")
+        guest = also(v, teo)
+        for who, meal in ((v, 9300), (v, 9301), (guest, 9302)):
+            send(who, f"/meals/{meal}/items?start=2001-04-02", {"kind": "recipe", "ref_id": used.rsplit("/", 1)[1], "quantity": "1"})
+        answers = [v.ask(used), v.ask("/recipes?f=used"), planned(guest)]
+        for address in (at, used):
+            answers += then(v, send(v, address + "/delete", {}))
+        return all_of((*answers, not_found(v.ask(used)), planned(guest), planned(v)))
+
+    yield step("deleted", 200, deleted)
+    yield step("held", 200, lambda v: all_of(a for i in (9304, 9305) for a in then(v, send(v, f"/recipes/{i}/delete", {}))))
+    many = lambda v, *ids: then(v, send(v, "/recipes/bulk-delete", {"recipe_id": ids}))
+
+    def many_deleted(v):
+        ids = [made(v, f"Tante {i}", (9201, 70 + i, "g")).rsplit("/", 1)[1] for i in range(4)]
+        for id in ids[2:]:
+            send(v, "/meals/9300/items?start=2001-04-02", {"kind": "recipe", "ref_id": id, "quantity": "1"})
+        return all_of((*many(v, ids[0]), *many(v, ids[1], ids[1], "x", "-1", "999999"), *many(v, *ids), planned(v)))
+
+    yield step("many deleted", 200, many_deleted)
+    yield step("many not deleted", 200, lambda v: all_of((
+        *many(v), *many(v, "x", "0"), *many(v, 999999), *many(v, 9300, 9304), *many(v, 9304, 9305), v.ask("/recipes/9300"))))
+    yield step("a form with a wrong pair", 400, lambda v: v.ask(
+        "/recipes/bulk-delete", body=b"recipe_id=%G1", **{"Content-Type": FORM, "X-CSRF-Token": v.token()}))
+
+    # --- the recipes of others. Each line is what one request answers; after them, what the owner sees.
+    writes = (("details", "", good), ("no details", "", {}), ("delete", "/delete", {}), ("add", "/items", one), ("add nothing", "/items", {}),
+              ("quantity", "/items/{}", one), ("no quantity", "/items/{}", {}), ("remove", "/items/{}/delete", {}),
+              ("replace", "/items/{}/replace", {"choice": "ing:9202"}), ("replace with nothing", "/items/{}/replace", {}))
+    reads = (("page", ""), ("picker", "/picker?q=libreria"), ("copy", "/duplicate"), ("dialog", "/items/{}/replace"),
+             ("choices", "/items/{}/replace/results"))
+
+    def refusals(recipe, item):
+        def ask(v):
+            def line(what, answer):
+                status, _, body = answer
+                missing = status == 404 and (b"<" in body or body.startswith(b"404 page"))  # DV-98
+                text = "" if missing else "page" if b"<" in body else body.decode().strip()
+                return f"{what}: {status} {text};".encode()
+
+            said = [line(what, send(v, f"/recipes/{recipe}{path.format(item)}", form)) for what, path, form in writes]
+            said += [line(what, v.ask(f"/recipes/{recipe}{path.format(item)}", **htmx)) for what, path in reads]
+            said.append(line("copied", send(v, f"/recipes/{recipe}/duplicate", {"new_name": ""}, **htmx)))
+            owner = also(v, teo)
+            return all_of((*((0, None, text) for text in said), owner.ask("/recipes"), *(owner.ask(f"/recipes/{i}") for i in (9310, 9311, 9312))))
+        return ask
+
+    everything = [what for what, *_ in (*writes, *reads, ("copied",))]
+
+    def now(**answers):
+        """Go's line of each request, by its name with _ for the spaces, and the one of now."""
+        def fix(body, language):
+            told = lambda text: re.sub(r"recipes\S+", lambda key: html.unescape(message(language, key[0]).decode()), text)
+            for what, (old, new) in answers.items():
+                what = what.replace("_", " ")
+                old, new = (f"] {what}: {told(text)};".encode() for text in (old, new))
+                if old not in body:
+                    fail(f"Go does not answer {old!r}: {re.findall(rb'[a-z ]+: [0-9]+ [^;]*;', body)}")
+                body = body.replace(old, new)
+            return body
+        return fix
+
+    forbidden, not_author, gone = "403 recipes.error.forbidden", "403 recipes.error.not_author", "404 "
+    by_name = lambda names, pair: {name.replace(" ", "_"): pair for name in names}
+    yield step("what is not there", 200, refusals(999999, 9310))
+    # DV-181: before the form is looked at.
+    yield differs(step("a public one of another", 200, refusals(9310, 9310)), now(
+        no_details=("422 page", forbidden), add_nothing=("422 page", forbidden),
+        remove=("404 recipes.error.item_not_found", not_author)))
+    # DV-180: as what is not there.
+    yield differs(step("a private one of another", 200, refusals(9311, 9312)), now(
+        **by_name(everything, (forbidden, gone))))
+    yield differs(step("a draft of another", 200, refusals(9312, 9313)), now(
+        **by_name(("details", "no details", "add nothing"), ("422 page", gone)), **by_name(("delete", "add"), (forbidden, gone)),
+        **by_name(("quantity", "no quantity", "replace", "replace with nothing", "picker", "dialog", "choices"), (not_author, gone)),
+        remove=("404 recipes.error.item_not_found", gone), **by_name(("page", "copy", "copied"), ("200 page", gone))))
+    own_rows = lambda items, paths: lambda v: all_of((
+        *(send(v, f"/recipes/9306/items/{i}{path}", form) for i in items for path, form in paths),
+        *(v.ask(f"/recipes/9306/items/{i}/replace{more}", **htmx) for i in items for more in ("", "/results"))))
+    row_forms = (("", one), ("", {}), ("/replace", {"choice": "ing:9202"}), ("/replace", {}))
+    yield step("a row of another, in a recipe of one's own", 404, own_rows((9310, 9312, 999999), (*row_forms, ("/delete", {}))))
+    yield step("a row of another recipe of one's own", 404, own_rows((9300,), row_forms))
+    yield step("a row that is no number", 404, lambda v: all_of(not_found(send(v, f"/recipes/{at}", one)) for at in (
+        "x", "x/items", "9306/items/x", "x/items/9307", "9306/items/x/delete", "9306/items/x/replace", "x/delete", "x/duplicate")))
+    def without_theirs(body, language):
+        """Go counts the meals with the recipes of others that were asked for, which stay (DV-183)."""
+        catalog = json.loads((REPO / f"internal/i18n/locales/{language}/recipes.json").read_text(encoding="utf-8"))
+        lost = " " + catalog["recipes.flash.bulk_removed"]["other"].replace("{{.Count}}", "2")
+        if body.count(lost.encode()) != 1:
+            fail(f"Go does not say {lost!r}")
+        return body.replace(lost.encode(), b"")
+
+    yield differs(step("a bulk deletion with those of others", 200, lambda v: all_of((
+        *many(v, 9310, 9311, 9312), *many(v, 9310, made(v, "Con altre", (9201, 81, "g")).rsplit("/", 1)[1]),
+        *(also(v, teo).ask(f"/recipes/{i}") for i in (9310, 9311, 9312))))), without_theirs)
+    yield differs(step("an ingredient that is not there", 200, lambda v: all_of((
+        (0, None, str(add(v, "/recipes/9300", **{**one, "ingredient_id": 999999})[0]).encode()), v.ask("/recipes/9300")))),
+        lambda body, _: body.replace(b"500", b"422", 1) if b"] 500" in body else fail("Go does not fail on it"))
+
+    for path in ("", "/bulk-delete", "/9300", "/9300/delete", "/9300/duplicate", "/9300/items", "/9306/items/9307",
+                 "/9306/items/9307/delete", "/9306/items/9307/replace"):
+        yield step(f"/recipes{path} without a token", 403, lambda v, p=path: v.ask("/recipes" + p, {"name": "x"}))
+
+    # --- what only Go does. Last of the last language: from here on the data of the two apps are not the same.
+    if lang != "en":
+        return
+
+    def through_another(v):
+        """A row of a recipe, taken away through the address of another one (DV-182)."""
+        status, _, body = send(v, "/recipes/9302/items/9307/delete", {})
+        return 200, None, f"{status} {body.decode().strip()}; {len(rows(v, '/recipes/9306'))}".encode()
+
+    yield differs(step("a row removed through another recipe", 200, through_another), lambda body, language: (
+        b"404 " + message(language, "recipes.error.item_not_found") + b"; 2" if body == b"303 ; 1" else fail(f"Go says {body!r}")))
+
+    def over(v, path):
+        return send(v, path, {**good, "name": path, "servings": "1001"})[0], None, b""
+
+    for name, path, status, want in (("a new one", "/recipes", 303, 422), ("the details", "/recipes/9306", 303, 422),
+                                     ("a quick one", "/quick/recipe", 204, 200)):
+        one = step(f"{name} with too many servings", want, lambda v, p=path: over(v, p))
+
+        def check(go, _, one=one, status=status, want=want):
+            if go[0] != status:
+                fail(f"{one[0]}: Go answers {go[0]}, not {status}")
+            return want, None, b""
+        one[2].go_fix = check
+        yield one
+
 def signed_out_steps(login, broken):
     """(name, status, what a visitor asks last) for the forms. Each has a visitor of its own."""
     _, email, password = login
@@ -3146,6 +3841,8 @@ def compare_server(today, work, args, phases):
     db.executescript(FOOD.format(login[0], second))
     db.executescript(WORKOUT.format(login[0], second))
     db.executescript(SHOPPING.format(login[0]))
+    db.executescript(INGREDIENTS.format(login[0]))
+    db.executescript(RECIPES.format(login[0]))
     db.commit()
     db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     db.execute("PRAGMA journal_mode = DELETE")
@@ -3160,6 +3857,8 @@ def compare_server(today, work, args, phases):
         "food": lambda lang: food_steps(login, today, lang),
         "workout": lambda lang: workout_steps(login, today, lang),
         "shopping": lambda lang: shopping_steps(login, lang),
+        "ingredients": lambda lang: ingredient_steps(login, lang),
+        "recipes": lambda lang: recipe_steps(login, lang),
     }
     bad = count = 0
     for phase in phases:

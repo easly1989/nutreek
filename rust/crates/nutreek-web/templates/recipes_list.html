@@ -1,0 +1,104 @@
+{# pages/recipes_list.html #}
+{% extends "base.html" %}
+{% block title %}{{ f.t("recipes.title") }} — Nutreek{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-4 lg:gap-[18px]">
+  {% call ui::library_tabs("recipes") %}{% endcall %}
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="h1">{{ f.t("recipes.title") }}</h1>
+      <p class="text-muted">{{ found.summary() }}</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <a href="/recipes/new" class="btn-primary">{% call ui::icon("i-plus") %}{% endcall %}{{ f.t("recipes.new") }}</a>
+      <div class="relative">
+        <button type="button" class="btn-secondary btn-icon" data-popover="recipes-more" aria-expanded="false" aria-controls="recipes-more" aria-label="{{ f.t("recipes.more") }}" title="{{ f.t("recipes.more") }}">{% call ui::icon("i-dots") %}{% endcall %}</button>
+        <div id="recipes-more" class="menu-panel hidden absolute right-0 top-full mt-1 w-64 z-20 p-1.5 flex flex-col">
+          <a href="/recipes/new#importa" class="nav-link">{% call ui::icon("i-link") %}{% endcall %}{{ f.t("recipes.import_from_url") }}</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {# Live search: HTMX replaces only #recipe-results. Without JS the form
+       submits with Enter. #}
+  <form method="get" action="/recipes" class="flex flex-col gap-3" role="search">
+    <input type="hidden" name="f" value="{{ found.filter }}">
+    <label class="field-ico">
+      {% call ui::icon("i-search") %}{% endcall %}
+      <input type="search" name="q" value="{{ found.query }}" placeholder="{{ f.t("recipes.search") }}" aria-label="{{ f.t("recipes.search") }}"
+             class="field field-lg" autocomplete="off"
+             hx-get="/recipes" hx-trigger="input changed delay:200ms, search"
+             hx-include="closest form" hx-target="#recipe-results" hx-swap="outerHTML" hx-push-url="true">
+    </label>
+    <div class="flex flex-wrap gap-2">
+      {% for (name, label, count) in found.filters() %}
+        <a href="/recipes?f={{ name }}{% if !found.query.is_empty() %}&q={{ found.query|url_query }}{% endif %}" class="filter{% if name == found.filter %} is-on{% endif %}"{% if name == found.filter %} aria-current="page"{% endif %}>{{ label }} <span class="cnt">{{ count }}</span></a>
+      {% endfor %}
+    </div>
+  </form>
+
+  {% include "recipe_results.html" %}
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  {#- The texts come translated from the bulk form's data-msg-* attributes;
+      {n} stands for the count. #}
+  function msg(form, one, other, n) {
+    return (n === 1 ? form.dataset[one] : form.dataset[other]).replace('{n}', n);
+  }
+
+  function refreshToolbar() {
+    var form = document.getElementById('recipes-bulk-form');
+    var checked = document.querySelectorAll('[data-recipes-checkbox]:checked');
+    var toolbar = document.querySelector('[data-recipes-toolbar]');
+    var countEl = document.querySelector('[data-recipes-selected-count]');
+    if (!form || !toolbar || !countEl) return;
+    countEl.textContent = msg(form, 'msgSelectedOne', 'msgSelectedOther', checked.length);
+    toolbar.classList.toggle('hidden', checked.length === 0);
+    var all = document.querySelector('[data-recipes-select-all]');
+    var boxes = document.querySelectorAll('[data-recipes-checkbox]');
+    if (all) all.checked = boxes.length > 0 && checked.length === boxes.length;
+  }
+
+  document.addEventListener('change', function (e) {
+    if (e.target.matches('[data-recipes-checkbox]')) refreshToolbar();
+    if (e.target.matches('[data-recipes-select-all]')) {
+      var on = e.target.checked;
+      document.querySelectorAll('[data-recipes-checkbox]').forEach(function (cb) { cb.checked = on; });
+      refreshToolbar();
+    }
+  });
+
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-recipes-clear]')) {
+      document.querySelectorAll('[data-recipes-checkbox]').forEach(function (cb) { cb.checked = false; });
+      refreshToolbar();
+    }
+  });
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (form.id !== 'recipes-bulk-form' || form.dataset.confirmed) return;
+    e.preventDefault();
+    var checked = form.querySelectorAll('[data-recipes-checkbox]:checked');
+    if (checked.length === 0) return;
+    var usages = 0;
+    checked.forEach(function (cb) { usages += parseInt(cb.dataset.usages || '0', 10); });
+    var text = msg(form, 'msgDeleteOne', 'msgDeleteOther', checked.length);
+    if (usages > 0) text += ' ' + msg(form, 'msgUsedOne', 'msgUsedOther', usages);
+    text += ' ' + form.dataset.msgIrreversible;
+    window._showConfirm(text, function () {
+      form.dataset.confirmed = '1';
+      form.requestSubmit ? form.requestSubmit() : form.submit();
+    });
+  }, true);
+
+  {#- After a live search the selection bar starts from zero. #}
+  document.body.addEventListener('htmx:afterSettle', refreshToolbar);
+}());
+</script>
+{% endblock %}

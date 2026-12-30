@@ -14,35 +14,36 @@ use nutreek_store::ingredients::{self, Micros};
 use nutreek_store::{Error, What, recipes};
 
 use super::account::Me;
+use super::recipes::{MAX_SERVINGS, too_many, too_many_servings};
 use super::settings::Sent;
 use super::{Frame, Shared, Visit};
 use crate::auth::CurrentUser;
 
 /// Of a name, and of a brand (DV-149).
-const MAX_NAME: usize = 200;
+pub(super) const MAX_NAME: usize = 200;
 /// What no food reaches, so that the totals of recipes and days stay numbers (DV-150): the kcal and
 /// the grams of a macro in 100 g or ml, and the grams of one piece.
 const MAX_KCAL: f64 = 10_000.0;
-const MAX_MACRO: f64 = 1_000.0;
+pub(super) const MAX_MACRO: f64 = 1_000.0;
 const MAX_PIECE: f64 = 100_000.0;
 
 /// What the ingredient's form holds, as typed, and why it is refused.
 #[derive(Default)]
-struct IngredientForm {
-    barcode: String,
-    name: String,
-    brand: String,
-    unit: String,
-    kcal: String,
-    protein: String,
-    carbs: String,
-    fat: String,
-    unit_weight_g: String,
+pub(super) struct IngredientForm {
+    pub barcode: String,
+    pub name: String,
+    pub brand: String,
+    pub unit: String,
+    pub kcal: String,
+    pub protein: String,
+    pub carbs: String,
+    pub fat: String,
+    pub unit_weight_g: String,
 }
 
 impl IngredientForm {
     /// The unit the values are said to be of.
-    fn shown_unit(&self) -> &str {
+    pub fn shown_unit(&self) -> &str {
         match self.unit.as_str() {
             "" => "g",
             unit => unit,
@@ -88,7 +89,7 @@ struct RecipeFields {
 }
 
 /// The values of the form, or the message that refuses them.
-fn values(form: &IngredientForm, lang: Lang) -> Result<Values, String> {
+pub(super) fn values(form: &IngredientForm, lang: Lang) -> Result<Values, String> {
     let why = |key: &str| Err(i18n::t(lang, key));
     if form.name.is_empty() {
         return why("ingredients.error.name_required");
@@ -135,8 +136,13 @@ fn values(form: &IngredientForm, lang: Lang) -> Result<Values, String> {
     Ok((unit, per_100, weight))
 }
 
+pub(super) fn too_many_ingredients(lang: Lang) -> String {
+    let max = ingredients::MAX_LOCAL.to_string();
+    i18n::fill(lang, "ingredients.error.too_many", &[("Max", &max)])
+}
+
 /// The unit, the macros of 100 g or ml and the weight of one piece.
-type Values = (Unit, Macros, Option<f64>);
+pub(super) type Values = (Unit, Macros, Option<f64>);
 
 /// The header that tells the picker what was made, and modal.js to close the dialog.
 fn created(event: &str, id: i64, name: &str) -> Response {
@@ -227,7 +233,12 @@ pub(crate) async fn create_ingredient(
             default_quantity: None,
             micros: Micros::default(),
         };
-        let made = ingredients::create_local(tx, id, &values)?;
+        let made = match ingredients::create_local(tx, id, &values) {
+            Err(Error::TooMany(What::Ingredient)) => {
+                return Ok(Err((form, too_many_ingredients(lang))));
+            }
+            made => made?,
+        };
         if !form.barcode.is_empty() {
             ingredients::set_local_barcode(tx, made, &form.barcode)?;
         }
@@ -264,21 +275,27 @@ pub(crate) async fn create_recipe(
     let name = sent.get("name").trim().to_owned();
     let servings = sent.get("servings").trim().to_owned();
     drop(sent); // as in `login`
-    let refused = |name, servings, key| {
+    let lang = visit.lang;
+    let refused = |name, servings, error| {
         let page = RecipeFields {
             f: visit.fragment(&app),
             name,
             servings,
-            error: i18n::t(visit.lang, key),
+            error,
         };
         visit.page(StatusCode::OK, &page)
     };
     if name.is_empty() || name.chars().count() > MAX_NAME {
-        return Ok(refused(name, servings, "recipes.quick.error.name"));
+        let why = i18n::t(lang, "recipes.quick.error.name");
+        return Ok(refused(name, servings, why));
     }
     let Some(count) = servings.parse::<i64>().ok().filter(|n| *n > 0) else {
-        return Ok(refused(name, servings, "recipes.quick.error.servings"));
+        let why = i18n::t(lang, "recipes.quick.error.servings");
+        return Ok(refused(name, servings, why));
     };
+    if count > MAX_SERVINGS {
+        return Ok(refused(name, servings, too_many_servings(lang)));
+    }
     let new = name.clone();
     let done = visit.act(&app, &user, move |tx, _, id| {
         let values = recipes::Values {
@@ -288,13 +305,14 @@ pub(crate) async fn create_recipe(
             is_public: false,
         };
         match recipes::create(tx, id, &values) {
-            Err(Error::Taken(What::Recipe)) => Ok(None),
-            made => made.map(Some),
+            Err(Error::Taken(What::Recipe)) => Ok(Err(i18n::t(lang, "recipes.error.name_taken"))),
+            Err(Error::TooMany(What::Recipe)) => Ok(Err(too_many(lang))),
+            made => made.map(Ok),
         }
     });
     Ok(match done.await? {
-        Some(id) => created("recipe-created", id, &name),
-        None => refused(name, servings, "recipes.error.name_taken"),
+        Ok(id) => created("recipe-created", id, &name),
+        Err(why) => refused(name, servings, why),
     })
 }
 

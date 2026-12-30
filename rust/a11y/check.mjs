@@ -13,7 +13,9 @@
 // - the ways to fill an empty week: the account has a meal by the time the week is scanned;
 // - the rows of the people in the food of a household, and who eats how much with them: the app has no
 //   page to add a person yet, so the dialog is scanned with the owner alone;
-// - the results of OpenFoodFacts in the picker: nothing fills the local copy yet;
+// - the results of OpenFoodFacts in the picker, in the library of ingredients and in a recipe: nothing fills the
+//   local copy yet;
+// - a recipe with a photo: nothing stores one yet;
 // - the prices on the shopping list, with their notice, and who needs how much of a row: the app has no
 //   page to connect a shop or to add a person yet;
 // - the steps of the tour after the first.
@@ -33,6 +35,10 @@ const SIGNED_OUT = ["/", "/login", "/register", "/forgot", "/forgot/sent"];
 const SIGNED_IN = [
   "/",
   "/shopping-list",
+  "/ingredients",
+  "/ingredients/new",
+  "/recipes",
+  "/recipes/new",
   "/tu",
   "/settings",
   "/settings/aspetto",
@@ -69,12 +75,24 @@ async function notPale(page, nodes) {
   return nodes.filter((_, i) => !known[i]);
 }
 
+// The dialog that asks before something is done has no name: confirm.js, which the port takes from Go as it
+// is, gives it none (DV-179). Counted too; any other dialog without a name fails.
+let unnamed = 0;
+
+function notUnnamed(nodes) {
+  const others = nodes.filter((n) => n.target.join(" ") !== "#_confirm-overlay");
+  unnamed += nodes.length - others.length;
+  return others;
+}
+
 async function scan(page, what) {
   const { violations } = await new AxeBuilder({ page }).analyze();
   scans += 1;
   for (const v of violations) {
     if (v.impact !== "serious" && v.impact !== "critical") continue;
-    const nodes = v.id === "color-contrast" ? await notPale(page, v.nodes) : v.nodes;
+    let { nodes } = v;
+    if (v.id === "color-contrast") nodes = await notPale(page, nodes);
+    if (v.id === "aria-dialog-name") nodes = notUnnamed(nodes);
     if (nodes.length === 0) continue;
     const where = nodes.map((n) => n.target.join(" ")).slice(0, 5);
     findings.push(`${what}: ${v.impact} ${v.id} (${nodes.length}): ${where.join(" | ")}`);
@@ -410,6 +428,206 @@ async function shopping(page, view, mode) {
   await scan(page, at("with a refusal"));
 }
 
+const LIBRARY = "/ingredients";
+
+// The way to the form of an ingredient, from the list.
+async function ingredientPath(page, name) {
+  await open(page, `${LIBRARY}?q=${name}`);
+  const link = page.locator("#ingredient-results a[href$='/edit']").filter({ hasText: new RegExp(`^${name}$`) });
+  return link.first().getAttribute("href");
+}
+
+// Every state of the library of ingredients. Nothing in it changes; `other` is the session of an account
+// that made none of them.
+async function library(page, view, mode, other) {
+  const at = (what) => `the library ${what}, ${view}, ${mode}`;
+  const search = page.locator("[data-ingredient-search]");
+  const filters = page.locator('[data-popover="ing-filters"]');
+
+  await open(page, LIBRARY);
+  await page.locator("#ingredient-results nav a").first().click();
+  await page.waitForURL("**/ingredients?page=2");
+  await scan(page, at("on its second page"));
+  await filters.click();
+  await page.locator("#ing-filters").waitFor();
+  await scan(page, at("with the menu of the filters"));
+  const category = await page.locator("#ing-filters select[name=category] option", { hasText: "Dispensa" }).getAttribute("value");
+  await page.locator("#ing-filters select[name=category]").selectOption(category);
+  await page.waitForURL(`**/ingredients?*category=${category}*`);
+  await page.locator("#ingredient-results a", { hasText: "Riso" }).waitFor();
+  await filters.click();
+  await page.locator("#ing-filters a").waitFor();
+  await scan(page, at("with a filter"));
+  // The live search keeps the filter.
+  await search.fill("zzzz");
+  await page.locator("#ingredient-results", { hasText: "zzzz" }).waitFor();
+  await scan(page, at("with nothing found"));
+  await search.fill("ris");
+  await page.locator("#ingredient-results a", { hasText: "Riso" }).waitFor();
+  if (await page.locator("#ingredient-results a", { hasText: "Farro" }).count()) throw new Error("the search lost the filter");
+  await open(page, `${LIBRARY}?src=off`);
+  await scan(page, at("with nothing in a filter"));
+
+  await open(page, `${LIBRARY}/new`);
+  await page.locator("details summary").click();
+  for (const [name, value] of Object.entries({ name: "x", kcal: "x", protein: "1", carbs: "1", fat: "1", fiber: "2" })) {
+    await page.fill(`main input[name=${name}]`, value);
+  }
+  await page.locator("main label", { has: page.locator("input[name=unit][value=ml]") }).click();
+  await page.locator("[data-unit-label]", { hasText: "ml" }).waitFor();
+  await page.locator("main label", { has: page.locator("input[name=allergen_ids]") }).first().click();
+  await scan(page, at("with a new ingredient being filled"));
+  await page.locator(".formbar button").click();
+  await page.locator("main").getByRole("alert").waitFor();
+  await scan(page, at("with a new ingredient refused"));
+
+  const riso = await ingredientPath(page, "Riso");
+  await open(page, riso);
+  await scan(page, at("with an ingredient"));
+  await page.locator("#move-into").selectOption({ index: 1 });
+  await page.locator('form[action$="/move"] button').click();
+  await page.locator("#_confirm-overlay").waitFor();
+  await scan(page, at("asking before the uses move"));
+
+  const context = await visitor(view, mode, other);
+  const theirs = await context.newPage();
+  await open(theirs, LIBRARY);
+  await scan(theirs, at("of who made nothing"));
+  await open(theirs, riso);
+  await scan(theirs, at("with an ingredient of another"));
+  await context.close();
+}
+
+const RECIPES = "/recipes";
+
+// The address of a recipe, from the list that `filter` shows.
+async function recipePath(page, name, filter = "mine") {
+  await open(page, `${RECIPES}?f=${filter}`);
+  const link = page.locator("#recipe-results a.font-semibold").filter({ hasText: new RegExp(`^${name}$`) });
+  return link.getAttribute("href");
+}
+
+// Every state of the recipes. Nothing in them changes; `other` is the session of an account whose only recipe
+// is public, `draft` the address of a draft.
+async function recipes(page, view, mode, other, draft) {
+  const at = (what) => `the recipes ${what}, ${view}, ${mode}`;
+  const asked = async (what) => {
+    await page.locator("#_confirm-overlay").waitFor();
+    await scan(page, at(what));
+    await page.locator("#_confirm-cancel").click();
+  };
+  const soup = "Risotto";
+  const menu = async () => {
+    await open(page, RECIPES);
+    const row = page.locator("#recipe-results .card > div", { has: page.getByRole("link", { name: soup, exact: true }) });
+    await row.locator('[data-popover^="recipe-menu-"]').click();
+    await row.locator('[id^="recipe-menu-"]').waitFor();
+    return row;
+  };
+
+  await open(page, RECIPES);
+  await page.locator('[data-popover="recipes-more"]').click();
+  await page.locator("#recipes-more").waitFor();
+  await scan(page, at("with their menu"));
+  let row = await menu();
+  await scan(page, at("with the menu of one"));
+  await row.locator('button[form^="recipe-delete-"]').click();
+  await asked("asking before one is deleted");
+  row = await menu();
+  await row.locator('[hx-get$="/duplicate"]').click();
+  let dialog = await opened(page);
+  await scan(page, at("with the dialog of a copy"));
+  await dialog.locator("input[name=new_name]").fill(soup);
+  await dialog.locator("button.btn-primary").click();
+  await dialog.getByRole("alert").waitFor();
+  await scan(page, at("with a copy refused"));
+
+  if (view === "desktop") {
+    // A phone has no boxes to choose with.
+    await open(page, RECIPES);
+    const bar = page.locator("[data-recipes-toolbar]");
+    await page.locator("[data-recipes-select-all]").check();
+    await bar.waitFor();
+    await scan(page, at("with all chosen"));
+    await page.locator("[data-recipes-clear]").click();
+    await bar.waitFor({ state: "hidden" });
+    await page.locator("[data-recipes-checkbox]").first().check();
+    await bar.locator("button.btn-danger").click();
+    await asked("asking before those chosen are deleted");
+  }
+
+  await open(page, `${RECIPES}?f=others`);
+  await page.locator("#recipe-results a", { hasText: "Torta" }).first().waitFor();
+  await scan(page, at("of others"));
+  // The live search keeps the filter.
+  await page.locator("main input[name=q]").fill("risotto");
+  await page.locator("#recipe-results p", { hasText: "risotto" }).waitFor();
+  await scan(page, at("with nothing found"));
+
+  await open(page, `${RECIPES}/new`);
+  for (const [name, value] of [["name", "Nuova"], ["servings", "x"]]) await page.fill(`main input[name=${name}]`, value);
+  await page.locator('main form[action="/recipes"] button').click();
+  await page.locator("main").getByRole("alert").waitFor();
+  if ((await page.locator("main input[name=servings]").inputValue()) !== "x") throw new Error("what was typed is lost");
+  await scan(page, at("with a new one refused"));
+
+  const own = await recipePath(page, soup);
+  await open(page, own);
+  await scan(page, at("with one"));
+  const pieces = page.locator("[data-qty-row]", { hasText: "Farro" });
+  await pieces.locator("[data-qty-open]").click();
+  await pieces.locator("label", { hasText: "g" }).last().waitFor();
+  await scan(page, at("with a quantity being changed"));
+  await pieces.locator("input[name=quantity]").fill("x");
+  await pieces.locator("button.btn-primary").click();
+  await page.locator("main p[role=alert]:not([hidden])").waitFor();
+  await scan(page, at("with a quantity refused"));
+
+  await open(page, own);
+  const search = page.locator("#recipe-ing-search");
+  await search.fill("Farro");
+  await page.locator("#picker-results [data-picker-row] summary").first().click();
+  await scan(page, at("with an ingredient to add"));
+  await search.fill("zzzz");
+  await page.locator("#picker-results [data-picker-row]").first().waitFor({ state: "detached" });
+  await scan(page, at("with no ingredient found"));
+  await page.locator('main button[hx-get="/quick/ingredient"]').click();
+  await opened(page);
+  await scan(page, at("with a new ingredient"));
+
+  await open(page, own);
+  await page.locator('[data-qty-row] [hx-get$="/replace"]').first().click();
+  dialog = await opened(page);
+  await dialog.locator("input[name=choice]").first().check();
+  await scan(page, at("with an ingredient being replaced"));
+
+  await open(page, own);
+  await page.locator('[data-popover="recipe-actions"]').click();
+  await page.locator("#recipe-actions").waitFor();
+  await scan(page, at("with the actions of one"));
+  await page.locator("#recipe-actions button").click();
+  await asked("asking before the one of the page is deleted");
+  await page.locator("main textarea[name=description]").fill("Mezz'ora");
+  await page.locator("main input[name=servings]").fill("0");
+  await page.locator(`main form[action="${own}"] button`).click();
+  await page.locator("main p[role=alert]:not([hidden])").waitFor();
+  await scan(page, at("with details refused"));
+
+  await open(page, draft);
+  await scan(page, at("with a draft"));
+  await open(page, await recipePath(page, "Zuppa"));
+  await scan(page, at("with an empty one"));
+  await open(page, await recipePath(page, "Torta", "others"));
+  if (await page.locator("main form").count()) throw new Error("the recipe of another has a form");
+  await scan(page, at("with one of another"));
+
+  const context = await visitor(view, mode, other);
+  const theirs = await context.newPage();
+  await open(theirs, `${RECIPES}?f=used`);
+  await scan(theirs, at("with nothing in a filter"));
+  await context.close();
+}
+
 // An account with a meal, a reminder, a meal time and a token, so that the lists have a row.
 const first = await visitor("desktop", "chiaro");
 const setup = await first.newPage();
@@ -425,6 +643,8 @@ for (const view of Object.keys(VIEWS)) {
     await open(page, "/");
     await page.locator(".shepherd-element").first().waitFor();
     await scan(page, `/ with the tour, ${view}, ${mode}`);
+    await open(page, RECIPES);
+    await scan(page, `the recipes of who made none, ${view}, ${mode}`);
     await context.close();
   }
 }
@@ -461,8 +681,8 @@ await fillQuick(setup, { name: "Zuppa", servings: "2" });
 await addFood(setup, picking, "Zuppa", "1");
 picking = await picker(setup, "Cena", true);
 await addFood(setup, picking, "Farro", "50");
-// The recipe made above is empty, and no page of the app fills one yet: variations give its row in the
-// meal the ingredients, and the dialog of the variations its fields.
+// The recipe made above is empty: variations give its row in the meal the ingredients, and the dialog of the
+// variations its fields.
 await open(setup, "/");
 const soup = await setup.locator("#day-panel li[data-id]", { hasText: "Zuppa" }).first().getAttribute("data-id");
 const saved = await setup.evaluate(async ([item, ingredient]) => {
@@ -520,7 +740,41 @@ await setup.fill("#token input[name=name]", "Home Assistant");
 await setup.press("#token input[name=name]", "Enter");
 await setup.locator("#token code").waitFor();
 await scan(setup, "/settings/account with a new token");
+// A category, which no page makes, with an ingredient in it, and more than a page of ingredients.
+await send(setup, `${LIBRARY}/categories`, { name: "Dispensa" });
+await open(setup, LIBRARY);
+const pantry = await setup.locator("#ing-filters select[name=category] option", { hasText: "Dispensa" }).getAttribute("value");
+const plain = { unit: "g", kcal: "350", protein: "7", carbs: "78", fat: "1" };
+await send(setup, (await ingredientPath(setup, "Riso")).replace("/edit", ""), { ...plain, name: "Riso", category_id: pantry, allergen_ids: "1" });
+for (let i = 1; i <= 50; i++) await send(setup, LIBRARY, { ...plain, name: `Scorta ${i}` });
+// A recipe with an ingredient in grams and one in pieces, and a copy of it, which is a draft.
+const farro = (await ingredientPath(setup, "Farro")).split("/")[2];
+await send(setup, RECIPES, { name: "Risotto", servings: "2", description: "In mezz'ora", is_public: "on" });
+const risotto = await recipePath(setup, "Risotto");
+await send(setup, `${risotto}/items`, { ingredient_id: riso, quantity: "160", qty_unit: "g" });
+await send(setup, `${risotto}/items`, { ingredient_id: farro, quantity: "2", qty_unit: "pz" });
+await open(setup, risotto);
+await setup.locator('main [hx-get$="/duplicate"]').click();
+await (await opened(setup)).locator("input[name=new_name]").fill("Bozza");
+await setup.locator("#modal-host button.btn-primary").click();
+await setup.getByRole("heading", { name: "Bozza" }).waitFor();
+const draft = new URL(setup.url()).pathname; // no list shows it
 const state = await first.storageState();
+// Another account, that made none of them, with a recipe that all can see.
+const second = await visitor("desktop", "chiaro");
+const joining = await second.newPage();
+await open(joining, "/register");
+for (const [name, value] of Object.entries({ ...account, email: "a11y-2@example.com", display_name: "Ugo" })) {
+  await joining.fill(`main input[name=${name}]`, value);
+}
+await Promise.all([joining.waitForURL("**/onboarding"), joining.press("main input[name=password]", "Enter")]);
+await open(joining, LIBRARY);
+await send(joining, `${LIBRARY}/categories`, { name: "Mia" });
+await open(joining, `${RECIPES}/new`);
+await send(joining, RECIPES, { name: "Torta", servings: "4", description: "Uova e riso.", is_public: "on" });
+await send(joining, `${await recipePath(joining, "Torta")}/items`, { ingredient_id: riso, quantity: "200", qty_unit: "g" });
+const other = await second.storageState();
+await second.close();
 await first.close();
 
 for (const view of Object.keys(VIEWS)) {
@@ -541,6 +795,8 @@ for (const view of Object.keys(VIEWS)) {
           await food(page, view, mode);
           await shopping(page, view, mode);
         }
+        if (path === LIBRARY) await library(page, view, mode, other);
+        if (path === RECIPES) await recipes(page, view, mode, other, draft);
         if (path === "/settings/orari") {
           await page.click("[data-mt-add]");
           await page.locator("#mt-dialog[open]").waitFor();
@@ -554,5 +810,5 @@ for (const view of Object.keys(VIEWS)) {
 await browser.close();
 
 for (const finding of findings) console.log(finding);
-console.log(`a11y: ${scans} scans, ${findings.length} serious or critical findings, ${pale} known pale texts`);
+console.log(`a11y: ${scans} scans, ${findings.length} serious or critical findings, ${pale} known pale texts, ${unnamed} known dialogs without a name`);
 process.exitCode = findings.length ? 1 : 0;

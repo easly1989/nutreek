@@ -1,6 +1,7 @@
 //! The recipes, their ingredients and their photos.
 //!
-//! A user sees their own recipes and the public ones. The demo build narrows the public ones to a
+//! A user sees their own recipes and the public ones that are no draft: any other one of another is as
+//! if it did not exist (DV-180). The demo build narrows the public ones to a
 //! group of visitors; that condition comes with it (P13).
 
 use std::collections::HashMap;
@@ -49,12 +50,17 @@ pub struct RecipeFull {
 }
 
 impl RecipeFull {
-    pub fn per_serving(&self) -> Macros {
+    /// The macros of all its servings.
+    pub fn total(&self) -> Macros {
         let rows = self.items.iter().map(|i| {
             let food = &i.ingredient.food;
             food.macros(food.grams(i.quantity, i.unit == "pz"))
         });
-        Macros::total(rows).per_serving(self.recipe.servings)
+        Macros::total(rows)
+    }
+
+    pub fn per_serving(&self) -> Macros {
+        self.total().per_serving(self.recipe.servings)
     }
 
     /// For [`same_content`].
@@ -110,13 +116,26 @@ pub(crate) fn visible(c: &Connection, user: UserId, id: i64) -> Result<()> {
     row.ok_or(Error::NotFound(What::Recipe))
 }
 
-fn own(c: &Connection, user: UserId, id: i64) -> Result<()> {
-    let sql = "SELECT user_id FROM recipes WHERE id = ?";
-    match first(c, sql, [id], |r| r.get::<_, i64>(0))? {
-        None => Err(Error::NotFound(What::Recipe)),
-        Some(owner) if owner == user.get() => Ok(()),
-        Some(_) => Err(Error::Forbidden(What::Recipe)),
+/// Fails unless the recipe is the user's: `Forbidden` for one of another that they can read.
+pub fn own(c: &Connection, user: UserId, id: i64) -> Result<()> {
+    visible(c, user, id)?;
+    let sql = "SELECT user_id = ? FROM recipes WHERE id = ?";
+    if value(c, sql, [user.get(), id])? {
+        Ok(())
+    } else {
+        Err(Error::Forbidden(What::Recipe))
     }
+}
+
+/// As many as an account may have, and as many ingredients as a recipe may (DV-184).
+pub const MAX: i64 = 2000;
+pub const MAX_ITEMS: i64 = 200;
+
+fn room(tx: &Write<'_>, user: UserId) -> Result<()> {
+    if count(tx, user)? >= MAX {
+        return Err(Error::TooMany(What::Recipe));
+    }
+    Ok(())
 }
 
 fn touch(tx: &Write<'_>, id: i64) -> Result<()> {
@@ -126,6 +145,7 @@ fn touch(tx: &Write<'_>, id: i64) -> Result<()> {
 }
 
 pub fn create(tx: &Write<'_>, user: UserId, v: &Values<'_>) -> Result<i64> {
+    room(tx, user)?;
     let sql = "INSERT INTO recipes (user_id, name, description, servings, is_public) VALUES (?, ?, ?, ?, ?)";
     let servings = v.servings.max(1);
     let params = params![
@@ -208,14 +228,12 @@ pub fn holds(c: &Connection, user: UserId, ids: &[i64]) -> Result<Vec<Hold>> {
 
 /// A recipe with its ingredients: the user's, or a public one.
 pub fn get(c: &Connection, user: UserId, id: i64) -> Result<RecipeFull> {
+    visible(c, user, id)?;
     let sql = "SELECT r.id, r.user_id, r.name, r.description, r.servings, r.is_public, r.is_draft,
                       r.created_at, r.updated_at, u.display_name
                FROM recipes r JOIN users u ON u.id = r.user_id WHERE r.id = ?";
     let row = first(c, sql, [id], |r| Ok((recipe(r)?, r.get(9)?)))?;
     let (recipe, author) = row.ok_or(Error::NotFound(What::Recipe))?;
-    if recipe.user_id != user.get() && !recipe.is_public {
-        return Err(Error::Forbidden(What::Recipe));
-    }
     let sql = concat!(
         "SELECT ri.id, ri.quantity, ri.quantity_unit, ",
         ingredients::columns!(),
@@ -297,6 +315,10 @@ pub fn add_item(
 ) -> Result<i64> {
     own(tx, user, id)?;
     let quantity = positive(quantity)?;
+    let sql = "SELECT count(*) FROM recipe_ingredients WHERE recipe_id = ?";
+    if value::<i64>(tx, sql, [id])? >= MAX_ITEMS {
+        return Err(Error::TooMany(What::Item));
+    }
     let unit = ingredients::stored_unit(tx, unit, ingredient)?;
     let sql = "INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, quantity_unit, sort_order)
                VALUES (?1, ?2, ?3, ?4,
@@ -449,17 +471,11 @@ pub fn meal_uses(c: &Connection, user: UserId) -> Result<HashMap<i64, i64>> {
     Ok(rows.into_iter().collect())
 }
 
-/// The ingredients of a recipe in a form that says whether two are the same, whatever the order.
-fn content(mut items: Vec<(i64, f64, bool)>) -> Vec<String> {
-    let mut out: Vec<_> = items
-        .drain(..)
-        .map(|(id, quantity, pieces)| format!("{id}:{quantity:.3}{pieces}"))
-        .collect();
-    out.sort_unstable();
-    out
-}
-
-/// The name of another recipe of the user with exactly these ingredients, quantities and pieces.
+/// The name of another recipe of the user with exactly these ingredients, quantities and pieces, in
+/// any order; the oldest of more.
+///
+/// It runs while the writer is held, and an account may have many long recipes that differ in a row: it
+/// reads only those as long, a row at a time, and leaves one at the first row that `items` has not.
 pub fn same_content(
     c: &Connection,
     user: UserId,
@@ -469,18 +485,52 @@ pub fn same_content(
     if items.is_empty() {
         return Ok(None);
     }
-    let target = content(items.to_vec());
-    let sql = "SELECT r.id, r.name, ri.ingredient_id, ri.quantity, ri.quantity_unit = 'pz'
-               FROM recipes r JOIN recipe_ingredients ri ON ri.recipe_id = r.id
-               WHERE r.user_id = ? AND r.id IS NOT ? ORDER BY r.id";
-    let rows: Vec<(i64, String, (i64, f64, bool))> =
-        all(c, sql, params![user.get(), except], |r| {
-            Ok((r.get(0)?, r.get(1)?, (r.get(2)?, number(r, 3)?, r.get(4)?)))
-        })?;
-    let same = rows
-        .chunk_by(|a, b| a.0 == b.0)
-        .find(|rows| content(rows.iter().map(|(_, _, item)| *item).collect()) == target);
-    Ok(same.and_then(|rows| rows.first()).map(|r| r.1.clone()))
+    // Two rows are the same with the same ingredient, both in pieces or neither, and the same quantity
+    // to three decimals. `kinds` has the kind of each of `items`, `wanted` how many there are of each.
+    let key = |(id, quantity, pieces): (i64, f64, bool)| (id, format!("{quantity:.3}"), pieces);
+    let mut known = HashMap::new();
+    let mut wanted = Vec::new();
+    let mut kinds = Vec::new();
+    for item in items {
+        let kind = *known.entry(key(*item)).or_insert(wanted.len());
+        if kind == wanted.len() {
+            wanted.push(0);
+        }
+        wanted[kind] += 1;
+        kinds.push(kind);
+    }
+    let mut recipes = c.prepare_cached(
+        "SELECT id FROM recipes WHERE user_id = ? AND id IS NOT ?
+             AND (SELECT count(*) FROM recipe_ingredients WHERE recipe_id = recipes.id) = ?
+         ORDER BY id",
+    )?;
+    let mut contents = c.prepare_cached(
+        "SELECT ingredient_id, quantity, quantity_unit = 'pz' FROM recipe_ingredients
+         WHERE recipe_id = ? ORDER BY id",
+    )?;
+    let mut recipes = recipes.query(params![user.get(), except, items.len() as i64])?;
+    'recipes: while let Some(recipe) = recipes.next()? {
+        let recipe: i64 = recipe.get(0)?;
+        let mut left = wanted.clone();
+        let mut at = 0;
+        let mut rows = contents.query([recipe])?;
+        while let Some(r) = rows.next()? {
+            let row = (r.get(0)?, number(r, 1)?, r.get(2)?);
+            // A copy has its rows in the same order: most need no key.
+            let kind = if items.get(at) == Some(&row) {
+                Some(kinds[at])
+            } else {
+                known.get(&key(row)).copied()
+            };
+            let Some(kind) = kind.filter(|kind| left[*kind] > 0) else {
+                continue 'recipes;
+            };
+            left[kind] -= 1;
+            at += 1;
+        }
+        return value(c, "SELECT name FROM recipes WHERE id = ?", [recipe]).map(Some);
+    }
+    Ok(None)
 }
 
 /// Copies a recipe the user can read, with its ingredients and photo, as a draft of theirs. `Same`
@@ -491,6 +541,7 @@ pub fn duplicate(tx: &Write<'_>, user: UserId, id: i64, name: &str) -> Result<i6
     if same_fold(name, &source) {
         return Err(Error::Same(source));
     }
+    room(tx, user)?;
     let sql = "INSERT INTO recipes (user_id, name, description, servings, is_public, is_draft)
                SELECT ?, ?, description, servings, is_public, 1 FROM recipes WHERE id = ?";
     let copy = insert(tx, sql, params![user.get(), name, id]).map_err(|e| e.taken(What::Recipe))?;
@@ -566,11 +617,18 @@ pub fn delete_photo(tx: &Write<'_>, user: UserId, id: i64) -> Result<()> {
 /// The photo, or its small version, and its ETag. The recipe must be one the user can read.
 pub fn photo(c: &Connection, user: UserId, id: i64, thumb: bool) -> Result<(Vec<u8>, String)> {
     let sql = "SELECT iif(?, p.thumb, p.photo), p.etag FROM recipe_photos p JOIN recipes r ON r.id = p.recipe_id
-               WHERE p.recipe_id = ? AND (r.user_id = ? OR r.is_public = 1)";
+               WHERE p.recipe_id = ? AND (r.user_id = ? OR r.is_public = 1 AND r.is_draft = 0)";
     let photo = first(c, sql, params![thumb, id, user.get()], |r| {
         Ok((r.get(0)?, r.get(1)?))
     })?;
     photo.ok_or(Error::NotFound(What::Photo))
+}
+
+/// The ETag of the photo of a recipe the user can read, if it has one.
+pub fn photo_etag(c: &Connection, user: UserId, id: i64) -> Result<Option<String>> {
+    visible(c, user, id)?;
+    let sql = "SELECT etag FROM recipe_photos WHERE recipe_id = ?";
+    first(c, sql, [id], |r| r.get(0))
 }
 
 /// The ETags of the photos of the recipes of [`list`]; those without a photo are absent.

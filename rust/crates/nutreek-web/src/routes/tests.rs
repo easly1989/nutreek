@@ -177,7 +177,7 @@ async fn who_may_go_where() {
     let coach = user(&app, "coach@example.com", true);
     let owner = user(&app, "Owner@example.com", false);
     for (who, method, path, want) in [
-        (&ada, "GET", "/recipes/7", 501),
+        (&ada, "GET", "/recipes/7/photo", 501),
         (&ada, "GET", "/coach", 404),
         (&coach, "GET", "/coach", 501),
         (&ada, "GET", "/admin/panel", 404),

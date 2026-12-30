@@ -18,7 +18,9 @@ use crate::Settings;
 use crate::escape::url_query;
 
 mod account;
+mod ingredients;
 mod passkeys;
+mod recipes;
 mod recovery;
 mod second_step;
 mod security;

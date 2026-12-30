@@ -1,0 +1,24 @@
+{# partials/recipe_duplicate_form.html. Go has no role on the message (DV-189). -#}
+{% import "ui.html" as ui -%}
+<form method="post" action="/recipes/{{ recipe }}/duplicate"
+      hx-post="/recipes/{{ recipe }}/duplicate"
+      hx-target="this"
+      hx-swap="outerHTML"
+      novalidate
+      class="flex flex-col gap-3">
+  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+
+  <p class="text-muted">{{ f.t("recipes.duplicate.copying") }} <strong class="text-text">{{ source }}</strong>: {{ f.t("recipes.duplicate.copied_note") }}</p>
+
+  {% if !error.is_empty() %}<p class="rounded-xl bg-warn-bg text-warn-fg px-3 py-2" role="alert">{{ error }}</p>{% endif %}
+
+  <label class="lab">{{ f.t("recipes.duplicate.copy_name") }}
+    <input name="new_name" value="{{ name }}" autofocus class="field">
+  </label>
+
+  <div class="flex items-center justify-end gap-2 pt-1">
+    <button type="button" data-modal-close class="btn-secondary">{{ f.t("common.cancel") }}</button>
+    <button class="btn-primary">{% call ui::icon_sm("i-copy") %}{% endcall %}{{ f.t("recipes.row.duplicate") }}</button>
+  </div>
+</form>
+

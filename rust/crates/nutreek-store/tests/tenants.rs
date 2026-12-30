@@ -387,19 +387,24 @@ fn writes() -> Vec<(&'static str, Call<()>)> {
 fn reads() -> Vec<(&'static str, Call<bool>)> {
     calls! {
         categories::of_ingredients => |c, u, t, _| Ok(!categories::of_ingredients(c, u, &[t.ingredient])?.is_empty());
+        categories::ingredients_in => |c, u, t, _| Ok(!categories::ingredients_in(c, u, t.category)?.is_empty());
         categories::same_category => |c, u, t, _| Ok(!categories::same_category(c, u, t.ingredient)?.is_empty());
         household::changes => |c, u, t, _| Ok(!household::changes(c, u, t.week)?.quantities.is_empty());
         household::item => |c, u, t, _| household::item(c, u, date(2026, 12, 23), t.ingredient_row).map(|_| true);
         household::units => |c, u, t, _| Ok(!household::units(c, u, t.week)?.is_empty());
+        // By the name of the category the user gave it.
+        ingredients::search_in => |c, u, t, _| Ok(!ingredients::search_in(c, u, "fridge", 5, Some(&[t.ingredient]))?.is_empty());
         ingredients::uses_in_weeks => |c, u, t, _| Ok(!ingredients::uses_in_weeks(c, u, &[t.ingredient])?.is_empty());
         nutrition_plans::get => |c, u, t, _| nutrition_plans::get(c, u, t.plan).map(|_| true);
         nutrition_plans::load => |c, u, t, _| nutrition_plans::load(c, u, t.plan).map(|_| true);
         recipes::get => |c, u, t, _| recipes::get(c, u, t.recipe).map(|_| true);
+        recipes::own => |c, u, t, _| recipes::own(c, u, t.recipe).map(|()| true);
         recipes::holds => |c, u, t, _| {
             c.execute("INSERT INTO meal_cheat_items (meal_id, recipe_id, quantity) VALUES (?, ?, 1)", [t.meal, t.recipe])?;
             Ok(!recipes::holds(c, u, &[t.recipe])?.is_empty())
         };
         recipes::photo => |c, u, t, _| recipes::photo(c, u, t.recipe, false).map(|_| true);
+        recipes::photo_etag => |c, u, t, _| Ok(recipes::photo_etag(c, u, t.recipe)?.is_some());
         shopping::get => |c, u, t, _| shopping::get(c, u, t.list).map(|_| true);
         shopping::load => |c, u, t, _| shopping::load(c, u, t.list).map(|_| true);
         shopping::shares => |c, u, t, _| Ok(!shopping::shares(c, u, t.list)?.is_empty());
