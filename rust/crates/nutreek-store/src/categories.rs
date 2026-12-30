@@ -7,7 +7,7 @@ use rusqlite::{Connection, Row, params};
 
 use crate::error::found;
 use crate::row::{all, exec, insert, json};
-use crate::{Result, What, Write};
+use crate::{Error, Result, What, Write};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Category {
@@ -46,7 +46,13 @@ pub fn list(c: &Connection, user: UserId) -> Result<Vec<Category>> {
     all(c, sql, [user.get()], |r| category(r, 0))
 }
 
+/// As many as an account may have.
+pub const MAX: usize = 200;
+
 pub fn create(tx: &Write<'_>, user: UserId, name: &str) -> Result<i64> {
+    if list(tx, user)?.len() >= MAX {
+        return Err(Error::TooMany(What::Category));
+    }
     let sql = "INSERT INTO ingredient_categories (user_id, name) VALUES (?, ?)";
     insert(tx, sql, params![user.get(), name]).map_err(|e| e.taken(What::Category))
 }
@@ -88,6 +94,13 @@ pub fn of_ingredients(
         params![user.get(), json(ingredients)],
         |r| Ok((r.get(0)?, category(r, 1)?)),
     )?;
+    Ok(rows.into_iter().collect())
+}
+
+/// The ingredients the user put in a category of theirs; none in one of another.
+pub fn ingredients_in(c: &Connection, user: UserId, category: i64) -> Result<HashSet<i64>> {
+    let sql = "SELECT ingredient_id FROM ingredient_user_categories WHERE user_id = ? AND category_id = ?";
+    let rows = all(c, sql, [user.get(), category], |r| r.get(0))?;
     Ok(rows.into_iter().collect())
 }
 
@@ -134,10 +147,8 @@ pub fn with_allergen(c: &Connection, allergen: i64) -> Result<HashSet<i64>> {
 pub fn set_allergens(tx: &Write<'_>, ingredient: i64, allergens: &[i64]) -> Result<()> {
     let sql = "DELETE FROM ingredient_allergens WHERE ingredient_id = ?";
     exec(tx, sql, [ingredient])?;
-    let sql = "INSERT OR IGNORE INTO ingredient_allergens (ingredient_id, allergen_id)
-               SELECT ?, id FROM allergen_tags WHERE id = ?";
-    for allergen in allergens {
-        exec(tx, sql, [ingredient, *allergen])?;
-    }
+    let sql = "INSERT INTO ingredient_allergens (ingredient_id, allergen_id)
+               SELECT ?, id FROM allergen_tags WHERE id IN (SELECT value FROM json_each(?))";
+    exec(tx, sql, params![ingredient, json(allergens)])?;
     Ok(())
 }

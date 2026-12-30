@@ -21,7 +21,7 @@
     </div>
   </div>
   <div class="flex flex-wrap gap-2 px-4 lg:px-5 pt-3 pb-2">
-    <button type="button" class="btn-primary" hx-get="/quick/ingredient?barcode={{ digits }}" hx-target="#modal-host-2" hx-swap="innerHTML">{% call ui::icon_sm("i-plus") %}{% endcall %}{{ f.t("picker.create_ingredient") }}</button>
+    <button type="button" class="btn-primary" hx-get="/quick/ingredient?barcode={{ digits }}" hx-target="{% if in_recipe %}#modal-host{% else %}#modal-host-2{% endif %}" hx-swap="innerHTML">{% call ui::icon_sm("i-plus") %}{% endcall %}{{ f.t("picker.create_ingredient") }}</button>
     <button type="button" class="btn-secondary scan-only" data-scan-again>{% call ui::icon_sm("i-scan") %}{% endcall %}{{ f.t("picker.retry") }}</button>
   </div>
 {% endif %}

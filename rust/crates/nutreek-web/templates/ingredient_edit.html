@@ -1,0 +1,41 @@
+{# pages/ingredient_edit.html #}
+{% extends "base.html" %}
+{% block title %}{{ f.t("ingredients.edit.title") }} — Nutreek{% endblock %}
+{% block content %}
+<form method="post" action="/ingredients/{{ id }}" class="flex flex-col gap-4 lg:gap-[18px] max-w-[760px]">
+  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+  <div>
+    <a href="/ingredients" class="crumb">{% call ui::icon_sm("i-chevron-left") %}{% endcall %}{{ f.t("ingredients.title") }}</a>
+    <h1 class="h1">{{ fields.form.main.name }}</h1>
+    {% if !author.is_empty() %}<p class="text-muted mt-1">{{ f.t1("ingredients.row.by", "Author", author) }}</p>{% endif %}
+  </div>
+  {% if fields.read_only %}
+  <p class="rounded-xl bg-accent-soft px-4 py-2.5">
+    {%- if !author.is_empty() %}{{ f.t1("ingredients.edit.readonly_author", "Author", author) }}{% else %}{{ f.t("ingredients.edit.readonly_admin") }}{% endif %}
+    {% if !fields.categories.is_empty() %}{{ f.t("ingredients.edit.choose_category") }}{% else %}{{ f.t("ingredients.edit.create_category_first") }} <a href="/ingredients" class="text-accent font-semibold underline">{{ f.t("ingredients.title") }}</a>.{% endif %}</p>
+  {% elif off %}{% if aligned %}<p class="rounded-xl bg-accent-soft px-4 py-2.5">{{ f.t("ingredients.edit.off_aligned") }}</p>{% else %}<p class="rounded-xl bg-warn-bg text-warn-fg px-4 py-2.5">{{ f.t("ingredients.edit.off_note") }}</p>{% endif %}{% endif %}
+  {% if !error.is_empty() %}<p class="rounded-xl bg-danger-soft text-danger px-4 py-2.5" role="alert">{{ error }}</p>{% endif %}
+  <div>{% include "ingredient_fields.html" %}</div>
+  <div class="formbar">
+    <a href="/ingredients" class="btn-secondary">{{ f.t("common.cancel") }}</a>
+    {% if !fields.read_only %}<button class="btn-primary">{{ f.t("ingredients.edit.save") }}</button>
+    {% elif !fields.categories.is_empty() %}<button class="btn-primary">{{ f.t("ingredients.edit.save_category") }}</button>{% endif %}
+  </div>
+</form>
+{% if !targets.is_empty() %}
+{# The uses of this ingredient (your meals, recipes and plan) move to another one; this one stays in the library. #}
+<form method="post" action="/ingredients/{{ id }}/move" data-confirm="{{ f.t("ingredients.move.confirm") }}" class="flex flex-col gap-2.5 max-w-[760px] mt-8 pt-3 border-t-2 border-border">
+  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+  <h2 class="text-[15px] font-bold">{{ f.t("ingredients.move.title") }}</h2>
+  <p class="text-muted">{{ f.t("ingredients.move.hint") }}</p>
+  <div class="flex flex-wrap gap-2">
+    <label for="move-into" class="sr-only">{{ f.t("ingredients.move.label") }}</label>
+    <select id="move-into" name="into" required class="field grow min-w-0 sm:max-w-md">
+      <option value="">{{ f.t("ingredients.move.choose") }}</option>
+      {% for (id, label) in targets %}<option value="{{ id }}">{{ label }}</option>{% endfor %}
+    </select>
+    <button class="btn-secondary">{{ f.t("ingredients.move.button") }}</button>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

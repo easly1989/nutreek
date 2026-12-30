@@ -1,0 +1,43 @@
+{# pages/recipe_new.html. What an import finds comes with it (P13). #}
+{% extends "base.html" %}
+{% block title %}{{ f.t("recipes.new") }} — Nutreek{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-4 lg:gap-[18px] max-w-[760px]">
+  <div>
+    <a href="/recipes" class="crumb">{% call ui::icon_sm("i-chevron-left") %}{% endcall %}{{ f.t("recipes.title") }}</a>
+    <h1 class="h1">{{ f.t("recipes.new") }}</h1>
+  </div>
+
+  {# Import from a URL: paste a recipe's link and prefill the form from
+       the page's schema.org/Recipe data. #}
+  <form id="importa" method="post" action="/recipes/import" class="form-sec scroll-mt-6">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <div class="flex items-baseline gap-2"><h2 class="h2">{{ f.t("recipes.import_from_url") }}</h2><p class="text-[12.5px] text-muted">{{ f.t("recipes.import.optional") }}</p></div>
+    <div class="flex gap-2">
+      <label class="field-ico grow">
+        {% call ui::icon("i-link") %}{% endcall %}
+        <input name="import_url" type="url" inputmode="url" value="" placeholder="{{ f.t("recipes.import.placeholder") }}" aria-label="{{ f.t("recipes.import.label") }}" class="field">
+      </label>
+      <button class="btn-secondary">{{ f.t("recipes.import.button") }}</button>
+    </div>
+    <p class="text-[12.5px] text-muted">{{ f.t("recipes.import.help") }}</p>
+  </form>
+
+  {% if !error.is_empty() %}<p class="rounded-xl bg-danger-soft text-danger px-4 py-2.5" role="alert">{{ error }}</p>{% endif %}
+
+  <form method="post" action="/recipes" class="form-sec">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <h2 class="h2">{{ f.t("recipes.form.details") }}</h2>
+    <label class="lab">{{ f.t("recipes.form.name") }}<input name="name" required value="{{ form.name }}" class="field"></label>
+    <label class="lab">{{ f.t("recipes.form.description_optional") }}<textarea name="description" rows="3" class="field">{{ form.description }}</textarea></label>
+    <div class="flex flex-wrap items-end gap-4">
+      <label class="lab w-[120px]">{{ f.t("recipes.form.servings") }}<input name="servings" required inputmode="numeric" value="{{ form.servings }}" class="field tabular-nums"></label>
+      <label class="flex items-center gap-2 h-9 cursor-pointer"><input type="checkbox" name="is_public" class="toggle" {% if form.is_public %}checked{% endif %}>{{ f.t("recipes.form.visible") }}</label>
+    </div>
+    <div class="flex justify-end gap-2 pt-1">
+      <a href="/recipes" class="btn-secondary">{{ f.t("common.cancel") }}</a>
+      <button class="btn-primary">{{ f.t("recipes.form.create") }}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

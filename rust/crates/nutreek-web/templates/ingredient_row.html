@@ -1,0 +1,31 @@
+{# A row of ingredient_results.html; a product of OpenFoodFacts that is no ingredient yet has the id 0. #}
+{% let hit = &row.hit %}{% let off = hit.id == 0 %}{% let m = &hit.per_100 %}
+<div class="grid grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_84px_190px_96px] gap-x-3.5 gap-y-0.5 items-center min-h-[56px] py-2 px-4 border-t border-border">
+  <div class="flex items-start gap-3 min-w-0">
+  {% if off %}<span class="thumb mt-0.5">{% call ui::icon_sm("i-barcode") %}{% endcall %}{% if let Some(url) = &hit.image %}<img src="{{ url }}" data-zoom alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="this.classList.add('is-loaded')" onerror="this.remove()" class="thumb-img">{% endif %}</span>{% endif %}
+  <div class="flex flex-col gap-0.5 min-w-0">
+    {% if off %}<b class="font-semibold [overflow-wrap:anywhere]">{{ hit.name }}</b>
+    {% else %}<a href="/ingredients/{{ hit.id }}/edit" class="font-semibold hover:underline [overflow-wrap:anywhere]"{% if !row.can_edit %} aria-label="{{ f.t1("ingredients.row.category_label", "Name", hit.name) }}"{% endif %}>{{ hit.name }}</a>{% endif %}
+    <span class="text-[12.5px] text-muted [overflow-wrap:anywhere]">{{ found.detail(row) }}</span>
+    {% if !hit.allergens.is_empty() %}<span class="flex flex-wrap gap-1">{% for allergen in hit.allergens %}<span class="chip chip-warn">{{ allergen }}</span>{% endfor %}</span>{% endif %}
+    <span class="lg:hidden flex gap-2.5 text-[12.5px] text-muted tabular-nums">
+      <span><b class="text-prot font-semibold">{{ f.t("common.protein_short") }}</b> {{ found.dec(m.protein) }} g</span>
+      <span><b class="text-carb font-semibold">{{ f.t("common.carbs_short") }}</b> {{ found.dec(m.carbs) }} g</span>
+      <span><b class="text-fat font-semibold">{{ f.t("common.fat_short") }}</b> {{ found.dec(m.fat) }} g</span>
+    </span>
+  </div>
+  </div>
+  <span class="text-right tabular-nums whitespace-nowrap"><b>{{ found.num(m.kcal) }}</b><span class="lg:hidden text-[12.5px] text-muted"> kcal</span></span>
+  <span class="hidden lg:flex gap-2.5 text-[12.5px] text-muted tabular-nums">
+      <span><b class="text-prot font-semibold">{{ f.t("common.protein_short") }}</b> {{ found.dec(m.protein) }} g</span>
+      <span><b class="text-carb font-semibold">{{ f.t("common.carbs_short") }}</b> {{ found.dec(m.carbs) }} g</span>
+      <span><b class="text-fat font-semibold">{{ f.t("common.fat_short") }}</b> {{ found.dec(m.fat) }} g</span>
+  </span>
+  {% if off %}
+  <form method="post" action="/ingredients/off-import" class="col-span-2 lg:col-span-1 justify-self-start lg:justify-self-end mt-1 lg:mt-0">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <input type="hidden" name="barcode" value="{{ hit.barcode }}">
+    <button class="btn-secondary h-[30px] px-3 text-[12.5px]">{{ f.t("ingredients.row.import") }}</button>
+  </form>
+  {% else %}<span class="hidden lg:block"></span>{% endif %}
+</div>

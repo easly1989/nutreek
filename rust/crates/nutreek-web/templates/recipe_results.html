@@ -1,0 +1,87 @@
+{# The results of pages/recipes_list.html. #}
+{% import "ui.html" as ui %}
+<div id="recipe-results" class="flex flex-col gap-3">
+  {% if !found.rows.is_empty() %}
+    {% let mine = found.filter != "others" %}{% let ph = found.photos %}
+    <form id="recipes-bulk-form" method="post" action="/recipes/bulk-delete" class="flex flex-col gap-3"
+          data-msg-selected-one="{{ f.t("recipes.bulk.selected_one") }}" data-msg-selected-other="{{ f.t("recipes.bulk.selected_other") }}"
+          data-msg-delete-one="{{ f.t("recipes.bulk.delete_one") }}" data-msg-delete-other="{{ f.t("recipes.bulk.delete_other") }}"
+          data-msg-used-one="{{ f.t("recipes.bulk.used_one") }}" data-msg-used-other="{{ f.t("recipes.bulk.used_other") }}"
+          data-msg-irreversible="{{ f.t("recipes.delete.irreversible") }}">
+      <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+
+      {% if mine %}
+      <div data-recipes-toolbar class="selbar hidden" role="status">
+        <span data-recipes-selected-count class="grow"></span>
+        <button type="button" data-recipes-clear class="btn-ghost h-[30px] px-2.5 text-[12.5px]">{{ f.t("recipes.bulk.clear") }}</button>
+        <button type="submit" class="btn-danger h-[30px] px-2.5 text-[12.5px]">{% call ui::icon_sm("i-trash") %}{% endcall %}{{ f.t("recipes.bulk.delete") }}</button>
+      </div>
+      {% endif %}
+
+      <div class="card divide-y divide-border">
+        <div class="hidden lg:grid {% if ph %}grid-cols-[18px_minmax(0,1fr)_44px_96px_180px_32px]{% else %}grid-cols-[18px_minmax(0,1fr)_96px_180px_32px]{% endif %} gap-3.5 items-center min-h-[38px] pl-4 pr-3 text-[12.5px] font-semibold text-muted">
+          {% if mine %}<input type="checkbox" class="check" data-recipes-select-all aria-label="{{ f.t("recipes.table.select_all") }}">{% else %}<span></span>{% endif %}
+          <span>{{ f.t("recipes.table.name") }}</span>
+          {% if ph %}<span></span>{% endif %}
+          <span class="text-right">{{ f.t("recipes.table.kcal_per_serving") }}</span>
+          <span>{{ f.t("recipes.table.macros_per_serving") }}</span>
+          <span></span>
+        </div>
+        {% for row in found.rows %}{% let r = &row.recipe %}{% let m = &row.per_serving %}
+          <div class="grid {% if ph %}grid-cols-[minmax(0,1fr)_32px_auto_32px] lg:grid-cols-[18px_minmax(0,1fr)_44px_96px_180px_32px]{% else %}grid-cols-[minmax(0,1fr)_auto_32px] lg:grid-cols-[18px_minmax(0,1fr)_96px_180px_32px]{% endif %} gap-x-3 lg:gap-x-3.5 gap-y-1 items-center max-lg:[&:nth-child(2)]:!border-t-0 min-h-[60px] py-2.5 pl-3.5 lg:pl-4 pr-2 lg:pr-3">
+            {% if row.mine %}
+              <input type="checkbox" class="check hidden lg:block" name="recipe_id" value="{{ r.id }}"
+                     data-recipes-checkbox data-usages="{{ row.uses }}" aria-label="{{ f.t1("recipes.row.select", "Name", r.name) }}">
+            {% else %}<span class="hidden lg:block"></span>{% endif %}
+            <div class="flex flex-col gap-0.5 min-w-0">
+              <a href="/recipes/{{ r.id }}" class="font-semibold hover:underline [overflow-wrap:anywhere]">{{ r.name }}</a>
+              <span class="text-[12.5px] text-muted">
+                {{ found.detail(row) }}
+              </span>
+            </div>
+            {% if ph %}
+            {#- The photo, in a column of its own so the names line up; zoom.js shows it larger on hover. #}
+            <span class="w-8 h-8 lg:w-11 lg:h-11 justify-self-end">
+              {% if let Some(etag) = &row.photo %}
+              <img src="/recipes/{{ r.id }}/photo/thumb?v={{ etag }}" data-zoom data-zoom-src="/recipes/{{ r.id }}/photo?v={{ etag }}" alt="" width="44" height="44" loading="lazy" class="w-8 h-8 lg:w-11 lg:h-11 rounded-lg lg:rounded-[10px] object-cover bg-surface-2">
+              {% endif %}
+            </span>
+            {% endif %}
+            <span class="text-right tabular-nums whitespace-nowrap"><b>{{ found.num(m.kcal) }}</b> <span class="text-[12.5px] text-muted">kcal</span></span>
+            <span class="{% if ph %}col-span-4{% else %}col-span-3{% endif %} lg:col-span-1 row-start-2 lg:row-start-auto flex gap-2.5 text-[12.5px] text-muted tabular-nums">
+              <span><b class="text-prot font-semibold">{{ f.t("common.protein_short") }}</b> {{ found.num(m.protein) }} g</span>
+              <span><b class="text-carb font-semibold">{{ f.t("common.carbs_short") }}</b> {{ found.num(m.carbs) }} g</span>
+              <span><b class="text-fat font-semibold">{{ f.t("common.fat_short") }}</b> {{ found.num(m.fat) }} g</span>
+            </span>
+            <div class="relative row-start-1 {% if ph %}col-start-4{% else %}col-start-3{% endif %} lg:row-start-auto lg:col-start-auto">
+              <button type="button" class="icon-action" data-popover="recipe-menu-{{ r.id }}" aria-expanded="false" aria-controls="recipe-menu-{{ r.id }}" aria-label="{{ f.t1("recipes.row.actions", "Name", r.name) }}">{% call ui::icon("i-dots") %}{% endcall %}</button>
+              <div id="recipe-menu-{{ r.id }}" class="menu-panel hidden absolute right-0 top-full mt-1 w-52 z-20 p-1.5 flex flex-col">
+                <a href="/recipes/{{ r.id }}" class="nav-link">{% if row.mine %}{% call ui::icon("i-edit") %}{% endcall %}{{ f.t("recipes.row.edit") }}{% else %}{% call ui::icon("i-recipes") %}{% endcall %}{{ f.t("recipes.row.open") }}{% endif %}</a>
+                <button type="button" class="nav-link w-full" hx-get="/recipes/{{ r.id }}/duplicate" hx-target="#modal-host" hx-swap="innerHTML">{% call ui::icon("i-copy") %}{% endcall %}{{ f.t("recipes.row.duplicate") }}</button>
+                {% if row.mine %}<button type="submit" form="recipe-delete-{{ r.id }}" class="nav-link w-full text-danger">{% call ui::icon("i-trash") %}{% endcall %}{{ f.t("recipes.row.delete") }}</button>{% endif %}
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </form>
+    {# The single-delete forms, outside the bulk form: the row menu submits
+         them with the form="" attribute. #}
+    {% for row in found.rows %}{% if row.mine %}{% let r = &row.recipe %}
+      <form id="recipe-delete-{{ r.id }}" method="post" action="/recipes/{{ r.id }}/delete" class="hidden"
+            data-confirm="{{ found.delete_text(row) }}">
+        <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+      </form>
+    {% endif %}{% endfor %}
+  {% elif !found.query.is_empty() %}
+    <p class="card px-6 py-10 text-center text-muted">{{ f.t1("recipes.empty.none_for", "Query", found.query) }}</p>
+  {% elif found.filter == "mine" %}
+    <div class="card border-dashed px-6 py-12 text-center flex flex-col items-center gap-3">
+      <p class="text-muted">{{ f.t("recipes.empty.first") }}</p>
+      <a href="/recipes/new" class="btn-primary">{% call ui::icon("i-plus") %}{% endcall %}{{ f.t("recipes.empty.create_first") }}</a>
+    </div>
+  {% else %}
+    <p class="card px-6 py-10 text-center text-muted">{{ f.t("recipes.empty.list") }}</p>
+  {% endif %}
+</div>
+

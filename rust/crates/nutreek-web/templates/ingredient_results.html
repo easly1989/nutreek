@@ -1,0 +1,36 @@
+{# partials/ingredient_results.html: the ingredients, then the products of OpenFoodFacts to import. #}
+{% import "ui.html" as ui %}
+{% if !found.rows.is_empty() %}
+  <div class="card overflow-hidden">
+    <div class="hidden lg:grid grid-cols-[minmax(0,1fr)_84px_190px_96px] gap-3.5 items-center min-h-[38px] px-4 text-[12.5px] font-semibold text-muted">
+      <span>{{ found.count() }}</span>
+      <span class="text-right">kcal / 100 g</span>
+      <span>{{ f.t("ingredients.results.macros_header") }}</span>
+      <span></span>
+    </div>
+    {% if found.has(false) %}
+      <p class="px-4 py-2 border-t border-border bg-surface-2 text-[12.5px] font-bold text-muted">{{ f.t("ingredients.results.yours") }}</p>
+      {% for row in found.rows %}{% if row.hit.id != 0 %}{% include "ingredient_row.html" %}{% endif %}{% endfor %}
+    {% endif %}
+    {% if found.has(true) %}
+      <p class="px-4 py-2 border-t border-border bg-surface-2 text-[12.5px] font-bold text-muted">{{ f.t("ingredients.results.from_off") }}</p>
+      {% for row in found.rows %}{% if row.hit.id == 0 %}{% include "ingredient_row.html" %}{% endif %}{% endfor %}
+    {% endif %}
+  </div>
+  {% if found.pages > 1 %}
+  <nav class="flex items-center justify-between gap-3" aria-label="{{ f.t("ingredients.pagination.label") }}">
+    {% if found.page > 1 %}<a href="{{ found.filter.href("", found.page - 1) }}" class="btn-secondary h-8">{{ f.t("ingredients.pagination.prev") }}</a>{% else %}<span></span>{% endif %}
+    <span class="text-[12.5px] text-muted">{{ found.position() }}</span>
+    {% if found.page < found.pages %}<a href="{{ found.filter.href("", found.page + 1) }}" class="btn-secondary h-8">{{ f.t("ingredients.pagination.next") }}</a>{% else %}<span></span>{% endif %}
+  </nav>
+  {% endif %}
+{% elif !found.query.is_empty() %}
+  <p class="card px-6 py-10 text-center text-muted">{{ f.t1("ingredients.results.none_for", "Query", found.query) }}</p>
+{% elif !found.filter.is_empty() %}
+  <p class="card px-6 py-10 text-center text-muted">{{ f.t("ingredients.results.none_filtered") }}</p>
+{% else %}
+  <div class="card border-dashed px-6 py-12 text-center flex flex-col items-center gap-3">
+    <p class="text-muted">{{ f.t("ingredients.results.empty") }}</p>
+    <a href="/ingredients/new" class="btn-primary">{% call ui::icon("i-plus") %}{% endcall %}{{ f.t("ingredients.new") }}</a>
+  </div>
+{% endif %}

@@ -1,0 +1,215 @@
+{# pages/recipe_edit.html #}
+{% extends "base.html" %}
+{% block title %}{{ full.recipe.name }} — Nutreek{% endblock %}
+{% block content %}
+{% let r = &full.recipe %}
+<div class="flex flex-col gap-4 lg:gap-[18px]">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div class="min-w-0">
+      <a href="/recipes" class="crumb">{% call ui::icon_sm("i-chevron-left") %}{% endcall %}{{ f.t("recipes.title") }}</a>
+      <h1 class="h1">{{ r.name }}</h1>
+      <p class="flex flex-wrap items-center gap-2 mt-1 text-muted">
+        {{ f.t1("recipes.edit.by", "Author", full.author) }}
+        <span class="chip chip-n">{{ self.servings() }}</span>
+        {% if r.is_public %}<span class="chip chip-soft">{{ f.t("recipes.public") }}</span>{% endif %}
+        {% if r.is_draft %}<span class="chip chip-warn">{{ f.t("recipes.draft") }}</span>{% endif %}
+      </p>
+    </div>
+    <div class="flex items-center gap-2">
+      <button type="button" class="btn-secondary" hx-get="/recipes/{{ r.id }}/duplicate" hx-target="#modal-host" hx-swap="innerHTML">{% call ui::icon("i-copy") %}{% endcall %}{{ f.t("recipes.row.duplicate") }}</button>
+      {% if mine %}
+      <div class="relative">
+        <button type="button" class="btn-secondary btn-icon" data-popover="recipe-actions" aria-expanded="false" aria-controls="recipe-actions" aria-label="{{ f.t("recipes.edit.more_actions") }}">{% call ui::icon("i-dots") %}{% endcall %}</button>
+        <div id="recipe-actions" class="menu-panel hidden absolute right-0 top-full mt-1 w-52 z-20 p-1.5">
+          <form method="post" action="/recipes/{{ r.id }}/delete"
+                data-confirm="{{ self.delete_text() }}">
+            <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+            <button class="nav-link w-full text-danger">{% call ui::icon("i-trash") %}{% endcall %}{{ f.t("recipes.edit.delete") }}</button>
+          </form>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if r.is_draft %}
+    <p class="rounded-xl bg-warn-bg text-warn-fg px-4 py-3"><strong>{{ f.t("recipes.edit.draft_title") }}</strong> {{ f.t("recipes.edit.draft_text") }}</p>
+  {% endif %}
+  {% if !error.is_empty() %}<p class="rounded-xl bg-warn-bg text-warn-fg px-4 py-3" role="alert">{{ error }}</p>{% endif %}
+
+  <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-3 lg:gap-[18px] items-start">
+    <div class="flex flex-col gap-3 min-w-0">
+      <section class="card">
+        <div class="flex items-center gap-2.5 px-4 py-3 border-b border-border">
+          <h2 class="h2">{{ f.t("recipes.edit.ingredients") }}</h2>
+          <span class="ml-auto text-right text-[12.5px] text-muted">{% if mine %}{{ f.t("recipes.edit.quantities_note_edit") }}{% else %}{{ f.t("recipes.edit.quantities_note") }}{% endif %}</span>
+        </div>
+        {% if !full.items.is_empty() %}
+          {# The quantity is a link to the row's editor (#206): picker.js opens
+               it in place, without script ?edit= renders it open. Below sm the
+               editor wraps under the name, across the row. #}
+          <div class="divide-y divide-border">
+            {% for row in full.items %}{% let i = &row.ingredient.food %}{% let editing = self.is_edited(row) %}{% let pz = row.unit == "pz" %}
+              <div class="group grid grid-cols-[minmax(0,1fr)_auto_56px_auto] gap-x-2.5 gap-y-1.5 items-center min-h-[40px] pl-4 pr-2 data-[editing]:py-1.5 data-[editing]:bg-accent-soft"
+                   data-qty-row="{{ row.id }}"{% if editing %} data-editing{% endif %}>
+                <span class="col-start-1 min-w-0 truncate group-data-[editing]:font-semibold">{{ i.name }}{% if let Some(brand) = &row.ingredient.brand %}{% if !brand.is_empty() %} <span class="font-normal text-muted">{{ brand }}</span>{% endif %}{% endif %}</span>
+                {%- if mine %}
+                <a href="/recipes/{{ r.id }}?edit={{ row.id }}" data-qty-open{% if self.focus == row.id %} autofocus{% endif %}
+                   class="group/q col-start-2 justify-self-end inline-flex items-center gap-1 h-8 px-1.5 -mr-1.5 rounded-lg border border-dashed border-transparent text-muted tabular-nums whitespace-nowrap hover:border-border hover:text-text focus-visible:border-border group-data-[editing]:hidden"{% if pz %} title="{{ self.weight(row) }}"{% endif %}>
+                  <span class="sr-only">{{ f.t1("picker.qty.change", "Name", i.name) }}</span>{{ self.quantity(row) }}<svg class="w-3.5 h-3.5 shrink-0 opacity-0 group-hover/q:opacity-100 group-focus-visible/q:opacity-100 [@media(hover:none)]:hidden" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-edit"/></svg>
+                </a>
+                <form method="post" action="/recipes/{{ r.id }}/items/{{ row.id }}" data-qty-editor data-unit-weight="{{ i.piece_weight().unwrap_or(0.0) }}"
+                      class="hidden group-data-[editing]:flex col-start-2 max-sm:col-start-1 max-sm:col-span-full max-sm:order-last items-center gap-1.5">
+                  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+                  <label for="qty-{{ row.id }}" class="sr-only">{{ f.t1("picker.qty.label", "Name", i.name) }}</label>
+                  <input id="qty-{{ row.id }}" name="quantity" required inputmode="decimal" autocomplete="off" class="field w-16 h-8 px-2 text-right tabular-nums"
+                         value="{{ self.typed(row) }}"{% if editing %} autofocus{% endif %}>
+                  {% if i.piece_weight().is_some() %}
+                  <span class="segmented" role="radiogroup" aria-label="{{ f.t("picker.unit") }}">
+                    <label><input type="radio" name="qty_unit" value="{{ i.unit }}"{% if !self.in_pieces(row) %} checked{% endif %}>{{ i.unit }}</label>
+                    <label><input type="radio" name="qty_unit" value="pz"{% if self.in_pieces(row) %} checked{% endif %}>{{ f.t("picker.piece") }}</label>
+                  </span>
+                  {% else %}
+                  <input type="hidden" name="qty_unit" value="{{ i.unit }}"><span class="text-muted">{{ i.unit }}</span>
+                  {% endif %}
+                  <button class="btn-primary btn-icon w-8 h-8" aria-label="{{ f.t("picker.qty.save") }}" title="{{ f.t("picker.qty.save") }}">{% call ui::icon_sm("i-check") %}{% endcall %}</button>
+                  <a href="/recipes/{{ r.id }}?saved={{ row.id }}" data-qty-cancel class="icon-action" aria-label="{{ f.t("common.cancel") }}" title="{{ f.t("common.cancel") }}">{% call ui::icon_sm("i-close") %}{% endcall %}</a>
+                </form>
+                {%- else %}
+                <span class="col-start-2 text-right tabular-nums text-muted whitespace-nowrap"{% if pz %} title="{{ self.weight(row) }}"{% endif %}>{{ self.quantity(row) }}</span>
+                {%- endif %}
+                <span class="col-start-3 text-right tabular-nums">{{ self.kcal(row) }}</span>
+                {% if mine %}
+                  <span class="col-start-4 flex items-center group-data-[editing]:invisible">
+                    <button type="button" hx-get="/recipes/{{ r.id }}/items/{{ row.id }}/replace" hx-target="#modal-host" hx-swap="innerHTML"
+                            class="icon-action" aria-label="{{ f.t1("replace.button_named", "Name", i.name) }}" title="{{ f.t("replace.button") }}">{% call ui::icon_sm("i-swap") %}{% endcall %}</button>
+                    <form method="post" action="/recipes/{{ r.id }}/items/{{ row.id }}/delete">
+                      <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+                      <button class="icon-action" aria-label="{{ f.t1("recipes.edit.remove_item", "Name", i.name) }}" title="{{ f.t("recipes.edit.remove") }}">{% call ui::icon_sm("i-trash") %}{% endcall %}</button>
+                    </form>
+                  </span>
+                {% else %}<span class="col-start-4"></span>{% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="px-4 py-8 text-center text-muted">{{ f.t("recipes.edit.no_ingredients") }}{% if mine %} {{ f.t("recipes.edit.search_below") }}{% endif %}</p>
+        {% endif %}
+
+        {% if mine %}
+          {% if !item_error.is_empty() %}<p class="mx-4 mb-3 rounded-xl bg-danger-soft text-danger px-3 py-2" role="alert">{{ item_error }}</p>{% endif %}
+          <div class="border-t border-border">
+            <div class="flex items-center gap-2 px-4 py-3">
+              <label class="field-ico grow">
+                {% call ui::icon("i-search") %}{% endcall %}
+                <input id="recipe-ing-search" type="search" name="q" class="field" autocomplete="off"
+                       placeholder="{{ f.t("recipes.edit.add_placeholder") }}"
+                       aria-label="{{ f.t("recipes.edit.add_label") }}"
+                       data-ingredient-search
+                       data-search-url="/recipes/{{ r.id }}/picker"
+                       data-search-target="#picker-results"
+                       data-search-reset="empty"
+                       data-search-spinner="#recipe-picker-spinner">
+              </label>
+              <button type="button" class="scan-only scan-btn" data-scan-for="#recipe-ing-search" aria-label="{{ f.t("layout.scanner.title") }}" title="{{ f.t("layout.scanner.title") }}">{% call ui::icon("i-scan") %}{% endcall %}</button>
+              <button type="button" class="btn-ghost shrink-0 px-2.5 sm:px-3.5" hx-get="/quick/ingredient" hx-target="#modal-host" hx-swap="innerHTML" aria-label="{{ f.t("ingredients.new") }}" title="{{ f.t("ingredients.new") }}">{% call ui::icon("i-plus") %}{% endcall %}<span class="hidden sm:inline">{{ f.t("ingredients.new") }}</span></button>
+            </div>
+            <p id="recipe-picker-spinner" class="hidden px-4 pb-2 text-[12.5px] text-muted"><span class="htmx-spinner mr-1.5" aria-hidden="true"></span>{{ f.t("ingredients.search.searching_off") }}</p>
+            <div id="picker-results" data-picker-list aria-live="polite" class="empty:hidden border-t border-border pb-1"></div>
+          </div>
+          <script>
+          {#- After "New ingredient" the picker refreshes with the current query. #}
+          window.addEventListener('ingredient-created', function () {
+            var search = document.getElementById('recipe-ing-search');
+            if (!search || !search.value.trim()) return;
+            htmx.ajax('GET', '/recipes/{{ r.id }}/picker?q=' + encodeURIComponent((search && search.value) || ''), {
+              target: '#picker-results', swap: 'innerHTML'
+            });
+          });
+          </script>
+        {% endif %}
+      </section>
+
+      {% if mine %}
+      <form method="post" action="/recipes/{{ r.id }}" class="card p-4 flex flex-col gap-3">
+        <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+        <h2 class="h2">{{ f.t("recipes.form.details") }}</h2>
+        <label class="lab">{{ f.t("recipes.form.name") }}<input name="name" required value="{{ form.name }}" class="field"></label>
+        <label class="lab">{{ f.t("recipes.form.description") }}<textarea name="description" rows="2" class="field">{{ form.description }}</textarea></label>
+        <div class="flex flex-wrap items-end gap-4">
+          <label class="lab w-[120px]">{{ f.t("recipes.form.servings") }}<input name="servings" required inputmode="numeric" value="{{ form.servings }}" class="field tabular-nums"></label>
+          <label class="flex items-center gap-2 h-9 cursor-pointer"><input type="checkbox" name="is_public" class="toggle" {% if form.is_public %}checked{% endif %}>{{ f.t("recipes.form.visible") }}</label>
+          <button class="btn-primary ml-auto">{{ f.t("recipes.form.save") }}</button>
+        </div>
+      </form>
+      {% else if let Some(text) = &r.description %}
+      <section class="card p-4 flex flex-col gap-2">
+        <h2 class="h2">{{ f.t("recipes.form.description") }}</h2>
+        <p class="whitespace-pre-line">{{ text }}</p>
+      </section>
+      {% endif %}
+    </div>
+
+    <aside class="flex flex-col gap-3 order-first lg:order-none">
+      {# The photo (#207). The file pickers are labels around a hidden
+           input; static/js/recipe_photo.js shrinks the picture and uploads
+           it, without it the form posts the file. Viewers see no empty box. #}
+      {% if mine || photo.is_some() %}
+      <section class="card p-3 flex flex-col gap-2.5" data-photo>
+        {% if let Some(etag) = photo %}
+          <img src="/recipes/{{ r.id }}/photo?v={{ etag }}" alt="{{ r.name }}" class="w-full aspect-video sm:aspect-[4/3] object-cover rounded-[14px] bg-surface-2">
+        {% endif %}
+        {% if mine %}
+          <form method="post" action="/recipes/{{ r.id }}/photo" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2 aria-busy:opacity-60 aria-busy:pointer-events-none"
+                data-photo-max="{{ self.max_photo() }}" data-msg-too-large="{{ f.t("recipes.photo.error.too_large") }}" data-msg-failed="{{ f.t("recipes.photo.error.failed") }}">
+            <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+            {% if photo.is_some() %}
+              <label class="btn-secondary file-pick cursor-pointer">{% call ui::icon("i-camera") %}{% endcall %}{{ f.t("recipes.photo.change") }}<input type="file" name="photo" accept="image/jpeg,image/png,image/webp" class="sr-only" data-photo-input></label>
+              <button type="submit" form="recipe-photo-delete" class="btn-ghost text-danger ml-auto">{{ f.t("recipes.photo.remove") }}</button>
+            {% else %}
+              <label class="file-pick w-full grid place-items-center aspect-[4/3] rounded-[14px] border-[1.5px] border-dashed border-border text-center cursor-pointer hover:bg-surface-2 transition-colors">
+                <span class="flex flex-col items-center gap-2 px-4 text-muted">
+                  {% call ui::icon_lg("i-camera") %}{% endcall %}
+                  <span class="font-semibold text-text">{{ f.t("recipes.photo.add") }}</span>
+                  <span class="text-[12.5px]">{{ f.t("recipes.photo.hint") }}</span>
+                </span>
+                <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" class="sr-only" data-photo-input>
+              </label>
+            {% endif %}
+            <noscript><button class="btn-secondary">{{ f.t("recipes.photo.upload") }}</button></noscript>
+          </form>
+          <p class="text-[12.5px] text-muted" role="status" data-photo-status hidden><span class="htmx-spinner mr-1.5" aria-hidden="true"></span>{{ f.t("recipes.photo.uploading") }}</p>
+          <p class="text-[12.5px] text-danger" role="alert" data-photo-error hidden></p>
+          {% if photo.is_some() %}
+          <form id="recipe-photo-delete" method="post" action="/recipes/{{ r.id }}/photo/delete" class="hidden"
+                data-confirm="{{ f.t1("recipes.photo.remove_confirm", "Name", r.name) }}">
+            <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+          </form>
+          {% endif %}
+        {% endif %}
+      </section>
+      {% endif %}
+      <section class="card p-4 flex flex-col gap-3">
+        <div class="flex items-center"><h2 class="h2">{{ f.t("recipes.edit.per_serving") }}</h2><span class="ml-auto text-[12.5px] text-muted">{{ f.t1("recipes.edit.one_of", "Servings", r.servings.to_string().as_str()) }}</span></div>
+        <p><span class="text-[28px] font-bold tabular-nums">{{ self.num(per_serving.kcal) }}</span> <span class="text-muted">kcal</span></p>
+        <span class="flex h-2 rounded-full overflow-hidden bg-track" aria-hidden="true">
+          {% for (color, _, _, share) in self.shares() %}<span class="{{ color }}" style="width:{{ "{:.1}"|format(share) }}%"></span>
+          {% endfor %}
+        </span>
+        <div class="flex flex-col gap-2 tabular-nums">
+          {% for (color, label, grams, share) in self.shares() %}<div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full {{ color }}"></span>{{ label }}<span class="ml-auto"><b>{{ self.num(grams) }} g</b> <span class="text-muted">{{ self.num(share) }}%</span></span></div>
+          {% endfor %}
+        </div>
+        <div class="flex items-center pt-2.5 border-t border-border text-[12.5px] text-muted">{{ f.t("recipes.edit.whole_recipe") }}<b class="ml-auto text-text tabular-nums">{{ self.num(total.kcal) }} kcal</b></div>
+      </section>
+      {% if mine %}
+      <section class="card p-4 flex flex-col gap-2">
+        <h2 class="text-[14px] font-bold">{{ f.t("recipes.edit.in_your_plans") }}</h2>
+        <p class="text-muted">{% if uses > 0 %}{{ self.usage() }}{% else %}{{ f.t("recipes.edit.no_usage") }}{% endif %}</p>
+      </section>
+      {% endif %}
+    </aside>
+  </div>
+</div>
+{% if mine %}<script src="{{ f.asset("js/recipe_photo.js") }}" defer></script>{% endif %}
+{% endblock %}
