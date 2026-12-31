@@ -36,9 +36,28 @@ fn is_left_out(table: &str, column: &str) -> bool {
 }
 
 /// The rows that differ on purpose: the scenario, those of Go and those here.
-const DIFFERENT: [(&str, &[&str], &[&str]); 3] = [
+const DIFFERENT: [(&str, &[&str], &[&str]); 5] = [
     // DV-80: the id is not given again.
     ("account delete", &[], &["+ retired_user_ids id=1"]),
+    // DV-194: a wrong field of the setup leaves what is saved, and does not empty it.
+    (
+        "onboarding body",
+        &[
+            r#"+ users id=1 email='alice@x.example' display_name='Alice "A" <&>' weight_kg=80f target_kcal=2000f water_target_ml=2000 locale='' shopping_group='none' keep_awake=0 show_meal_times=1 off_rank=0 off_enabled=1 prices_notice_hidden=0 workouts_in_goal=0 show_recipe_photos=1"#,
+        ],
+        &[
+            r#"+ users id=1 email='alice@x.example' display_name='Alice "A" <&>' weight_kg=80f height_cm=180f target_kcal=2000f water_target_ml=2000 locale='' shopping_group='none' keep_awake=0 show_meal_times=1 off_rank=0 off_enabled=1 prices_notice_hidden=0 workouts_in_goal=0 show_recipe_photos=1"#,
+        ],
+    ),
+    (
+        "onboarding targets",
+        &[
+            r#"+ users id=1 email='alice@x.example' display_name='Alice "A" <&>' weight_kg=70.5f target_kcal=1900f target_carbs=0f water_target_ml=2000 locale='' shopping_group='none' keep_awake=0 show_meal_times=1 off_rank=0 off_enabled=1 prices_notice_hidden=0 workouts_in_goal=0 show_recipe_photos=1"#,
+        ],
+        &[
+            r#"+ users id=1 email='alice@x.example' display_name='Alice "A" <&>' weight_kg=70.5f target_kcal=1900f target_protein=120f target_carbs=0f water_target_ml=2000 locale='' shopping_group='none' keep_awake=0 show_meal_times=1 off_rank=0 off_enabled=1 prices_notice_hidden=0 workouts_in_goal=0 show_recipe_photos=1"#,
+        ],
+    ),
     // DV-49: a piece of 50 g that the Kid eats is 50 g of rice, not 1.
     (
         "shopping merge pieces weight",
@@ -379,7 +398,7 @@ fn call(tx: &Write<'_>, name: &str) -> Answer {
                 ..Default::default()
             };
             save_profile(tx, &form)?;
-            // What is wrong counts as empty, and empties what was saved.
+            // Go empties what is wrong (DV-194).
             onboard(Form {
                 weight_kg: "80",
                 height_cm: "x",

@@ -25,6 +25,7 @@
   "weight.hint": "Le pesate servono anche a stimare il tuo fabbisogno.",
   "weight.error.date": "Data non valida.",
   "weight.error.weight": "Peso non valido (range: 0.1–499 kg).",
+  "weight.error.note_too_long": "La nota è troppo lunga (massimo {{.Max}} caratteri).",
   "weight.flash.saved": "Pesata salvata.",
   "weight.flash.deleted": "Pesata eliminata."
 }

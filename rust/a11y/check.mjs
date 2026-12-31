@@ -628,6 +628,80 @@ async function recipes(page, view, mode, other, draft) {
   await context.close();
 }
 
+const PROFILE = "/profile";
+const WEIGHT = "/profile/peso";
+const SETUP = "/onboarding";
+
+// Halfway through its transition a button has colours that are not its own.
+const settled = (button) => button.evaluate((b) => Promise.all(b.getAnimations().map((a) => a.finished)));
+
+// The profile, the weigh-ins and the setup of an account: of `state`, that has all of them, and of `other`,
+// that has none. Nothing in them changes.
+async function profile(page, view, mode, other) {
+  const at = (what) => `${what}, ${view}, ${mode}`;
+
+  await open(page, PROFILE);
+  await page.locator("#tdee-value", { hasText: /\d/ }).waitFor();
+  await scan(page, at("the profile"));
+  await page.locator("#btn-cut").click();
+  await page.locator("#btn-cut.is-on").waitFor();
+  await settled(page.locator("#btn-cut"));
+  await scan(page, at("the profile with a preset, not saved"));
+  await page.locator("#f-tk").fill("2600");
+  await page.locator("#rebalance-panel:not(.hidden)").waitFor();
+  await scan(page, at("the profile with macros to recalculate"));
+  await page.locator("#f-tp").fill("900");
+  await page.locator("#err-f-tp:not(.hidden)").waitFor();
+  await scan(page, at("the profile with a goal too high"));
+  // The script lets no wrong form go: sent as a browser without it does.
+  await page.locator("#profile-form").evaluate((form) => form.submit());
+  await page.locator("main p[role=alert]").waitFor();
+  await scan(page, at("the profile refused"));
+
+  await open(page, WEIGHT);
+  await page.locator('[data-chart="weight"] svg').waitFor();
+  await scan(page, at("the weigh-ins"));
+  await page.locator("#weight-more").click();
+  await page.locator("[data-weight-more]:not(.hidden)").first().waitFor();
+  await scan(page, at("all the weigh-ins"));
+  await page.locator('form[action$="/delete"] button').first().click();
+  await page.locator("#_confirm-overlay").waitFor();
+  await scan(page, at("asking before a weigh-in is deleted"));
+  await open(page, `${WEIGHT}?giorni=30`);
+  if (await page.locator("[data-chart]").count()) throw new Error("one weigh-in has a chart");
+  await scan(page, at("the weigh-ins without a chart"));
+  await page.locator('[data-sheet="weight-add"]').click();
+  const dialog = page.locator("#weight-add[open]");
+  await dialog.waitFor();
+  await scan(page, at("a new weigh-in"));
+  await dialog.locator("input[name=weight_kg]").fill("x");
+  await Promise.all([page.waitForLoadState("load"), dialog.locator("button.btn-primary").click()]);
+  await page.locator("main p[role=alert]").waitFor({ state: "attached" });
+  await dialog.waitFor();
+  if ((await dialog.locator("input[name=weight_kg]").inputValue()) !== "x") throw new Error("what was typed is lost");
+  await scan(page, at("a weigh-in refused"));
+
+  for (let step = 1; step <= 5; step++) {
+    await open(page, `${SETUP}?step=${step}`);
+    await scan(page, at(`the step ${step} of the setup`));
+  }
+  await open(page, `${SETUP}?step=2`);
+  await page.locator('[data-preset="bulk"]').click();
+  await page.locator('[data-preset="bulk"][aria-pressed=true]').waitFor();
+  await page.locator("#ob-kcal").fill("2600");
+  await page.locator("#ob-rebalance:not(.hidden)").waitFor();
+  await settled(page.locator('[data-preset="bulk"]'));
+  await scan(page, at("the setup with macros to recalculate"));
+
+  const context = await visitor(view, mode, other);
+  const theirs = await context.newPage();
+  for (const path of [PROFILE, WEIGHT, `${SETUP}?step=2`, `${SETUP}?step=4`]) {
+    await open(theirs, path);
+    await scan(theirs, at(`${path} of who has nothing`));
+  }
+  await context.close();
+}
+
 // An account with a meal, a reminder, a meal time and a token, so that the lists have a row.
 const first = await visitor("desktop", "chiaro");
 const setup = await first.newPage();
@@ -759,6 +833,15 @@ await (await opened(setup)).locator("input[name=new_name]").fill("Bozza");
 await setup.locator("#modal-host button.btn-primary").click();
 await setup.getByRole("heading", { name: "Bozza" }).waitFor();
 const draft = new URL(setup.url()).pathname; // no list shows it
+// A body with its goals, a template, and weigh-ins: one of today, the others too old for the shortest chart.
+await open(setup, PROFILE);
+await send(setup, PROFILE, { weight_kg: "80,5", height_cm: "180", birth_year: "1990", sex: "M", activity_level: "light",
+  target_kcal: "2000", target_protein: "150", target_carbs: "200", target_fat: "60" });
+await send(setup, SETUP, { step: "3", template_name: "Settimana tipo" });
+for (const [i, days] of [100, 90, 80, 70, 60, 50, 40, 0].entries()) {
+  const measured_at = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+  await send(setup, WEIGHT, { measured_at, weight_kg: `${84 - i / 2}`, note: i % 2 ? "" : "Dopo la palestra" });
+}
 const state = await first.storageState();
 // Another account, that made none of them, with a recipe that all can see.
 const second = await visitor("desktop", "chiaro");
@@ -797,6 +880,7 @@ for (const view of Object.keys(VIEWS)) {
         }
         if (path === LIBRARY) await library(page, view, mode, other);
         if (path === RECIPES) await recipes(page, view, mode, other, draft);
+        if (path === "/tu") await profile(page, view, mode, other);
         if (path === "/settings/orari") {
           await page.click("[data-mt-add]");
           await page.locator("#mt-dialog[open]").waitFor();

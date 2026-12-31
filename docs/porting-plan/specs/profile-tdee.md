@@ -17,7 +17,7 @@ Oracle `3ed29a0`. `app/` = `internal/app/`, `db/` = `internal/db/`. All numbers 
 
 **Protein weight**: `h <= 0`, sex not `M`/`F`, or `BMI < 30` -> `w`. Else `ibw = 50` (`F`: 45.5); `ibw += 0.91*max(0, h-152.4)`; result `ibw + 0.25*(w-ibw)`. The same rule exists in `profile.js` and must stay equal.
 
-Go has two factor tables: the profile page and onboarding use the default **1.4**; the measured-TDEE report uses **1.2** (`internal/service/tdee_service.go:14-20,104`). The profile page shows a TDEE only when an activity level is saved (`app/profile_handlers.go:113-116`), so 1.4 is visible only in onboarding and in the JS preview. The new app has one default, 1.2 (DV-56); `profile.js` still shows 1.4 until the profile page is ported.
+Go has two factor tables: the profile page and onboarding use the default **1.4**; the measured-TDEE report uses **1.2** (`internal/service/tdee_service.go:14-20,104`). The profile page shows a TDEE only when an activity level is saved (`app/profile_handlers.go:113-116`), so 1.4 is visible only in onboarding and in the JS preview. The new app has one default, 1.2 (DV-56); `profile.js` too.
 
 BMI and BMR are stored at save time and not refreshed when the year changes. The new app works them out when it reads them, and still stores them for Go (DV-60).
 
@@ -46,6 +46,7 @@ Every failure: 422, page again with the typed text, first failure wins, in this 
 - GET: an onboarded user without `restart=true` -> 303 `/`. `step` outside 1..5 -> 1.
 - POST always answers 303 to the next step; every error is ignored.
 - Steps 1 and 2 have **no range checks**. A field that does not parse becomes NULL and **overwrites** the stored value, unless all fields of the step are empty, in which case nothing is written (`:140,174`).
+- The new app has the limits of the profile form there, and a wrong field keeps the stored value (DV-194, DV-195).
 - Step 3 creates a template if the name is 1..200 characters. Step 4 applies a template only if the current week has no meals (creates the plan row either way). Step 5 marks onboarding done.
 
 ### Accept the measured TDEE (`app/tdee_handlers.go:11-31`)

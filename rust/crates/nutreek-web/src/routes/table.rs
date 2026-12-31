@@ -9,8 +9,8 @@ use super::Needs::{self, *};
 use super::{Build, healthz, pending};
 use crate::auth::week::{food, picker, water, workout};
 use crate::auth::{
-    account, ingredients, passkeys, quick, recipes, recovery, second_step, security, settings,
-    shopping, sso, week,
+    account, ingredients, passkeys, profile, quick, recipes, recovery, second_step, security,
+    settings, shopping, sso, week, weight,
 };
 use crate::cookies::language;
 use crate::{api, assets, auth, pwa};
@@ -130,16 +130,16 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/nutrizionista/variations/{id}/delete", USER, Always, pending),
     ("POST", "/nutrizionista/variations/{id}/duplicate", USER, Always, pending),
     ("POST", "/nutrizionista/variations/{id}/rename", USER, Always, pending),
-    ("GET", "/onboarding", USER, Always, pending),
-    ("POST", "/onboarding", USER, Always, pending),
+    ("GET", "/onboarding", USER, Always, |m| on(m, profile::setup)),
+    ("POST", "/onboarding", USER, Always, |m| on(m, profile::setup_step)),
     ("GET", "/piano-nutrizionale", USER, Always, pending),
-    ("GET", "/profile", USER, Always, pending),
-    ("POST", "/profile", USER, Always, pending),
+    ("GET", "/profile", USER, Always, |m| on(m, profile::page)),
+    ("POST", "/profile", USER, Always, |m| on(m, profile::save)),
     ("GET", "/profile/off-status", OWNER, Always, pending),
     ("POST", "/profile/off-sync", OWNER, Always, pending),
-    ("GET", "/profile/peso", USER, Always, pending),
-    ("POST", "/profile/peso", USER, Always, pending),
-    ("POST", "/profile/peso/{id}/delete", USER, Always, pending),
+    ("GET", "/profile/peso", USER, Always, |m| on(m, weight::page)),
+    ("POST", "/profile/peso", USER, Always, |m| on(m, weight::log)),
+    ("POST", "/profile/peso/{id}/delete", USER, Always, |m| on(m, weight::delete)),
     ("GET", "/quick/ingredient", USER, Always, |m| on(m, quick::ingredient_form)),
     ("POST", "/quick/ingredient", USER, Always, |m| on(m, quick::create_ingredient)),
     ("GET", "/quick/recipe", USER, Always, |m| on(m, quick::recipe_form)),
