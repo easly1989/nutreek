@@ -55,6 +55,7 @@
 <body class="bg-bg text-text min-h-screen" data-build="{{ f.build() }}"{% if f.tour %} data-show-tour="1"{% endif %}{% if f.keep_awake %} data-keep-awake="1"{% endif %}
       data-confirm-ok="{{ f.t("common.confirm") }}" data-confirm-cancel="{{ f.t("common.cancel") }}">
   {% include "icon_sprite.html" %}
+  {% block shell %}
   <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
   <nav id="sidebar" aria-label="{{ f.t("layout.nav.sections") }}"
        class="hidden lg:flex fixed inset-y-0 left-0 z-30 w-[220px] flex-col gap-5 px-3 py-5 bg-surface border-r border-border overflow-y-auto">
@@ -89,8 +90,9 @@
     {% call ui::tab_link("/recipes", f.t("layout.nav.library"), "i-recipes", f.section() == "library") %}{% endcall %}
     {% call ui::tab_link("/stats", f.t("layout.nav.progress"), "i-stats", f.section() == "progress") %}{% endcall %}
   </nav>
-  <main id="main-content" class="app-main min-h-screen lg:pl-[220px] pb-24 lg:pb-0">
-    <div class="{% block page_width %}max-w-6xl{% endblock %} mx-auto px-4 sm:px-6 lg:px-8 py-5 lg:py-6 app-page">
+  {% endblock %}
+  <main id="main-content" class="{% block main_class %}app-main min-h-screen lg:pl-[220px] pb-24 lg:pb-0{% endblock %}">
+    <div class="{% block page_width %}max-w-6xl{% endblock %} mx-auto px-4 sm:px-6 lg:px-8 py-5 lg:py-6{% block page_class %} app-page{% endblock %}">
       {% include "flash.html" %}
       {% block content %}{% endblock %}
     </div>

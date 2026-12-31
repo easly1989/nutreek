@@ -62,9 +62,9 @@
   }
   function getActivityFactor() {
     const sel = el('f-activity');
-    if (!sel) return 1.4;
+    if (!sel) return 1.2;
     const factors = { sedentary: 1.2, light: 1.375, moderate: 1.55, active: 1.725, athlete: 1.9 };
-    return factors[sel.value] || 1.4;
+    return factors[sel.value] || 1.2;
   }
   function getActivityLabel() {
     const sel = el('f-activity');
@@ -159,7 +159,7 @@
   }
 
   function calcPresetValues(mode) {
-    const tdee = calcTDEE || (calcBMR * 1.4);
+    const tdee = calcTDEE || (calcBMR * 1.2);
     const s    = presetStrategy[mode] || presetStrategy.default;
     const effW = effectiveProteinWeight(calcWeight, calcHeight, calcSex);
 

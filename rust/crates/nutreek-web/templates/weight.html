@@ -1,0 +1,117 @@
+{# pages/weight.html #}
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}{{ f.t("weight.title") }} — Nutreek{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-4 lg:gap-[18px] max-w-5xl">
+  {% call ui::progress_tabs("weight") %}{% endcall %}
+  <header class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+    <div class="min-w-0 max-w-[34rem]">
+      <h1 class="h1">{{ f.t("weight.title") }}</h1>
+      <p class="text-muted mt-0.5">{{ f.t("weight.subtitle") }}</p>
+    </div>
+    <button type="button" class="btn-primary shrink-0" data-sheet="weight-add">{% call ui::icon("i-plus") %}{% endcall %}{{ f.t("weight.new") }}</button>
+  </header>
+
+  {% if !error.is_empty() %}
+  <p role="alert" class="rounded-xl bg-danger-soft text-danger px-4 py-2.5">{{ error }}</p>
+  {% endif %}
+
+  {% if let Some(last) = logs.first() %}
+  <div class="grid gap-4 lg:gap-x-8 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_330px] items-start">
+    <section class="flex flex-col gap-3 min-w-0">
+      <div class="flex flex-col">
+        <span class="text-[12.5px] text-muted">{{ f.t1("weight.last", "Date", &self.day(last)) }}</span>
+        <span class="flex flex-wrap items-baseline gap-x-3 gap-y-1"><span><span class="text-[34px] leading-tight font-bold tabular-nums">{{ self.kg(last) }}</span> <span class="text-muted">kg</span></span>{% if !trend.is_empty() %}<span class="chip chip-soft">{{ trend }}</span>{% endif %}</span>
+      </div>
+      <nav class="segmented self-start" aria-label="{{ f.t("weight.range_nav") }}">
+        <a href="/profile/peso?giorni=30"{% if range == 30 %} aria-current="page"{% endif %}>{{ f.t("weight.range_30") }}</a>
+        <a href="/profile/peso?giorni=90"{% if range == 90 %} aria-current="page"{% endif %}>{{ f.t("weight.range_90") }}</a>
+        <a href="/profile/peso?giorni=365"{% if range == 365 %} aria-current="page"{% endif %}>{{ f.t("weight.range_365") }}</a>
+      </nav>
+      {% if charts.is_some() %}
+      <div data-chart="weight"></div>
+      {% else %}
+      <p class="text-muted py-6 text-center">{{ f.t("weight.chart_empty") }}</p>
+      {% endif %}
+    </section>
+
+    <section class="border-t border-border pt-3 lg:border-t-0 lg:pt-0 min-w-0">
+      <div class="flex items-baseline justify-between pb-2">
+        <h2 class="h2">{{ f.t("weight.list_title") }}</h2>
+        <span class="text-[12.5px] text-muted">{{ f.t1("weight.total", "Total", &logs.len().to_string()) }}</span>
+      </div>
+      <ul class="border-t border-border divide-y divide-border border-b">
+        {% for l in logs %}
+        <li class="grid grid-cols-[minmax(0,1fr)_auto_36px] items-center gap-x-3 min-h-12 py-1{% if loop.index0 >= 5 %} hidden{% endif %}"{% if loop.index0 >= 5 %} data-weight-more{% endif %}>
+          <span class="min-w-0"><span class="block tabular-nums">{{ self.day(l) }}{% if l.measured_at.year() != last.measured_at.year() %} {{ l.measured_at.year() }}{% endif %}</span>{% if let Some(note) = &l.note %}<span class="block text-[12.5px] text-muted [overflow-wrap:anywhere]">{{ note }}</span>{% endif %}</span>
+          <b class="tabular-nums text-right">{{ self.kg(l) }} kg</b>
+          <form method="post" action="/profile/peso/{{ l.id }}/delete" data-confirm="{{ f.t1("weight.delete_confirm", "Date", &self.day(l)) }}">
+            <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+            <button class="icon-action hover:text-danger" aria-label="{{ f.t1("weight.delete_label", "Date", &self.day(l)) }}" title="{{ f.t("weight.delete") }}">{% call ui::icon("i-trash") %}{% endcall %}</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if logs.len() > 5 %}
+      <button type="button" id="weight-more" aria-expanded="false" data-msg-all="{{ f.t("weight.show_all") }}" data-msg-less="{{ f.t("weight.show_less") }}" class="min-h-[44px] text-left text-accent font-semibold hover:underline">{{ f.t("weight.show_all") }}</button>
+      {% endif %}
+    </section>
+  </div>
+  {% else %}
+  <div class="border-y border-border px-4 py-8 flex flex-col items-center gap-3 text-center">
+    <span class="thumb w-12 h-12 rounded-xl bg-accent-soft text-accent">{% call ui::icon_lg("i-weight") %}{% endcall %}</span>
+    <p class="font-semibold">{{ f.t("weight.empty_title") }}</p>
+    <p class="text-muted max-w-sm">{{ f.t("weight.empty_text") }}</p>
+  </div>
+  {% endif %}
+</div>
+
+{# A new weigh-in: a dialog opened by the button of the header (theme.js, data-sheet); after a mistake the page opens it again with what was typed. #}
+<dialog id="weight-add" data-modal class="dialog-panel" aria-label="{{ f.t("weight.new") }}"{% if !error.is_empty() %} data-open-on-load{% endif %}>
+  <div class="flex items-center gap-3 pl-5 pr-4 pt-4 pb-3">
+    <h2 class="grow text-[17px] font-bold">{{ f.t("weight.new") }}</h2>
+    <button type="button" data-modal-close class="btn-secondary btn-icon" aria-label="{{ f.t("common.close") }}">{% call ui::icon("i-close") %}{% endcall %}</button>
+  </div>
+  <form method="post" action="/profile/peso" class="flex flex-col gap-3 px-5 pb-5">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <div class="grid grid-cols-2 gap-3">
+      <label class="lab">{{ f.t("weight.weight") }}
+        <span class="field-unit"><input id="w-kg" name="weight_kg" inputmode="decimal" placeholder="72,5" value="{{ typed.kg }}" required class="field field-lg"><em>kg</em></span>
+      </label>
+      <label class="lab">{{ f.t("weight.date") }}
+        <input id="w-date" name="measured_at" type="date" value="{{ typed.date }}" max="{{ today }}" required class="field">
+      </label>
+    </div>
+    <label class="lab">{{ f.t("weight.note") }}
+      <input id="w-note" name="note" maxlength="200" placeholder="{{ f.t("weight.note_placeholder") }}" value="{{ typed.note }}" class="field">
+    </label>
+    <p class="text-[12.5px] text-muted">{{ f.t("weight.hint") }}</p>
+    <div class="flex items-center justify-end gap-2 pt-1">
+      <button type="button" data-modal-close class="btn-secondary">{{ f.t("common.cancel") }}</button>
+      <button class="btn-primary">{{ f.t("weight.save") }}</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+{% if let Some(charts) = charts %}
+{% include "chart_text.html" %}
+<script type="application/json" id="chart-data">{{ charts|js|safe }}</script>
+<script src="{{ f.asset("js/charts.js") }}"></script>
+{% endif %}
+<script>
+(function () {
+  var d = document.querySelector("dialog[data-open-on-load]");
+  if (d && d.showModal) d.showModal();
+  var b = document.getElementById("weight-more");
+  if (!b) return;
+  b.addEventListener("click", function () {
+    var open = b.getAttribute("aria-expanded") !== "true";
+    document.querySelectorAll("[data-weight-more]").forEach(function (r) { r.classList.toggle("hidden", !open); });
+    b.setAttribute("aria-expanded", open);
+    b.textContent = open ? b.dataset.msgLess : b.dataset.msgAll;
+  });
+})();
+</script>
+{% endblock %}

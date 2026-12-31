@@ -417,10 +417,12 @@ fn seeded_plans_match_the_oracle() {
 #[test]
 fn household_matches_the_oracle() {
     vectors("household.Ratio", |i, out| {
-        same(
-            household::ratio(float(&i["person"]), float(&i["base"])),
-            out,
-        );
+        let got = household::ratio(float(&i["person"]), float(&i["base"]));
+        if float(out).is_nan() || float(out) > 1e15 {
+            assert_eq!(got, 1.0); // DV-202
+        } else {
+            same(got, out);
+        }
     });
     vectors("household.RoundTo", |i, out| {
         same(household::round_to(float(&i["q"]), float(&i["step"])), out);

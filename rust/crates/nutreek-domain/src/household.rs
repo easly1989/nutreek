@@ -6,12 +6,16 @@ use crate::float::{go_max, go_min};
 use crate::nutrition::{Food, Macros, Meal, MealItem, meal_total};
 use crate::text::required;
 
-/// A person's goal over the owner's; 1 when either is not known.
+/// Above it a goal is a typo, and the quantities would grow past what can be saved and shown.
+const MAX_RATIO: f64 = 1e15;
+
+/// A person's goal over the owner's; 1 when either is not known, or the owner's is next to nothing (DV-202).
 pub fn ratio(person: f64, base: f64) -> f64 {
     if person <= 0.0 || base <= 0.0 {
         return 1.0;
     }
-    person / base
+    let ratio = person / base;
+    if ratio <= MAX_RATIO { ratio } else { 1.0 }
 }
 
 /// The rounding step of a row's quantity.
