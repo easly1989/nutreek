@@ -246,7 +246,12 @@ fn recipes_are_private_public_or_drafts() {
             recipes::list(tx, bob)?.iter().all(|r| r.id != copy),
             "a draft is not listed"
         );
-        // It is public, and still nobody else reads it (DV-180).
+        // Private, though the recipe it copies is public (DV-204).
+        assert!(!recipes::get(tx, bob, copy)?.recipe.is_public);
+        // A draft made public is still its author's alone (DV-180): public here, or what follows
+        // would pass for a private one too.
+        let visible = "UPDATE recipes SET is_public = ? WHERE id = ?";
+        tx.execute(visible, [1, copy])?;
         assert!(recipes::get(tx, alice, copy).is_err());
         assert!(recipes::photo_etag(tx, alice, copy).is_err());
         let as_source = recipes::duplicate(tx, bob, public, "public");
@@ -258,9 +263,12 @@ fn recipes_are_private_public_or_drafts() {
         let week = weeks::open(tx, alice, MONDAY)?.id;
         let hers = weeks::add_meal(tx, alice, week, 0, "Lunch", "", "")?;
         assert!(weeks::add_item(tx, alice, hers, FoodId::Recipe(copy), 1.0, "").is_err());
+        // Kept, it stays private.
+        tx.execute(visible, [0, copy])?;
         recipes::confirm_draft(tx, bob, copy)?;
-        weeks::add_item(tx, alice, hers, FoodId::Recipe(copy), 1.0, "")?;
-        assert_eq!(recipes::meal_uses(tx, bob)?[&copy], 2);
+        assert!(!recipes::get(tx, bob, copy)?.recipe.is_public);
+        assert!(weeks::add_item(tx, alice, hers, FoodId::Recipe(copy), 1.0, "").is_err());
+        assert_eq!(recipes::meal_uses(tx, bob)?[&copy], 1);
 
         recipes::remove_item(tx, alice, item)?;
         assert_eq!(recipes::get(tx, alice, public)?.items.len(), 1);

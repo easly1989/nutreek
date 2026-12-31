@@ -497,6 +497,34 @@ def sign_in(base, email, password):
     return opener
 
 
+# The button that opens the categories, beside that of a new ingredient, and their dialog (DV-203).
+CATEGORIES_BUTTON = re.compile(
+    r'<div class="flex flex-wrap items-center gap-2">\s*<button type="button" class="btn-secondary" data-sheet="ing-categories">'
+    r'[^<]*</button>\s*(<a href="/ingredients/new" class="btn-primary">(?:(?!</a>).)*</a>)\s*</div>', re.S)
+CATEGORIES_DIALOG = re.compile(r'<dialog id="ing-categories" data-modal class="dialog-panel".*?</dialog>', re.S)
+CATEGORIES_ROW = re.compile(r'\[overflow-wrap:anywhere\]">([^<]*)</span>\s*<form method="post" action="/ingredients/categories/(\d+)/delete"')
+
+
+def without_categories(go, rust):
+    """The text of the Rust app without what Go has not on the list of ingredients (DV-203). The list must have the
+    button and the dialog, and the dialog the categories that Go offers as a filter, in its order; else the page
+    differs."""
+    pages = [text.split("</html>") for text in (go, rust)]
+    if len(pages[0]) != len(pages[1]):
+        return rust
+    for i, (old, new) in enumerate(zip(*pages)):
+        if 'data-search-url="/ingredients/search"' not in old:  # the search box of the list alone
+            continue
+        menu = re.search(r'<select name="category".*?</select>', old, re.S)
+        offered = re.findall(r'<option value="(\d+)"[^>]*>([^<]*)</option>', menu[0]) if menu else []
+        dialogs = CATEGORIES_DIALOG.findall(new)
+        unwrapped, buttons = CATEGORIES_BUTTON.subn(r"\1", new)
+        held = [(id, html.unescape(name)) for d in dialogs for name, id in CATEGORIES_ROW.findall(d)]
+        right = (buttons, len(dialogs)) == (1, 1) and held == [(id, html.unescape(name)) for id, name in offered]
+        pages[1][i] = CATEGORIES_DIALOG.sub("", unwrapped) if right else "not the categories of Go " + new
+    return "</html>".join(pages[1])
+
+
 def differences(path, go, rust, images, tokens=True):
     """Compares one page; prints the first tokens that differ."""
     if go[:2] != rust[:2]:
@@ -530,8 +558,8 @@ def differences(path, go, rust, images, tokens=True):
         text = re.sub(r' (action|value)="/reset/[\w-]{43}"', r' \1="/reset"', text)
         text = re.sub(r' d="(M\d+ \d+h1v1h-1z){200,}"', ' d="modules"', text)
         return re.sub(RECOVERY_CODE, "<li>code</li>", text)
-    texts = (known(x[2].decode()) for x in (go, rust))
-    a, b = (Page(text, images, tokens).tokens for text in texts)
+    old, new = (known(x[2].decode()) for x in (go, rust))
+    a, b = (Page(text, images, tokens).tokens for text in (old, without_categories(old, new)))
     if a == b:
         return 0
     i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
@@ -545,6 +573,11 @@ def ceremony(body):
     if "publicKey" in answer:
         answer["publicKey"].setdefault("attestation", "none")  # what a browser takes when it is not there
     return answer
+
+
+# confirm.js has changed since the Go of CI, the image of the oracle, was frozen (DV-179): there Go serves that of
+# 781613f, of which this is the SHA-256, and that of this tree when it is built from it.
+FROZEN_CONFIRM = "7410ae858b85db5715f23512be4ed6047ef142dafe8a039c47db671932e21151"
 
 
 # Without an activity level the app counts 1.2 and not 1.4 (DV-56), in the script of the profile too. The Go of CI is the
@@ -579,6 +612,12 @@ def compare_static(go, rust, plain, images):
             a = (*a[:2], with_one_factor(a[2]))
         if os.name == "nt" and not images:  # Go takes the type of .js from the registry of Windows
             a, b = (a[0], a[2]), (b[0], b[2])
+        if path == "js/confirm.js":
+            tree = file.read_bytes()
+            if b[-1] != tree or (a[-1] != tree and hashlib.sha256(a[-1]).hexdigest() != FROZEN_CONFIRM):
+                print(f"BAD /static/{path}: Rust does not serve that of this tree, or Go neither it nor that of 781613f")
+                bad += 1
+            a = (*a[:-1], b[-1])
         if a != b:
             print(f"DIFFERENT /static/{path}: Go {a[:-1]}, Rust {b[:-1]}, same bytes: {a[-1] == b[-1]}")
             bad += 1
@@ -2567,6 +2606,8 @@ def ingredient_steps(login, lang):
 
     yield step("a category made and deleted", 303, made_and_deleted)
     yield step("categories refused", 303, categories("", "  ", "Dispensa", " Dispensa ", "x" * 101))
+    # Of one byte each: Go counts bytes (DV-175).
+    yield step("the longest name of a category", 303, categories(lang + "x" * 98))
     for category in ("9203", "999999", "x"):
         yield step(f"the category {category} deleted", 404,
                    lambda v, c=category: send(v, f"/ingredients/categories/{c}/delete", {}))
@@ -2846,9 +2887,19 @@ def recipe_steps(login, lang):
     yield step("a copy without scripts", 200, lambda v: all_of((
         v.ask("/recipes/9300/duplicate"), send(v, "/recipes/9300/duplicate", {"new_name": f"Senza script {lang}"}),
         send(v, "/recipes/9300/duplicate", {"new_name": ""}))))
-    for name, source in (("one's own", 9300), ("one of another", 9310), ("a draft", 9303), ("an empty one", 9302)):
-        yield step(f"a copy of {name}", 200, lambda v, s=source: all_of(then(v, send(
+    def made_private(body, language):
+        """DV-204: Go gives the copy of a public recipe the visibility of its source."""
+        chip = b'<span class="chip chip-soft">' + message(language, "recipes.public") + b"</span>"
+        shown, ticked = body.count(chip), re.subn(rb'(name="is_public" class="toggle" )checked', rb"\1", body)
+        if (shown, ticked[1]) != (1, 1):
+            fail(f"Go does not show the copy as public: {shown} chips, {ticked[1]} ticks")
+        return ticked[0].replace(chip, b"")
+
+    for name, source, public in (("one's own", 9300, False), ("one of another", 9310, True), ("a draft", 9303, True),
+                                 ("an empty one", 9302, False)):
+        copy = step(f"a copy of {name}", 200, lambda v, s=source: all_of(then(v, send(
             v, f"/recipes/{s}/duplicate", {"new_name": f" Copia {s} {lang} "}, **htmx))))
+        yield differs(copy, made_private) if public else copy
 
     # --- deleting.
     planned = lambda v: v.ask("/?start=2001-04-02&day=2001-04-02")

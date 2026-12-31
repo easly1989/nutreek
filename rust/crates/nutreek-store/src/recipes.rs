@@ -533,8 +533,8 @@ pub fn same_content(
     Ok(None)
 }
 
-/// Copies a recipe the user can read, with its ingredients and photo, as a draft of theirs. `Same`
-/// when the name is that of the recipe.
+/// Copies a recipe the user can read, with its ingredients and photo, as a private draft of theirs.
+/// `Same` when the name is that of the recipe. Go gives the copy the visibility of its source (DV-204).
 pub fn duplicate(tx: &Write<'_>, user: UserId, id: i64, name: &str) -> Result<i64> {
     let name = required(name, NAME_MAX).ok_or(Error::Invalid("name"))?;
     let source = get(tx, user, id)?.recipe.name;
@@ -543,7 +543,7 @@ pub fn duplicate(tx: &Write<'_>, user: UserId, id: i64, name: &str) -> Result<i6
     }
     room(tx, user)?;
     let sql = "INSERT INTO recipes (user_id, name, description, servings, is_public, is_draft)
-               SELECT ?, ?, description, servings, is_public, 1 FROM recipes WHERE id = ?";
+               SELECT ?, ?, description, servings, 0, 1 FROM recipes WHERE id = ?";
     let copy = insert(tx, sql, params![user.get(), name, id]).map_err(|e| e.taken(What::Recipe))?;
     copy_contents(tx, id, copy)?;
     Ok(copy)
