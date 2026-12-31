@@ -197,3 +197,30 @@ async fn the_categories() {
     let have = count(&app, "SELECT count(*) FROM ingredient_categories");
     assert_eq!(have, categories::MAX as i64);
 }
+
+/// The page manages the categories of who is signed in, in a dialog (DV-203).
+#[tokio::test]
+async fn the_dialog_of_the_categories() {
+    let (_dir, app, ada) = site(Settings::default());
+    let mut browser = signed_in(&app).await;
+    let page = browser.get("/ingredients").await.body;
+    assert!(page.contains("data-sheet=\"ing-categories\""));
+    assert!(page.contains(&say("ingredients.categories.empty")));
+    let id = write(&app, |tx| categories::create(tx, ada, "Pantry <&>"));
+    let page = browser.get("/ingredients").await.body;
+    assert!(!page.contains(&say("ingredients.categories.empty")));
+    assert!(page.contains(">Pantry &#60;&#38;&#62;</span>") && !page.contains("Pantry <&>"));
+    let dialog = page.split_once("<dialog id=\"ing-categories\"").unwrap().1;
+    let dialog = dialog.split_once("</dialog>").unwrap().0;
+    // The one that adds, then that of the category.
+    let forms: Vec<_> = dialog.split("<form method=\"post\" ").skip(1).collect();
+    let delete = format!("action=\"/ingredients/categories/{id}/delete\"");
+    assert_eq!(forms.len(), 2);
+    assert!(forms[0].starts_with("action=\"/ingredients/categories\""));
+    assert!(forms[0].contains(" name=\"name\""));
+    assert!(forms[1].starts_with(&delete));
+    for form in forms {
+        let form = form.split_once("</form>").unwrap().0;
+        assert!(form.contains("name=\"csrf_token\" value=\""));
+    }
+}

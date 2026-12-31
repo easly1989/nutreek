@@ -121,5 +121,13 @@
   "ingredients.off.search_unavailable": "OpenFoodFacts search is unavailable: showing local ingredients only.",
   "ingredients.off.barcode_unavailable": "OpenFoodFacts is not answering: try again shortly, or create the ingredient.",
   "ingredients.results.from_sources": "From OpenFoodFacts and your stores",
-  "ingredients.filter.title": "Filters"
+  "ingredients.filter.title": "Filters",
+  "ingredients.categories.button": "Categories",
+  "ingredients.categories.title": "Your categories",
+  "ingredients.categories.new": "New category",
+  "ingredients.categories.new_placeholder": "e.g. Breakfast",
+  "ingredients.categories.add": "Add",
+  "ingredients.categories.delete": "Delete {{.Name}}",
+  "ingredients.categories.delete_confirm": "Delete the category “{{.Name}}”? Its ingredients stay, without a category.",
+  "ingredients.categories.empty": "You have no categories yet."
 }

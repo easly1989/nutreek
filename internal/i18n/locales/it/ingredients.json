@@ -121,5 +121,13 @@
   "ingredients.off.search_unavailable": "Ricerca OpenFoodFacts non disponibile, mostro solo gli ingredienti locali.",
   "ingredients.off.barcode_unavailable": "OpenFoodFacts non risponde: riprova tra poco, oppure crea l'ingrediente.",
   "ingredients.results.from_sources": "Da OpenFoodFacts e dai tuoi negozi",
-  "ingredients.filter.title": "Filtri"
+  "ingredients.filter.title": "Filtri",
+  "ingredients.categories.button": "Categorie",
+  "ingredients.categories.title": "Le tue categorie",
+  "ingredients.categories.new": "Nuova categoria",
+  "ingredients.categories.new_placeholder": "es. Colazione",
+  "ingredients.categories.add": "Aggiungi",
+  "ingredients.categories.delete": "Elimina {{.Name}}",
+  "ingredients.categories.delete_confirm": "Eliminare la categoria «{{.Name}}»? Gli ingredienti restano, senza categoria.",
+  "ingredients.categories.empty": "Non hai ancora nessuna categoria."
 }

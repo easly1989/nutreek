@@ -36,7 +36,13 @@ fn is_left_out(table: &str, column: &str) -> bool {
 }
 
 /// The rows that differ on purpose: the scenario, those of Go and those here.
-const DIFFERENT: [(&str, &[&str], &[&str]); 3] = [
+const DIFFERENT: [(&str, &[&str], &[&str]); 4] = [
+    // DV-204: a copy is private, whatever its source is.
+    (
+        "recipe duplicate",
+        &["+ recipes id=8 user_id=1 name='My toast' servings=1 is_public=1 is_draft=1"],
+        &["+ recipes id=8 user_id=1 name='My toast' servings=1 is_public=0 is_draft=1"],
+    ),
     // DV-80: the id is not given again.
     ("account delete", &[], &["+ retired_user_ids id=1"]),
     // DV-49: a piece of 50 g that the Kid eats is 50 g of rice, not 1.

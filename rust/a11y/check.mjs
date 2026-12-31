@@ -75,16 +75,6 @@ async function notPale(page, nodes) {
   return nodes.filter((_, i) => !known[i]);
 }
 
-// The dialog that asks before something is done has no name: confirm.js, which the port takes from Go as it
-// is, gives it none (DV-179). Counted too; any other dialog without a name fails.
-let unnamed = 0;
-
-function notUnnamed(nodes) {
-  const others = nodes.filter((n) => n.target.join(" ") !== "#_confirm-overlay");
-  unnamed += nodes.length - others.length;
-  return others;
-}
-
 async function scan(page, what) {
   const { violations } = await new AxeBuilder({ page }).analyze();
   scans += 1;
@@ -92,7 +82,6 @@ async function scan(page, what) {
     if (v.impact !== "serious" && v.impact !== "critical") continue;
     let { nodes } = v;
     if (v.id === "color-contrast") nodes = await notPale(page, nodes);
-    if (v.id === "aria-dialog-name") nodes = notUnnamed(nodes);
     if (nodes.length === 0) continue;
     const where = nodes.map((n) => n.target.join(" ")).slice(0, 5);
     findings.push(`${what}: ${v.impact} ${v.id} (${nodes.length}): ${where.join(" | ")}`);
@@ -430,6 +419,12 @@ async function shopping(page, view, mode) {
 
 const LIBRARY = "/ingredients";
 
+// The dialog of the categories of who is on the list.
+async function categories(page) {
+  await page.getByRole("button", { name: "Categorie", exact: true }).click();
+  await page.locator("#ing-categories[open]").waitFor();
+}
+
 // The way to the form of an ingredient, from the list.
 async function ingredientPath(page, name) {
   await open(page, `${LIBRARY}?q=${name}`);
@@ -443,6 +438,32 @@ async function library(page, view, mode, other) {
   const at = (what) => `the library ${what}, ${view}, ${mode}`;
   const search = page.locator("[data-ingredient-search]");
   const filters = page.locator('[data-popover="ing-filters"]');
+
+  await open(page, LIBRARY);
+  await categories(page);
+  await scan(page, at("with the categories"));
+  const trash = page.getByRole("button", { name: "Elimina Dispensa" });
+  const question = page.locator("#_confirm-overlay");
+  // Both ways out of the question leave the dialog open and give the focus back.
+  const kept = async (how) => {
+    await question.waitFor({ state: "detached" });
+    const back = await trash.evaluate((b) => b === document.activeElement && b.closest("dialog").open);
+    if (!back) throw new Error(`after ${how}: the dialog is closed or the focus is elsewhere`);
+  };
+  await trash.click();
+  await question.waitFor();
+  await scan(page, at("asking before a category is deleted"));
+  await page.locator("#_confirm-cancel").click();
+  await kept("Annulla");
+  await trash.press("Enter");
+  await question.waitFor();
+  await page.keyboard.press("Escape");
+  await kept("Escape");
+  // A dialog closed by no key, as by the back gesture of a phone, takes its question with it.
+  await trash.click();
+  await question.waitFor();
+  await page.locator("#ing-categories").evaluate((d) => d.close());
+  await question.waitFor({ state: "detached" });
 
   await open(page, LIBRARY);
   await page.locator("#ingredient-results nav a").first().click();
@@ -645,6 +666,9 @@ for (const view of Object.keys(VIEWS)) {
     await scan(page, `/ with the tour, ${view}, ${mode}`);
     await open(page, RECIPES);
     await scan(page, `the recipes of who made none, ${view}, ${mode}`);
+    await open(page, LIBRARY);
+    await categories(page);
+    await scan(page, `the library with no category yet, ${view}, ${mode}`);
     await context.close();
   }
 }
@@ -740,7 +764,7 @@ await setup.fill("#token input[name=name]", "Home Assistant");
 await setup.press("#token input[name=name]", "Enter");
 await setup.locator("#token code").waitFor();
 await scan(setup, "/settings/account with a new token");
-// A category, which no page makes, with an ingredient in it, and more than a page of ingredients.
+// A category with an ingredient in it, and more than a page of ingredients.
 await send(setup, `${LIBRARY}/categories`, { name: "Dispensa" });
 await open(setup, LIBRARY);
 const pantry = await setup.locator("#ing-filters select[name=category] option", { hasText: "Dispensa" }).getAttribute("value");
@@ -810,5 +834,5 @@ for (const view of Object.keys(VIEWS)) {
 await browser.close();
 
 for (const finding of findings) console.log(finding);
-console.log(`a11y: ${scans} scans, ${findings.length} serious or critical findings, ${pale} known pale texts, ${unnamed} known dialogs without a name`);
+console.log(`a11y: ${scans} scans, ${findings.length} serious or critical findings, ${pale} known pale texts`);
 process.exitCode = findings.length ? 1 : 0;
