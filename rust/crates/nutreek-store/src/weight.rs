@@ -26,10 +26,16 @@ fn weight_log(r: &Row<'_>) -> rusqlite::Result<WeightLog> {
     })
 }
 
+/// The longest note of a weigh-in, in characters (DV-196).
+pub const MAX_NOTE: usize = 200;
+
 /// A day has one weight: the last one saved.
 pub fn log(tx: &Write<'_>, user: UserId, date: Date, kg: f64, note: Option<&str>) -> Result<i64> {
     if !is_weight(kg) {
         return Err(Error::Invalid("weight"));
+    }
+    if note.is_some_and(|n| n.chars().count() > MAX_NOTE) {
+        return Err(Error::Invalid("note"));
     }
     let sql = "INSERT INTO weight_logs (user_id, measured_at, weight_kg, note) VALUES (?, ?, ?, ?)
                ON CONFLICT (user_id, measured_at)

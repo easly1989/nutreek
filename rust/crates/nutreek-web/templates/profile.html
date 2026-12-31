@@ -1,0 +1,183 @@
+{# pages/profile.html #}
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{# A goal's field; `color` is a token of the stylesheet, or empty. #}
+{% macro goal(id, name, label, unit, color, example, value) %}
+<label class="lab min-w-0">
+  <span class="flex items-center gap-1.5">{% if !color.is_empty() %}<span class="w-2 h-2 rounded-full" style="background:var({{ color }})"></span>{% endif %}{{ f.t(label) }}</span>
+  <span class="field-unit"><input id="{{ id }}" name="{{ name }}" inputmode="decimal" placeholder="{{ example }}" value="{{ value }}" class="field"><em>{{ unit }}</em></span>
+  <span id="pct-{{ id }}" class="text-[12px] font-medium text-muted min-h-[1em]"></span>
+  <span id="hint-{{ id }}" class="hidden text-[12px] font-medium text-accent"></span>
+  <span id="err-{{ id }}" class="hidden text-[12px] font-medium text-danger"></span>
+</label>{% endmacro %}
+{% block title %}{{ f.t("profile.title") }} — Nutreek{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-4 lg:gap-[18px] max-w-5xl">
+  <header class="flex items-start justify-between gap-3">
+    <div>
+      <h1 class="h1">{{ f.t("profile.title") }}</h1>
+      <p class="text-muted mt-0.5">{{ f.t("profile.subtitle") }}</p>
+    </div>
+    <a href="/profile/peso" class="btn-ghost shrink-0">{% call ui::icon("i-weight") %}{% endcall %}{{ f.t("profile.weight_history") }}</a>
+  </header>
+
+  {% if !error.is_empty() %}
+  <p role="alert" class="rounded-xl bg-danger-soft text-danger px-4 py-2.5">{{ error }}</p>
+  {% endif %}
+
+  <form id="profile-form" method="post" action="/profile"
+        data-msg-bmi-underweight="{{ f.t("profile.bmi.underweight") }}"
+        data-msg-bmi-normal="{{ f.t("profile.bmi.normal") }}"
+        data-msg-bmi-overweight="{{ f.t("profile.bmi.overweight") }}"
+        data-msg-bmi-obese="{{ f.t("profile.bmi.obese") }}"
+        data-msg-with-sedentary="{{ f.t("profile.js.with_sedentary") }}"
+        data-msg-with-light="{{ f.t("profile.js.with_light") }}"
+        data-msg-with-moderate="{{ f.t("profile.js.with_moderate") }}"
+        data-msg-with-active="{{ f.t("profile.js.with_active") }}"
+        data-msg-with-athlete="{{ f.t("profile.js.with_athlete") }}"
+        data-msg-no-activity="{{ f.t("profile.js.no_activity") }}"
+        data-msg-tdee-ratio="{{ f.t1("profile.js.tdee_ratio", "Value", "{value}") }}"
+        data-msg-macro-total="{{ f.t1("profile.js.macro_total", "Kcal", "{kcal}") }}"
+        data-msg-macro-equal="{{ f.t1("profile.js.macro_equal", "Kcal", "{kcal}") }}"
+        data-msg-macro-over="{{ self.macros("profile.js.macro_over") }}"
+        data-msg-macro-under="{{ self.macros("profile.js.macro_under") }}"
+        data-msg-rebalance-protein="{{ f.t1("profile.js.rebalance_protein", "Value", "{value}") }}"
+        data-msg-rebalance-carbs="{{ f.t1("profile.js.rebalance_carbs", "Value", "{value}") }}"
+        data-msg-rebalance-fat="{{ f.t1("profile.js.rebalance_fat", "Value", "{value}") }}"
+        data-msg-suggested="{{ f.t1("profile.js.suggested", "Value", "{value}") }}"
+        data-msg-err-kcal-low="{{ f.t("profile.js.kcal_low") }}"
+        data-msg-err-protein-high="{{ f.t("profile.js.protein_high") }}"
+        data-msg-err-fat-low="{{ f.t("profile.js.fat_low") }}"
+        data-msg-err-protein-over="{{ f.t("profile.js.protein_over") }}"
+        data-msg-err-fat-over="{{ f.t("profile.js.fat_over") }}"
+        data-msg-err-macro-sum="{{ f.t("profile.error.macro_sum") }}"
+        class="grid gap-4 lg:gap-x-10 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] items-start max-sm:pb-24">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+
+    <div class="flex flex-col gap-4">
+      <section class="border-t border-border pt-4 flex flex-col gap-4">
+        <h2 class="h2">{{ f.t("profile.body.title") }}</h2>
+        <div class="grid grid-cols-2 gap-3.5">
+          <label class="lab">{{ f.t("profile.body.weight") }}
+            <span class="field-unit"><input id="f-weight" name="weight_kg" inputmode="decimal" value="{{ fields.weight_kg }}" placeholder="72,5" class="field"><em>kg</em></span>
+          </label>
+          <label class="lab">{{ f.t("profile.body.height") }}
+            <span class="field-unit"><input id="f-height" name="height_cm" inputmode="decimal" value="{{ fields.height_cm }}" placeholder="175" class="field"><em>cm</em></span>
+          </label>
+          <label class="lab">{{ f.t("profile.body.birth_year") }}
+            <input id="f-birth" name="birth_year" inputmode="numeric" value="{{ fields.birth_year }}" placeholder="1990" class="field">
+          </label>
+        </div>
+        <fieldset class="lab">
+          <legend class="mb-1.5">{{ f.t("profile.body.sex") }}</legend>
+          <div class="segmented grid-cols-3">
+            <label><input type="radio" name="sex" value="M"{% if fields.sex == "M" %} checked{% endif %}>{{ f.t("profile.body.male") }}</label>
+            <label><input type="radio" name="sex" value="F"{% if fields.sex == "F" %} checked{% endif %}>{{ f.t("profile.body.female") }}</label>
+            <label><input type="radio" name="sex" value=""{% if fields.sex == "" %} checked{% endif %}><span class="sm:hidden">{{ f.t("profile.body.sex_none_short") }}</span><span class="hidden sm:inline">{{ f.t("profile.body.sex_none") }}</span></label>
+          </div>
+        </fieldset>
+        <label class="lab">{{ f.t("profile.body.activity") }}
+          <select id="f-activity" name="activity_level" class="field">
+            <option value=""{% if fields.activity == "" %} selected{% endif %}>{{ f.t("profile.activity.none") }}</option>
+            <option value="sedentary"{% if fields.activity == "sedentary" %} selected{% endif %}>{{ f.t("profile.activity.sedentary") }}</option>
+            <option value="light"{% if fields.activity == "light" %} selected{% endif %}>{{ f.t("profile.activity.light") }}</option>
+            <option value="moderate"{% if fields.activity == "moderate" %} selected{% endif %}>{{ f.t("profile.activity.moderate") }}</option>
+            <option value="active"{% if fields.activity == "active" %} selected{% endif %}>{{ f.t("profile.activity.active") }}</option>
+            <option value="athlete"{% if fields.activity == "athlete" %} selected{% endif %}>{{ f.t("profile.activity.athlete") }}</option>
+          </select>
+        </label>
+        <p class="text-[12.5px] text-muted">{{ f.t("profile.body.hint") }}</p>
+      </section>
+
+      <section class="border-t border-border pt-4 flex flex-col gap-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="h2 mr-auto">{{ f.t("profile.goals.title") }}</h2>
+          <span class="text-[12.5px] text-muted">{{ f.t("profile.goals.presets") }}</span>
+          <span class="flex flex-wrap gap-2">
+            <button type="button" id="btn-maintenance" class="filter preset-btn disabled:opacity-40 disabled:cursor-not-allowed" data-preset="maintenance" disabled title="{{ f.t("profile.goals.maintenance_hint") }}">{{ f.t("profile.goals.maintenance") }}</button>
+            <button type="button" id="btn-cut" class="filter preset-btn disabled:opacity-40 disabled:cursor-not-allowed" data-preset="cut" disabled title="{{ f.t("profile.goals.cut_hint") }}">{{ f.t("profile.goals.cut") }}</button>
+            <button type="button" id="btn-bulk" class="filter preset-btn disabled:opacity-40 disabled:cursor-not-allowed" data-preset="bulk" disabled title="{{ f.t("profile.goals.bulk_hint") }}">{{ f.t("profile.goals.bulk") }}</button>
+          </span>
+        </div>
+        <p id="presets-hint" class="-mt-2 text-[12.5px] text-muted">{{ f.t("profile.goals.presets_hint") }}</p>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {% call goal("f-tk", "target_kcal", "common.calories", "kcal", "", "2000", fields.kcal) %}{% endcall %}
+          {% call goal("f-tp", "target_protein", "common.protein", "g", "--ch-prot", "120", fields.protein) %}{% endcall %}
+          {% call goal("f-tc", "target_carbs", "common.carbs", "g", "--ch-carb", "250", fields.carbs) %}{% endcall %}
+          {% call goal("f-tf", "target_fat", "common.fat", "g", "--ch-fat", "70", fields.fat) %}{% endcall %}
+        </div>
+
+        <div id="macro-split" class="hidden flex flex-col gap-1.5">
+          <div class="flex h-2.5 gap-0.5 rounded-full overflow-hidden bg-track" aria-hidden="true">
+            <span id="split-p" class="h-full" style="background:var(--ch-prot)"></span>
+            <span id="split-c" class="h-full" style="background:var(--ch-carb)"></span>
+            <span id="split-f" class="h-full" style="background:var(--ch-fat)"></span>
+          </div>
+          <p id="macro-summary" class="text-[12.5px] text-muted tabular-nums"></p>
+        </div>
+
+        <div id="rebalance-panel" class="hidden rounded-xl bg-accent-soft p-3 flex flex-col gap-2">
+          <p><b>{{ f.t("profile.goals.rebalance_question") }}</b> <span id="rebalance-text" class="tabular-nums"></span></p>
+          <div class="flex gap-2">
+            <button type="button" id="rebalance-apply" class="btn-primary">{{ f.t("profile.goals.rebalance_apply") }}</button>
+            <button type="button" id="rebalance-dismiss" class="btn-ghost">{{ f.t("profile.goals.rebalance_dismiss") }}</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3.5 border-t border-border items-end">
+          <label class="lab">{{ f.t("profile.goals.water") }}
+            <span class="field-unit"><input id="f-water" name="water_target_ml" inputmode="numeric" value="{{ fields.water_ml }}" placeholder="2000" class="field"><em>ml</em></span>
+          </label>
+          <button type="button" id="btn-reset-macros" class="btn-ghost justify-self-start lg:col-start-4 lg:justify-self-end">{{ f.t("profile.goals.clear") }}</button>
+        </div>
+        <p class="-mt-2 text-[12.5px] text-muted">{{ f.t("profile.goals.empty_hint") }}</p>
+      </section>
+
+      {# Saving: the bar is fixed at the bottom once a field has changed (the script below); without JavaScript it is always there. #}
+      <div class="savebar flex items-center justify-between gap-3">
+        <span class="text-[13px] text-muted max-sm:hidden">{{ f.t("profile.unsaved") }}</span>
+        <button id="profile-save-btn" class="btn-primary max-sm:w-full disabled:opacity-50 disabled:cursor-not-allowed">{{ f.t("profile.save") }}</button>
+      </div>
+    </div>
+
+    <aside class="border-t border-border pt-4 lg:sticky lg:top-6 flex flex-col">
+      <div class="flex items-baseline justify-between pb-2">
+        <h2 class="h2">{{ f.t("profile.indices.title") }}</h2>
+        <span class="text-[12.5px] text-muted">{{ f.t("profile.indices.now") }}</span>
+      </div>
+      {% let tdee = self.tdee() %}{% let has_tdee = !tdee.is_empty() %}
+      <dl id="indices-dynamic" class="border-y border-border divide-y divide-border{% if indices.is_none() %} hidden{% endif %}">
+        <div class="grid grid-cols-[1fr_auto] gap-x-2 py-3">
+          <dt class="text-muted">BMI</dt><dd id="bmi-value" class="text-xl font-bold tabular-nums">{% if let Some(i) = indices %}{{ i.bmi }}{% endif %}</dd>
+          <dd id="bmi-category" class="text-[12.5px] text-muted">{% if let Some(i) = indices %}{{ i.category }}{% endif %}</dd>
+        </div>
+        <div class="grid grid-cols-[1fr_auto] gap-x-2 py-3">
+          <dt class="text-muted">{{ f.t("profile.indices.bmr") }}</dt><dd id="bmr-value" class="text-xl font-bold tabular-nums">{% if let Some(i) = indices %}{{ i.bmr }}{% endif %}</dd>
+          <dd class="text-[12.5px] text-muted">{{ f.t("profile.indices.bmr_unit") }}</dd>
+        </div>
+        <div class="grid grid-cols-[1fr_auto] gap-x-2 py-3">
+          <dt class="text-muted">{{ f.t("profile.indices.tdee") }}</dt><dd id="tdee-value" class="text-xl font-bold tabular-nums">{% if has_tdee %}{{ tdee }}{% else %}—{% endif %}</dd>
+          <dd id="tdee-label" class="text-[12.5px] text-muted">{% if has_tdee %}{{ f.t("profile.indices.tdee_unit") }}{% else %}{{ f.t("profile.indices.tdee_choose") }}{% endif %}</dd>
+        </div>
+      </dl>
+      <p id="indices-placeholder" class="border-y border-border py-3 text-muted{% if indices.is_some() %} hidden{% endif %}">{{ f.t("profile.indices.placeholder") }}</p>
+      <p class="py-3 text-[12.5px] text-muted">{{ f.t("profile.indices.live") }}</p>
+      <a href="/onboarding?restart=true" class="text-accent font-semibold hover:underline min-h-[44px] inline-flex items-center">{{ f.t("profile.redo_setup") }}</a>
+    </aside>
+  </form>
+  <script>
+  (function () {
+    {# Marks the form: the bar shows only after a field changed (a preset, the rebalance and «clear» change fields by script). #}
+    var f = document.getElementById('profile-form');
+    if (!f) return;
+    f.setAttribute('data-js', '');
+    function dirty() { f.setAttribute('data-dirty', ''); }
+    f.addEventListener('input', dirty);
+    f.addEventListener('change', dirty);
+    f.addEventListener('click', function (e) { if (e.target.closest('.preset-btn, #rebalance-apply, #btn-reset-macros')) dirty(); });
+  })();
+  </script>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ f.asset("js/profile.js") }}" defer></script>{% endblock %}

@@ -1,0 +1,206 @@
+{# pages/onboarding.html: the setup of an account, without the menu. #}
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% block title %}{{ f.t("onboarding.title") }} — Nutreek{% endblock %}
+{% block shell %}
+  <header class="h-[60px] flex items-center gap-3 px-4 lg:px-6 bg-surface border-b border-border">
+    {% call ui::brand() %}{% endcall %}
+    <div class="ml-auto flex items-center gap-2">
+      <a href="/" class="btn-ghost">{{ f.t("onboarding.skip") }}</a>
+    </div>
+  </header>
+{% endblock %}
+{% block main_class %}min-h-[calc(100vh-60px)]{% endblock %}
+{% block page_class %}{% endblock %}
+{% block content %}
+<div class="auth-box max-w-[520px]">
+  <div class="flex flex-col gap-2">
+    <div class="flex items-baseline gap-2 text-[12.5px]">
+      <span class="font-semibold text-muted">{{ self.position() }}</span>
+      <span class="ml-auto hidden sm:block text-muted">
+        {%- for name in STEPS %}{% if !loop.first %} · {% endif %}{% if loop.index == step %}<b class="text-text">{{ f.t(name) }}</b>{% else %}{{ f.t(name) }}{% endif %}{% endfor -%}
+      </span>
+    </div>
+    <div class="grid grid-cols-5 gap-1.5" role="progressbar" aria-label="{{ f.t("onboarding.title") }}" aria-valuemin="1" aria-valuemax="5" aria-valuenow="{{ step }}">
+      {% for _ in STEPS %}<span class="h-1 rounded-full {% if loop.index <= step %}bg-accent{% else %}bg-track{% endif %}"></span>{% endfor %}
+    </div>
+  </div>
+
+  {% if step == 1 %}
+<form method="post" action="/onboarding" class="flex flex-col gap-[18px]">
+  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+  <input type="hidden" name="step" value="{{ step }}">
+  {% if restart %}<input type="hidden" name="restart" value="true">{% endif %}
+  <div class="card">
+    <div><h1 class="h1">{{ f.t("onboarding.physical.title") }}</h1><p class="text-muted mt-1">{{ f.t("onboarding.physical.lead") }}</p></div>
+    <div class="grid grid-cols-2 gap-3.5">
+      <label class="lab">{{ f.t("onboarding.physical.weight") }}<span class="field-unit"><input id="ob-weight" name="weight_kg" inputmode="decimal" value="{{ fields.weight_kg }}" placeholder="72,5" class="field"><em>kg</em></span></label>
+      <label class="lab">{{ f.t("onboarding.physical.height") }}<span class="field-unit"><input id="ob-height" name="height_cm" inputmode="decimal" value="{{ fields.height_cm }}" placeholder="175" class="field"><em>cm</em></span></label>
+      <label class="lab">{{ f.t("onboarding.physical.birth_year") }}<input id="ob-birth" name="birth_year" inputmode="numeric" value="{{ fields.birth_year }}" placeholder="1990" class="field"></label>
+    </div>
+    <fieldset class="lab">
+      <legend class="mb-1.5">{{ f.t("onboarding.physical.sex") }}</legend>
+      <div class="segmented grid-cols-3">
+        <label><input type="radio" name="sex" value="M"{% if fields.sex == "M" %} checked{% endif %}>{{ f.t("onboarding.physical.male") }}</label>
+        <label><input type="radio" name="sex" value="F"{% if fields.sex == "F" %} checked{% endif %}>{{ f.t("onboarding.physical.female") }}</label>
+        <label><input type="radio" name="sex" value=""{% if fields.sex == "" %} checked{% endif %}><span class="sm:hidden">{{ f.t("onboarding.physical.sex_skip_short") }}</span><span class="hidden sm:inline">{{ f.t("onboarding.physical.sex_skip") }}</span></label>
+      </div>
+    </fieldset>
+    <label class="lab">{{ f.t("onboarding.physical.activity") }}
+      <select id="ob-activity" name="activity_level" class="field">
+        <option value=""{% if fields.activity == "" %} selected{% endif %}>{{ f.t("onboarding.physical.activity_none") }}</option>
+        <option value="sedentary"{% if fields.activity == "sedentary" %} selected{% endif %}>{{ f.t("onboarding.physical.activity_sedentary") }}</option>
+        <option value="light"{% if fields.activity == "light" %} selected{% endif %}>{{ f.t("onboarding.physical.activity_light") }}</option>
+        <option value="moderate"{% if fields.activity == "moderate" %} selected{% endif %}>{{ f.t("onboarding.physical.activity_moderate") }}</option>
+        <option value="active"{% if fields.activity == "active" %} selected{% endif %}>{{ f.t("onboarding.physical.activity_active") }}</option>
+        <option value="athlete"{% if fields.activity == "athlete" %} selected{% endif %}>{{ f.t("onboarding.physical.activity_athlete") }}</option>
+      </select>
+    </label>
+  </div>
+  <div class="flex"><button class="btn-primary ml-auto">{{ f.t("onboarding.next") }}</button></div>
+</form>
+  {% elif step == 2 %}
+<form method="post" action="/onboarding" class="flex flex-col gap-[18px]" id="ob-goals" data-tdee="{{ "{:.0}"|format(tdee) }}" data-weight="{{ "{:.1}"|format(weight) }}"
+      data-msg-protein="{{ f.t1("profile.js.rebalance_protein", "Value", "{value}") }}" data-msg-carbs="{{ f.t1("profile.js.rebalance_carbs", "Value", "{value}") }}" data-msg-fat="{{ f.t1("profile.js.rebalance_fat", "Value", "{value}") }}">
+  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+  <input type="hidden" name="step" value="{{ step }}">
+  {% if restart %}<input type="hidden" name="restart" value="true">{% endif %}
+  <div class="card">
+    <div><h1 class="h1">{{ f.t("onboarding.goals.title") }}</h1><p class="text-muted mt-1">{{ f.t("onboarding.goals.lead") }}</p></div>
+    {% if tdee > 0.0 %}
+    <div class="on-soft rounded-xl bg-accent-soft p-3 flex flex-col gap-2">
+      <p>{{ f.t("onboarding.goals.needs_before") }} <b>{{ self.needs() }} kcal</b>. {{ f.t("onboarding.goals.needs_after") }}</p>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="filter" data-preset="maintenance" aria-pressed="false">{{ f.t("onboarding.goals.maintenance") }}</button>
+        <button type="button" class="filter" data-preset="cut" aria-pressed="false">{{ f.t("onboarding.goals.cut") }}</button>
+        <button type="button" class="filter" data-preset="bulk" aria-pressed="false">{{ f.t("onboarding.goals.bulk") }}</button>
+      </div>
+    </div>
+    {% endif %}
+    <div class="grid grid-cols-2 gap-3.5">
+      <label class="lab">{{ f.t("onboarding.goals.calories") }}<span class="field-unit"><input id="ob-kcal" name="target_kcal" inputmode="decimal" value="{{ fields.kcal }}" placeholder="2000" class="field"><em>kcal</em></span></label>
+      <label class="lab">{{ f.t("onboarding.goals.protein") }}<span class="field-unit"><input id="ob-protein" name="target_protein" inputmode="decimal" value="{{ fields.protein }}" placeholder="120" class="field"><em>g</em></span></label>
+      <label class="lab">{{ f.t("onboarding.goals.carbs") }}<span class="field-unit"><input id="ob-carbs" name="target_carbs" inputmode="decimal" value="{{ fields.carbs }}" placeholder="250" class="field"><em>g</em></span></label>
+      <label class="lab">{{ f.t("onboarding.goals.fat") }}<span class="field-unit"><input id="ob-fat" name="target_fat" inputmode="decimal" value="{{ fields.fat }}" placeholder="70" class="field"><em>g</em></span></label>
+    </div>
+    {# As in the Profile: new calories offer to recalculate the macros. #}
+    <div id="ob-rebalance" class="hidden on-soft rounded-xl bg-accent-soft p-3 flex flex-col gap-2" role="status">
+      <p><b>{{ f.t("profile.goals.rebalance_question") }}</b> <span id="ob-rebalance-text" class="tabular-nums"></span></p>
+      <div class="flex gap-2">
+        <button type="button" class="btn-primary" data-rebalance-apply>{{ f.t("profile.goals.rebalance_apply") }}</button>
+        <button type="button" class="btn-ghost" data-rebalance-dismiss>{{ f.t("profile.goals.rebalance_dismiss") }}</button>
+      </div>
+    </div>
+  </div>
+  <div class="flex items-center">
+    <a href="/onboarding?step={{ step - 1 }}{% if restart %}&amp;restart=true{% endif %}" class="btn-ghost">{% call ui::icon_sm("i-chevron-left") %}{% endcall %}{{ f.t("onboarding.back") }}</a>
+    <button class="btn-primary ml-auto">{{ f.t("onboarding.next") }}</button>
+  </div>
+</form>
+  {% elif step == 3 %}
+<form method="post" action="/onboarding" class="flex flex-col gap-[18px]">
+  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+  <input type="hidden" name="step" value="{{ step }}">
+  {% if restart %}<input type="hidden" name="restart" value="true">{% endif %}
+  <div class="card">
+    <div><h1 class="h1">{{ f.t("onboarding.template.title") }}</h1><p class="text-muted mt-1">{{ f.t("onboarding.template.lead") }}</p></div>
+    <label class="lab">{{ f.t("onboarding.template.name") }}<input id="ob-tpl-name" name="template_name" maxlength="200" placeholder="{{ f.t("onboarding.template.placeholder") }}" class="field"><span class="font-medium">{{ f.t("onboarding.template.optional") }}</span></label>
+  </div>
+  <div class="flex items-center">
+    <a href="/onboarding?step={{ step - 1 }}{% if restart %}&amp;restart=true{% endif %}" class="btn-ghost">{% call ui::icon_sm("i-chevron-left") %}{% endcall %}{{ f.t("onboarding.back") }}</a>
+    <button class="btn-primary ml-auto">{{ f.t("onboarding.next") }}</button>
+  </div>
+</form>
+  {% elif step == 4 %}
+<form method="post" action="/onboarding" class="flex flex-col gap-[18px]">
+  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+  <input type="hidden" name="step" value="{{ step }}">
+  {% if restart %}<input type="hidden" name="restart" value="true">{% endif %}
+  <div class="card">
+    <div><h1 class="h1">{{ f.t("onboarding.week.title") }}</h1><p class="text-muted mt-1">{{ f.t("onboarding.week.lead") }}</p></div>
+    {% if !templates.is_empty() %}
+    <label class="lab">{{ f.t("onboarding.week.template") }}
+      <select id="ob-tpl" name="template_id" class="field">
+        <option value="">{{ f.t("onboarding.week.none") }}</option>
+        {% for t in templates %}<option value="{{ t.id }}"{% if t.is_active %} selected{% endif %}>{{ t.name }}</option>{% endfor %}
+      </select>
+    </label>
+    {% else %}
+    <p class="text-muted">{{ f.t("onboarding.week.no_templates") }} <a href="/piano-nutrizionale" class="text-accent font-semibold hover:underline">{{ f.t("onboarding.week.plan_link") }}</a>.</p>
+    <input type="hidden" name="template_id" value="">
+    {% endif %}
+  </div>
+  <div class="flex items-center">
+    <a href="/onboarding?step={{ step - 1 }}{% if restart %}&amp;restart=true{% endif %}" class="btn-ghost">{% call ui::icon_sm("i-chevron-left") %}{% endcall %}{{ f.t("onboarding.back") }}</a>
+    <button class="btn-primary ml-auto">{{ f.t("onboarding.next") }}</button>
+  </div>
+</form>
+  {% elif step == 5 %}
+<form method="post" action="/onboarding" class="flex flex-col gap-[18px]">
+  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+  <input type="hidden" name="step" value="{{ step }}">
+  {% if restart %}<input type="hidden" name="restart" value="true">{% endif %}
+  <div class="card items-center text-center">
+    <span class="w-14 h-14 rounded-2xl bg-accent-soft text-accent grid place-items-center">{% call ui::icon_lg("i-check") %}{% endcall %}</span>
+    <h1 class="h1">{{ f.t("onboarding.done.title") }}</h1>
+    <p class="text-muted max-w-sm">{{ f.t("onboarding.done.lead") }} <a href="/profile" class="text-accent font-semibold hover:underline">{{ f.t("onboarding.done.profile_link") }}</a>.</p>
+  </div>
+  <button class="btn-primary btn-block">{{ f.t("onboarding.done.submit") }}</button>
+</form>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+{# Step 2: the presets and «Recalculate» work as in the Profile (profile.js): #}
+{# protein on the weight from the server, fat as a share, carbs the rest. #}
+(function () {
+  var form = document.getElementById("ob-goals");
+  if (!form) return;
+  var tdee = parseFloat(form.dataset.tdee) || 0, weight = parseFloat(form.dataset.weight) || 0;
+  var S = { maintenance: [1.0, 1.6, 0.28], cut: [0.8, 2.0, 0.25], bulk: [1.1, 1.8, 0.25] };
+  var strategy = S.maintenance, pending = null;
+  var kcalField = document.getElementById("ob-kcal"), panel = document.getElementById("ob-rebalance");
+  var lang = document.documentElement.lang || "it";
+
+  function split(kcal) {
+    var prot = weight ? Math.round(weight * strategy[1]) : Math.round(kcal * 0.2 / 4);
+    var fat = Math.round(kcal * strategy[2] / 9);
+    return { protein: prot, carbs: Math.max(0, Math.round((kcal - prot * 4 - fat * 9) / 4)), fat: fat };
+  }
+  function fill(m) {
+    ["protein", "carbs", "fat"].forEach(function (k) { document.getElementById("ob-" + k).value = m[k]; });
+    panel.classList.add("hidden");
+  }
+
+  form.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-preset]");
+    if (b) {
+      strategy = S[b.dataset.preset];
+      var kcal = Math.round(tdee * strategy[0]);
+      kcalField.value = kcal;
+      fill(split(kcal));
+      form.querySelectorAll("[data-preset]").forEach(function (o) {
+        o.classList.toggle("is-on", o === b);
+        o.setAttribute("aria-pressed", String(o === b));
+      });
+    } else if (e.target.closest("[data-rebalance-apply]")) {
+      fill(pending);
+    } else if (e.target.closest("[data-rebalance-dismiss]")) {
+      panel.classList.add("hidden");
+    }
+  });
+
+  kcalField.addEventListener("input", function () {
+    var kcal = parseFloat(kcalField.value.replace(",", "."));
+    if (!(kcal >= 800)) { panel.classList.add("hidden"); return; }
+    pending = split(kcal);
+    document.getElementById("ob-rebalance-text").textContent = ["protein", "carbs", "fat"].map(function (k) {
+      {# No break inside one macro, so "56 g" never splits. #}
+      return form.dataset["msg" + k[0].toUpperCase() + k.slice(1)].replace("{value}", pending[k].toLocaleString(lang)).replace(/ /g, " ");
+    }).join(" · ");
+    panel.classList.remove("hidden");
+  });
+})();
+</script>
+{% endblock %}

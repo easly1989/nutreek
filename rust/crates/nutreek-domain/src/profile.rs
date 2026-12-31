@@ -34,31 +34,54 @@ pub struct Profile {
     pub indices: Option<(f64, f64)>,
 }
 
+/// The most a goal can be: kcal, and grams of carbs or of fat (DV-195). Protein has its own message.
+const MAX_KCAL: f64 = 20_000.0;
+const MAX_GRAMS: f64 = 5_000.0;
+const MAX_PROTEIN: f64 = 400.0;
+
+// The fields, one by one: `None` for a wrong one.
+
+fn weight(text: &str) -> Option<f64> {
+    within(text, 20.0, 300.0)
+}
+
+fn height(text: &str) -> Option<f64> {
+    within(text, 100.0, 250.0)
+}
+
+fn birth(text: &str, year: i64) -> Option<i64> {
+    text.parse().ok().filter(|v| (1900..=year - 5).contains(v))
+}
+
+fn activity(code: &str) -> Option<String> {
+    known_activity_factor(code).map(|_| code.to_owned())
+}
+
+fn goal(text: &str, max: f64) -> Option<f64> {
+    non_negative(text).ok().filter(|v| *v <= max)
+}
+
+fn within(text: &str, min: f64, max: f64) -> Option<f64> {
+    decimal(text).ok().filter(|v| (min..=max).contains(v))
+}
+
 /// `Err` is the key of the message for the first field that is wrong. `year` is the current one.
 pub fn read(form: &Form, year: i64) -> Result<Profile, &'static str> {
-    let number = |text: &str, min: f64, max: f64, error| {
-        let read = |t: &str| decimal(t).ok().filter(|v| (min..=max).contains(v));
-        optional(text, read).ok_or(error)
-    };
-    let whole = |text: &str, min: i64, max: i64, error| {
-        let read = |t: &str| t.parse().ok().filter(|v| (min..=max).contains(v));
-        optional(text, read).ok_or(error)
-    };
-    let target = |text, error| optional(text, |t| non_negative(t).ok()).ok_or(error);
-
-    let weight_kg = number(form.weight_kg, 20.0, 300.0, "profile.error.weight")?;
-    let height_cm = number(form.height_cm, 100.0, 250.0, "profile.error.height")?;
-    let birth_year = whole(form.birth_year, 1900, year - 5, "profile.error.birth_year")?;
+    let weight_kg = optional(form.weight_kg, weight).ok_or("profile.error.weight")?;
+    let height_cm = optional(form.height_cm, height).ok_or("profile.error.height")?;
+    let birth_year =
+        optional(form.birth_year, |t| birth(t, year)).ok_or("profile.error.birth_year")?;
     let sex = optional(form.sex, Sex::parse).ok_or("profile.error.sex")?;
-    let known = |code: &str| known_activity_factor(code).map(|_| code.to_owned());
-    let activity = optional(form.activity, known).ok_or("profile.error.activity")?;
+    let activity = optional(form.activity, activity).ok_or("profile.error.activity")?;
+    let target = |text, max, error| optional(text, |t| goal(t, max)).ok_or(error);
     let targets = Targets {
-        kcal: target(form.kcal, "profile.error.target_kcal")?,
-        protein: target(form.protein, "profile.error.target_protein")?,
-        carbs: target(form.carbs, "profile.error.target_carbs")?,
-        fat: target(form.fat, "profile.error.target_fat")?,
+        kcal: target(form.kcal, MAX_KCAL, "profile.error.target_kcal")?,
+        protein: target(form.protein, f64::MAX, "profile.error.target_protein")?,
+        carbs: target(form.carbs, MAX_GRAMS, "profile.error.target_carbs")?,
+        fat: target(form.fat, MAX_GRAMS, "profile.error.target_fat")?,
     };
-    let water_ml = whole(form.water_ml, 250, 10_000, "profile.error.water")?;
+    let water = |t: &str| t.parse().ok().filter(|v| (250..=10_000).contains(v));
+    let water_ml = optional(form.water_ml, water).ok_or("profile.error.water")?;
     if let Some(error) = impossible(&targets) {
         return Err(error);
     }
@@ -74,44 +97,51 @@ pub fn read(form: &Form, year: i64) -> Result<Profile, &'static str> {
     })
 }
 
-/// The body and the activity as the setup of a new account reads them: what is wrong counts as empty,
-/// and only the sign of the numbers is checked. `None` when nothing was typed. No targets.
-pub fn lenient_body(form: &Form, year: i64) -> Option<Profile> {
-    let positive = |text| decimal(text).ok().filter(|v| *v > 0.0);
-    let weight_kg = positive(form.weight_kg);
-    let height_cm = positive(form.height_cm);
-    let birth_year: Option<i64> = form.birth_year.parse().ok();
-    let numbers = weight_kg.is_some() || height_cm.is_some() || birth_year.is_some();
-    if !numbers && form.sex.is_empty() && form.activity.is_empty() {
+/// The body and the activity as the setup of a new account changes them: an empty field empties what is
+/// saved, a wrong one leaves it (DV-194). `None`, which changes nothing, when no number can be read, as
+/// in Go, and neither the sex nor the activity was sent.
+pub fn setup_body(form: &Form, saved: Profile, year: i64) -> Option<Profile> {
+    let positive = |text| decimal(text).is_ok_and(|v| v > 0.0);
+    let read = positive(form.weight_kg)
+        || positive(form.height_cm)
+        || form.birth_year.parse::<i64>().is_ok();
+    if !read && form.sex.is_empty() && form.activity.is_empty() {
         return None;
     }
-    let sex = Sex::parse(form.sex);
+    let weight_kg = optional(form.weight_kg, weight).unwrap_or(saved.weight_kg);
+    let height_cm = optional(form.height_cm, height).unwrap_or(saved.height_cm);
+    let birth_year = optional(form.birth_year, |t| birth(t, year)).unwrap_or(saved.birth_year);
+    let sex = optional(form.sex, Sex::parse).unwrap_or(saved.sex);
     Some(Profile {
         weight_kg,
         height_cm,
         birth_year,
         sex,
-        activity: known_activity_factor(form.activity).map(|_| form.activity.to_owned()),
-        water_ml: None,
-        targets: Targets::default(),
+        activity: optional(form.activity, activity).unwrap_or(saved.activity),
         indices: indices(weight_kg, height_cm, birth_year, sex, year),
+        water_ml: None,
+        targets: saved.targets,
     })
 }
 
 /// The same for the targets.
-pub fn lenient_targets(form: &Form) -> Option<Targets> {
-    let [kcal, protein, carbs, fat] =
-        [form.kcal, form.protein, form.carbs, form.fat].map(|t| non_negative(t).ok());
-    let any = [kcal, protein, carbs, fat].iter().any(Option::is_some);
-    any.then_some(Targets {
-        kcal,
-        protein,
-        carbs,
-        fat,
+pub fn setup_targets(form: &Form, saved: Targets) -> Option<Targets> {
+    let typed = [form.kcal, form.protein, form.carbs, form.fat];
+    if typed.iter().all(|t| non_negative(t).is_err()) {
+        return None;
+    }
+    let read = |text, max, saved| optional(text, |t| goal(t, max)).unwrap_or(saved);
+    Some(Targets {
+        kcal: read(form.kcal, MAX_KCAL, saved.kcal),
+        protein: read(form.protein, MAX_PROTEIN, saved.protein),
+        carbs: read(form.carbs, MAX_GRAMS, saved.carbs),
+        fat: read(form.fat, MAX_GRAMS, saved.fat),
     })
 }
 
-/// The body mass index and the metabolic rate at the age reached in `year`, once the body is known.
+/// The body mass index and the metabolic rate at the age reached in `year`, once the body is known. None
+/// for a body that Go saved without limits and that makes them infinite: saved, they could not be read
+/// again (DV-15).
 pub fn indices(
     weight_kg: Option<f64>,
     height_cm: Option<f64>,
@@ -123,7 +153,8 @@ pub fn indices(
         return None;
     }
     let (kg, cm) = weight_kg.zip(height_cm)?;
-    Some((bmi(kg, cm), bmr(kg, cm, year - birth_year?, sex)))
+    let (bmi, bmr) = (bmi(kg, cm), bmr(kg, cm, year - birth_year?, sex));
+    (bmi.is_finite() && bmr.is_finite()).then_some((bmi, bmr))
 }
 
 /// `Some(None)` for an empty text, `None` for a wrong one.
@@ -152,7 +183,7 @@ fn impossible(t: &Targets) -> Option<&'static str> {
             return Some("profile.error.macro_sum");
         }
     }
-    let high = t.protein.is_some_and(|p| p > 400.0);
+    let high = t.protein.is_some_and(|p| p > MAX_PROTEIN);
     high.then_some("profile.error.protein_high")
 }
 
@@ -207,10 +238,10 @@ mod tests {
             birth_year ["1900", "2021"], ["1899", "2022", "1990.5"], "birth_year";
             sex ["F"], ["m", "X"], "sex";
             activity ["athlete"], ["Light", "none"], "activity";
-            kcal ["0", "800"], ["-1", "x"], "target_kcal";
+            kcal ["0", "800", "20000"], ["-1", "x", "20000.1"], "target_kcal";
             protein ["0", "400"], ["-1"], "target_protein";
-            carbs ["0"], ["-0,1"], "target_carbs";
-            fat ["0"], ["1e999"], "target_fat";
+            carbs ["0", "5000"], ["-0,1", "5000.1"], "target_carbs";
+            fat ["0", "5000"], ["1e999", "5000.1"], "target_fat";
             water_ml ["250", "10000"], ["249", "10001", "1.5"], "water";
         }
         let with = |kcal, protein, carbs, fat| {
@@ -249,6 +280,61 @@ mod tests {
         let indices = |form: Form| read(&form, 2026).unwrap().indices;
         assert_eq!(indices(FULL), Some((bmi(80.5, 180.0), 1755.0)));
         assert_eq!(indices(Form { sex: "", ..FULL }), None);
+        // As Go may have saved them.
+        for (kg, cm) in [(1e308, 180.0), (80.0, 1e-200)] {
+            let of = super::indices(Some(kg), Some(cm), Some(1990), Some(Sex::Male), 2026);
+            assert_eq!(of, None, "{kg} {cm}");
+        }
+    }
+
+    /// What the setup of an account does with a field that is empty, wrong or past a limit.
+    #[test]
+    fn a_wrong_field_of_the_setup_leaves_what_is_saved() {
+        let saved = || read(&FULL, 2026).unwrap();
+        assert!(setup_body(&Form::default(), saved(), 2026).is_none());
+        let wrong = Form {
+            weight_kg: "1e308",
+            height_cm: "1,80",
+            birth_year: "90",
+            sex: "Q",
+            activity: "nope",
+            ..Form::default()
+        };
+        let got = setup_body(&wrong, saved(), 2026).unwrap();
+        assert_eq!(format!("{got:?}"), format!("{:?}", saved()));
+        let height = Form {
+            height_cm: "170",
+            ..Form::default()
+        };
+        let got = setup_body(&height, saved(), 2026).unwrap();
+        assert_eq!((got.weight_kg, got.height_cm), (None, Some(170.0)));
+        assert_eq!((got.activity, got.indices), (None, None));
+
+        let goals = |kcal, protein, carbs, fat| {
+            let form = Form {
+                kcal,
+                protein,
+                carbs,
+                fat,
+                ..Form::default()
+            };
+            setup_targets(&form, saved().targets).map(|t| [t.kcal, t.protein, t.carbs, t.fat])
+        };
+        assert_eq!(goals("", "", "", ""), None);
+        // Nothing that Go can read: it saves nothing, and the empty fields empty nothing.
+        assert_eq!(goals("x", "", "-1", ""), None);
+        for (weight_kg, birth_year) in [("x", ""), ("0", "1990.5"), ("-1", ""), ("NaN", "x")] {
+            let form = Form {
+                weight_kg,
+                birth_year,
+                ..Form::default()
+            };
+            assert!(setup_body(&form, saved(), 2026).is_none(), "{weight_kg}");
+        }
+        let kept = [2000.0, 150.0, 200.0, 60.0].map(Some);
+        assert_eq!(goals("20001", "401", "5001", "NaN"), Some(kept));
+        let mixed = [Some(20_000.0), kept[1], None, kept[3]];
+        assert_eq!(goals("20000", "-1", "", "x"), Some(mixed));
     }
 
     #[test]

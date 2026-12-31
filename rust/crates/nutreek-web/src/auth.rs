@@ -6,6 +6,7 @@
 pub(crate) mod account;
 pub(crate) mod ingredients;
 pub(crate) mod passkeys;
+pub(crate) mod profile;
 pub(crate) mod quick;
 pub(crate) mod recipes;
 pub(crate) mod recovery;
@@ -15,6 +16,7 @@ pub(crate) mod settings;
 pub(crate) mod shopping;
 pub(crate) mod sso;
 pub(crate) mod week;
+pub(crate) mod weight;
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -125,13 +127,15 @@ impl Frame {
 
     /// The destination of the menu the page belongs to. Those of the other pages come with them.
     pub fn section(&self) -> &'static str {
-        match self.path.split('/').nth(1) {
+        let mut parts = self.path.split('/').skip(1);
+        match parts.next() {
             Some("") => "week",
             Some("shopping-list") => "shopping",
             Some(
                 "recipes" | "ingredients" | "piano-nutrizionale" | "templates" | "nutrizionista",
             ) => "library",
-            Some("settings" | "tu") => "you",
+            Some("profile") if parts.next() == Some("peso") => "progress",
+            Some("settings" | "tu" | "profile" | "onboarding") => "you",
             _ => "",
         }
     }

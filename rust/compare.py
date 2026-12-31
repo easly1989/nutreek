@@ -20,7 +20,7 @@ sign-in with its settings, the passkeys, made by rust/authenticator.py, the link
 sign-in with a provider, rust/provider.py, which both apps ask. So must the You page, the index of Settings, its
 sections, their switches and the meal times, and the food of the meals: what is added, searched for, changed,
 moved, replaced and removed; and the shopping list, with the state of its rows and what is added to it by hand; and the library of ingredients
-and the recipes. Go asks an OpenFoodFacts that is here.
+and the recipes; and the profile, the weigh-ins and the setup of an account. Go asks an OpenFoodFacts that is here.
 Each app has a mail server here that keeps what it gets: the mails must be the same too. /healthz and
 /static must answer the same, and the file the Rust app read must not change. Exit status 1 on any
 difference.
@@ -580,6 +580,21 @@ def ceremony(body):
 FROZEN_CONFIRM = "7410ae858b85db5715f23512be4ed6047ef142dafe8a039c47db671932e21151"
 
 
+# Without an activity level the app counts 1.2 and not 1.4 (DV-56), in the script of the profile too. The Go of CI is the
+# image of the oracle, with the script as it was: these three places of it may differ, and nothing else.
+PROFILE_JS = ((b"if (!sel) return 1.4;", b"if (!sel) return 1.2;"), (b"factors[sel.value] || 1.4;", b"factors[sel.value] || 1.2;"),
+              (b"(calcBMR * 1.4)", b"(calcBMR * 1.2)"))
+
+
+def with_one_factor(script):
+    """The script of the oracle as this tree has it; one that has it already stays."""
+    for old, new in PROFILE_JS:
+        if script.count(old) + script.count(new) != 1:
+            fail(f"js/profile.js of Go does not have {old!r} once")
+        script = script.replace(old, new)
+    return script
+
+
 def compare_static(go, rust, plain, images):
     bad = count = 0
     for file in sorted(f for f in STATIC.rglob("*") if f.is_file()):
@@ -593,6 +608,8 @@ def compare_static(go, rust, plain, images):
             continue
         count += 1
         a, b = (get(plain, f"{s.base}/static/{path}") for s in (go, rust))
+        if path == "js/profile.js":
+            a = (*a[:2], with_one_factor(a[2]))
         if os.name == "nt" and not images:  # Go takes the type of .js from the registry of Windows
             a, b = (a[0], a[2]), (b[0], b[2])
         if path == "js/confirm.js":
@@ -706,14 +723,14 @@ SIGN_INS = {  # the parts whose apps have more ways to sign in: their name in wh
     "new-accounts": (", accounts from the provider", NEW_ACCOUNTS),
 }
 PHASES = (*DATASETS, *SIGN_INS, "pages", "account", "owner", "signed-out", "household", "food", "workout",
-          "shopping", "ingredients", "recipes")
+          "shopping", "ingredients", "recipes", "profile")
 # Balanced on the time each part takes; the first job does the other checks of CI too.
 SHARDS = {
     "1": ("plain", "varied", "pages", "owner", "signed-out", "household", "new-accounts", "workout"),
     "2": ("account",),
     "3": ("food",),
     "4": ("sign-ins", "shopping"),
-    "5": ("ingredients", "recipes"),
+    "5": ("ingredients", "recipes", "profile"),
 }
 # Tokens for the first account, a coach whose page never sleeps. It is the owner too.
 TOKENS = """
@@ -877,6 +894,31 @@ INSERT INTO nutritionist_meal_types (id, plan_id, name) VALUES
 INSERT INTO nutritionist_meal_variations (id, meal_type_id, name) VALUES (9300, 9300, 'A'), (9301, 9301, 'A'), (9302, 9302, 'A'), (9303, 9303, 'A');
 INSERT INTO nutritionist_meal_items (variation_id, recipe_id, quantity) VALUES
     (9300, 9304, 1), (9301, 9304, 1), (9300, 9305, 1), (9301, 9305, 1), (9302, 9305, 1), (9303, 9305, 1);
+"""
+
+
+# What `profile_steps` adds, with the password of the first: who has a year of weigh-ins ({1} is today) and a template
+# (9400), another with a weigh-in, a template and a profile of its own (9401), one with nothing (9402), and for each
+# language one that has not finished the setup.
+PROFILE = """
+INSERT INTO users (id, email, password_hash, display_name, onboarding_completed_at)
+    SELECT 9400, 'scales@example.com', password_hash, 'Pia <b>"&''', '2026-01-01 10:00:00' FROM users WHERE id = {0};
+INSERT INTO users (id, email, password_hash, display_name, onboarding_completed_at, weight_kg, target_kcal)
+    SELECT 9401, 'other-scales@example.com', password_hash, 'Leo <&>', '2026-01-01 10:00:00', 91, 2100 FROM users WHERE id = {0};
+INSERT INTO users (id, email, password_hash, display_name, onboarding_completed_at)
+    SELECT 9402, 'no-scales@example.com', password_hash, 'Ivo', '2026-01-01 10:00:00' FROM users WHERE id = {0};
+INSERT INTO users (id, email, password_hash, display_name)
+    SELECT 9403, 'setup-it@example.com', password_hash, 'Nina' FROM users WHERE id = {0};
+INSERT INTO users (id, email, password_hash, display_name)
+    SELECT 9404, 'setup-en@example.com', password_hash, 'Nina' FROM users WHERE id = {0};
+INSERT INTO weight_logs (id, user_id, measured_at, weight_kg, note)
+    WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 70)
+    SELECT 9400 + i, 9400, date('{1}', '-' || (i * 6 + 2) || ' days'), 80 + (i % 7) * 0.25,
+        CASE i % 3 WHEN 0 THEN 'Dopo <i>"&'' ' || i END FROM n;
+INSERT INTO weight_logs (id, user_id, measured_at, weight_kg) VALUES (9500, 9401, '{1}', 91);
+INSERT INTO meal_templates (id, user_id, name, is_active) VALUES
+    (9400, 9400, 'Giorni <&>', 1), (9401, 9401, 'Di Leo', 1), (9402, 9400, 'Altro', 0);
+INSERT INTO meal_template_slots (template_id, day_of_week, name) VALUES (9400, -1, 'Pranzo <b>'), (9401, -1, 'Pasto di Leo');
 """
 
 
@@ -2993,6 +3035,272 @@ def recipe_steps(login, lang):
         one[2].go_fix = check
         yield one
 
+def profile_steps(login, today, lang):
+    """The profile, the weigh-ins and the setup of an account. The two addresses for the owner under `/profile` are P13."""
+    password = login[2]
+    pia, leo, ivo = "scales@example.com", "other-scales@example.com", "no-scales@example.com"
+    new = f"setup-{lang}@example.com"
+    peso = "/profile/peso"
+
+    def coloured(go):
+        """The dots of the goals have no colour in Go: its template refuses the name of the token (DV-201)."""
+        text, none = go[2], b"background:var(ZgotmplZ)"
+        if text.count(none) != 3 * text.count(b'id="profile-form"'):
+            fail("Go does not lose the colours of three goals")
+        for colour in (b"prot", b"carb", b"fat") * text.count(b'id="profile-form"'):
+            text = text.replace(none, b"background:var(--ch-" + colour + b")", 1)
+        return *go[:2], text
+
+    def step(name, want, ask, email=pia, go_fix=lambda go, _: go, **differs):
+        out = f"profile: {name}", want, lambda v: ask(enter(v, email, password))
+        differs["go_fix"] = lambda go, language: go_fix(coloured(go), language)
+        for what, how in differs.items():
+            setattr(out[2], what, how)
+        return out
+
+    pages = lambda *paths: lambda v: all_of(v.ask(path) for path in paths)
+    also = lambda v: beside(v, leo, password)
+
+    # --- the profile.
+    body = {"weight_kg": "80", "height_cm": "180", "birth_year": "1990", "sex": "M", "activity_level": "", "water_target_ml": ""}
+    goals = {"target_kcal": "2000", "target_protein": "150", "target_carbs": "200", "target_fat": "60"}
+    full = {**body, **goals, "activity_level": "light", "water_target_ml": "2500"}
+
+    def saved(*forms):
+        def ask(v):
+            answers = []
+            for form in forms:
+                answers += [send(v, "/profile", form), v.ask("/profile"), v.ask("/profile")]  # the message once
+            return all_of((*answers, answers[0]))
+        return ask
+
+    for name, email in {"who has nothing": ivo, "another": leo}.items():
+        yield step(f"the page of {name}", 200, pages("/profile", "/profile/"), email)
+    yield step("the page of the owner", 303, saved(full), login[1])
+    yield step("saved", 303, saved(
+        full, body, goals, {}, {**full, "sex": "F", "activity_level": "athlete"}, {**full, "water_target_ml": ""},
+        {**full, "weight_kg": " 130 ", "height_cm": "1.7e2", "activity_level": "sedentary", "target_kcal": "0"},
+        {**full, "weight_kg": "50", "activity_level": "moderate"}, {**full, "weight_kg": "85", "activity_level": "active"},
+        {**full, "weight_kg": "20", "height_cm": "100", "birth_year": str(today.year - 5)},
+        {**full, "weight_kg": "300", "height_cm": "250", "birth_year": "1900"},
+        {**goals, "target_kcal": "", "target_protein": "400"}, {**goals, "target_kcal": "800", "target_protein": "0"}))
+    wrong = [{field: value} for field, values in {
+        "weight_kg": ("19,9", "301", "0", "-1", "x<b>\"", "NaN", "1,2,3"), "height_cm": ("99", "251", "inf"),
+        "birth_year": ("1899", str(today.year - 4), "1990.5", "x"), "sex": ("X", "m"), "activity_level": ("none", "Light"),
+        "target_kcal": ("-1", "x", "799", "Inf"), "target_protein": ("-1", "x", "501", "401"), "target_carbs": ("-1", "NaN"),
+        "target_fat": ("-1", "x", "223"), "water_target_ml": ("249", "10001", "1.5")}.items() for value in values]
+    wrong += [{"target_fat": "120"}, {"weight_kg": "x", "sex": "X"}, {"target_kcal": "", "target_protein": "401"}]
+    yield step("refused, and nothing saved", 422, lambda v: all_of((
+        send(v, "/profile", full), v.ask("/profile"), *(send(v, "/profile", {**full, **change}) for change in wrong[:-1]),
+        v.ask("/profile"), send(v, "/profile", {**full, **wrong[-1]}))))
+    theirs = {"id": "9401", "user_id": "9401", "email": leo}
+
+    def of_another(path, form, *read):
+        """A change that names another account: its pages before and after."""
+        def ask(v):
+            other = also(v)
+            pages = lambda: [other.ask(page) for page in read]
+            before, sent = pages(), send(v, path, {**form, **theirs})
+            after = pages()
+            if [page[0] for page in before] != [200] * len(read) or any(
+                    differences(f"{path} of another", a, b, False) for a, b in zip(before, after)):
+                fail(f"{path}: the data of another account changed")
+            return all_of((*after, sent))
+        return ask
+
+    yield step("a change that names another account", 303, of_another("/profile", full, "/profile", peso))
+
+    # What is saved is shown in full, with the comma of the language (DV-61).
+    exact = {**full, "weight_kg": "72,25", "height_cm": "175.5", "target_kcal": "2000,5"}
+
+    def in_full(go, language):
+        text = go[2].decode()
+        for name, old, value in (("weight_kg", "72.2", "72.25"), ("height_cm", "175.5", "175.5"), ("target_kcal", "2000.5", "2000.5")):
+            was = f'name="{name}" inputmode="decimal" '
+            at = re.findall(rf'{was}(?:placeholder="[^"]*" )?value="{re.escape(old)}"', text)
+            if not at:
+                fail(f"Go does not show {old} in {name}")
+            shown = value.replace(".", ",") if language == "it" else value
+            text = text.replace(f'value="{old}"', f'value="{shown}"')
+        return *go[:2], text.encode()
+
+    yield step("numbers with decimals", 303, saved(exact), go_fix=in_full)
+    yield step("numbers with decimals in the setup", 200, pages(
+        "/onboarding?restart=true", "/onboarding?restart=true&step=2"), go_fix=in_full)
+    yield step("saved again", 303, saved(full))
+
+    # --- the weigh-ins.
+    for name, email in {"who has many": pia, "who has one": leo, "who has none": ivo}.items():
+        yield step(f"the weigh-ins of {name}", 200, pages(peso, *(f"{peso}?giorni={n}" for n in (
+            "30", "365", "90&giorni=30", "7", "x", "", "+30")), peso + "/"), email)
+
+    day = lambda n: str(today - dt.timedelta(days=n))
+
+    def logged(*forms):
+        """Each one with the page after it, then those of today deleted."""
+        def ask(v):
+            answers = []
+            for form in forms:
+                answers += [send(v, peso, form), v.ask(peso), v.ask(peso + "?giorni=30")]
+            for form in {form["measured_at"].strip(): 0 for form in forms}:
+                gone = re.search(r'/profile/peso/(\d+)/delete', v.ask(peso)[2].decode())[1]
+                answers += [send(v, f"{peso}/{gone}/delete", {}), v.ask(peso), v.ask(peso)]
+            return all_of((*answers, answers[0]))
+        return ask
+
+    good = {"weight_kg": "80,5", "measured_at": day(0), "note": " Dopo <b>&\"' "}
+    yield step("weigh-ins added and deleted", 303, logged(
+        good, {**good, "weight_kg": "81", "note": ""}, {**good, "weight_kg": " 0.1 ", "note": "è" * 200},
+        {**good, "weight_kg": "499.99"}, {**good, "measured_at": f" {day(1)} ", "weight_kg": "79.04"}))
+    yield step("the first one", 303, logged(good), ivo)
+    yield step("one of long ago", 303, lambda v: all_of((
+        v.ask(peso), send(v, peso, {**good, "measured_at": "1900-01-01"}), v.ask(peso), v.ask(peso + "?giorni=365"),
+        send(v, peso + "/" + re.search(r'/profile/peso/(\d+)/delete', v.ask(peso)[2].decode())[1] + "/delete", {}))), ivo)
+    refused = [{"measured_at": value} for value in ("", "x<b>", "2026-02-30", "2026-1-5", "05/01/2026", day(0) + "T00:00:00Z")]
+    refused += [{"weight_kg": value} for value in ("", "0", "-1", "500", "NaN", "inf", "x<b>", "1e400")]
+    refused += [{"weight_kg": "7,x", "measured_at": "x"}, {"weight_kg": "", "measured_at": "", "note": ""}]
+    yield step("weigh-ins refused", 422, lambda v: all_of((
+        *(send(v, peso + "?giorni=30", {**good, **change}) for change in refused), v.ask(peso), send(v, peso, {}))))
+
+    def as_typed(go, _):
+        if go[2].count(b'value="7.x"') != 1:
+            fail("Go does not show the dot")
+        return *go[:2], go[2].replace(b'value="7.x"', b'value="7,x"')
+
+    yield step("a weight refused is shown as typed", 422, lambda v: send(v, peso, {**good, "weight_kg": "7,x"}), go_fix=as_typed)
+    yield step("a weigh-in that names another account", 303, of_another(peso, {**good, "log_id": "9500"}, peso, "/profile"))
+    for which in ("9500", "999999", "0", "-1", "x", "99999999999999999999"):
+        def gone(v, which=which):
+            other = also(v)
+            answer = not_found(send(v, f"{peso}/{which}/delete", {"user_id": "9401"}))
+            page = other.ask(peso)
+            if page[2].count(b"/profile/peso/9500/delete") != 1:
+                fail("the weigh-in of another account is gone")
+            return all_of((v.ask(peso), page, answer))
+        yield step(f"the weigh-in {which} deleted", 404, gone)
+
+    # --- the setup.
+    setup = "/onboarding"
+    steps = [f"{setup}?step={n}" for n in ("", "1", "2", "3", "4", "5", "0", "6", "-1", "x", "+3")]
+    yield step("the setup of a new account", 200, pages(setup, *steps, setup + "/", f"{setup}?restart=true&step=3"), new)
+    yield step("the setup, done", 303, pages(setup, setup + "?step=3", setup + "?restart=1"))
+    yield step("the setup again", 200, pages(*(f"{setup}?restart=true&step={n}" for n in range(1, 6))))
+
+    def go_on(*forms, then=()):
+        def ask(v):
+            answers = []
+            for form in forms:
+                answers.append(send(v, setup, form))
+                answers.append(v.ask(answers[-1][1]))
+            return all_of((*answers, *(v.ask(path) for path in then), answers[0]))
+        return ask
+
+    physical = {"step": "1", **{k: full[k] for k in ("weight_kg", "height_cm", "birth_year", "sex", "activity_level")}}
+    yield step("the setup from the start to the end", 303, go_on(
+        {"step": "0"}, {"step": "x"}, {}, {"step": "1"}, physical, {"step": "2"}, {"step": "2", **goals},
+        {"step": "1", "weight_kg": "81", "sex": ""}, {"step": "2", "target_kcal": "500"}, physical,
+        {"step": "3"}, {"step": "3", "template_name": "è" * 201}, {"step": "3", "template_name": " Mio <b>&\"' "},
+        {"step": "4"}, {"step": "4", "template_id": "x"}, {"step": "4", "template_id": "999999"}, {"step": "5"},
+        then=("/", setup, "/profile", f"{setup}?restart=true&step=4")), new)
+
+    def template(v):
+        """The one of the account fills the week, the first time."""
+        own = re.search(r'<option value="(\d+)"[^>]*>Mio', v.ask(f"{setup}?restart=true&step=4")[2].decode())[1]
+        return go_on(*({"step": "4", "template_id": own, "restart": "true"} for _ in range(2)), then=("/",))(v)
+
+    yield step("the setup with a template", 303, template, new)
+    yield step("the setup with a week that has meals", 303, go_on(
+        *({"step": "4", "template_id": t, "restart": "true"} for t in ("9400", "9402")), {"step": "5", "restart": "true"}, then=("/",)))
+    for name, form in {
+        "the body": physical, "the goals": {"step": "2", **goals}, "a template": {"step": "3", "template_name": "Di chi?"},
+        "the week": {"step": "4", "template_id": "9401"}, "the end": {"step": "5"}}.items():
+        yield step(f"{name} of the setup, that names another account", 303, of_another(
+            setup, form, "/profile", f"{setup}?restart=true&step=4", "/"))
+    # Of who has no meals in the week: with those of another it would have some.
+    yield step("the week after the template of another", 303, go_on(
+        {"step": "4", "template_id": "9401", "restart": "true"}, then=("/",)), ivo)
+    # No number to read: nothing is saved, and what the form leaves empty stays.
+    unread = [{"weight_kg": "x"}, {"weight_kg": "0", "height_cm": "-1", "birth_year": "1990.5"}, {"height_cm": "NaN"},
+              {"birth_year": "x"}]
+    unread = [{"step": "1", **form} for form in unread]
+    unread += [{"step": "2", **form} for form in ({"target_kcal": "x"}, {"target_kcal": "-1", "target_fat": "inf"})]
+    yield step("a step of the setup with nothing to read", 303, lambda v: (
+        send(v, "/profile", full), go_on(*unread, then=("/profile",))(v))[1])
+    yield step("a step of the setup with one number", 303, lambda v: all_of((
+        *(send(v, setup, form) for form in ({"step": "1", "height_cm": "170"}, {"step": "2", "target_fat": "50"})),
+        v.ask("/profile"), send(v, "/profile", full))))
+
+    # Without an activity level a day takes 1.2 times the metabolic rate (DV-56).
+    def factor(go, language):
+        rate = 10 * 80 + 6.25 * 180 - 5 * (today.year - 1990) + 5
+        text = go[2].decode()
+        for write in (lambda n: f'data-tdee="{n:.0f}"', lambda n: f"<b>{int(n + 0.5):,} kcal</b>".replace(",", "." if language == "it" else ",")):
+            if text.count(write(rate * 1.4)) != 1:
+                fail(f"Go does not say {write(rate * 1.4)}")
+            text = text.replace(write(rate * 1.4), write(rate * 1.2))
+        return *go[:2], text.encode()
+
+    yield step("the goals without an activity level", 200, lambda v: (
+        send(v, "/profile", full | {"activity_level": ""}), v.ask("/profile"), v.ask(f"{setup}?restart=true&step=2"))[-1], go_fix=factor)
+
+    # --- what only Go takes. Last of the last language: from here on the data of the two apps are not the same.
+    if lang != "en":
+        return
+
+    def shown(path, form, page, names):
+        """Where the form goes, then what the fields of a page hold."""
+        def ask(v):
+            to = send(v, path, form)
+            text = v.ask(page)[2].decode()
+            values = [re.search(rf'name="{name}"[^>]* value="([^"]*)"', text)[1] for name in names]
+            return *to[:2], ",".join(values).encode()
+        return ask
+
+    def instead(old, now):
+        def fix(go, _):
+            if go[2] != old.encode():
+                fail(f"Go shows {go[2]!r}, not {old!r}")
+            return *go[:2], now.encode()
+        return fix
+
+    names = ("weight_kg", "height_cm", "birth_year")
+    yield step("a body that is wrong in the setup", 303, shown(
+        setup, {"step": "1", "weight_kg": "500", "height_cm": "x", "birth_year": "90", "sex": "M"}, "/profile", names),
+        go_fix=instead("500,,90", "80,180,1990"))  # DV-194
+    names = ("target_kcal", "target_protein", "target_carbs", "target_fat")
+    yield step("goals that are wrong in the setup", 303, shown(
+        setup, {"step": "2", "target_kcal": "20001", "target_protein": "-1", "target_carbs": "5001", "target_fat": "x"}, "/profile", names),
+        go_fix=instead("20001,,5001,", "2000,150,200,60"))  # DV-194, DV-195
+
+    def refusal(key, **args):
+        def fix(go, language):
+            if go[0] != 303:
+                fail(f"Go answers {go[0]}, not 303")
+            said = message(language, key).decode()
+            for name, value in args.items():
+                said = said.replace("{{." + name + "}}", value)
+            return 422, None, said.encode()
+        return fix
+
+    def said(path, form):
+        def ask(v):
+            status, _, page = send(v, path, form)
+            return status, None, b"".join(re.findall(rb'role="alert"[^>]*>([^<]*)<', page)[:1])
+        return ask
+
+    for field, most in (("kcal", 20000), ("carbs", 5000), ("fat", 5000)):  # DV-195
+        form = {**body, f"target_{field}": most}
+        yield step(f"the most {field}", 303, shown("/profile", form, "/profile", [f"target_{field}"]))
+        yield step(f"too much {field}", 422, said("/profile", {**body, f"target_{field}": most + 1}), go_fix=refusal(f"profile.error.target_{field}"))
+    for name, change, key in (("of tomorrow", {"measured_at": day(-1)}, "date"), ("before 1900", {"measured_at": "1899-12-31"}, "date"),
+                              ("with a long note", {"note": "è" * 201}, "note_too_long")):  # DV-196
+        yield step(f"a weigh-in {name}", 422, said(peso, {**good, **change}), go_fix=refusal(f"weight.error.{key}", Max="200"))
+
+    ends = step("a step in the address", 303, lambda v: v.ask(setup + "?step=5", {"csrf_token": v.token()}))
+    ends[2].go_goes = ("/", setup + "?step=1")  # DV-197
+    yield ends
+
+
 def signed_out_steps(login, broken):
     """(name, status, what a visitor asks last) for the forms. Each has a visitor of its own."""
     _, email, password = login
@@ -3894,6 +4202,7 @@ def compare_server(today, work, args, phases):
     db.executescript(SHOPPING.format(login[0]))
     db.executescript(INGREDIENTS.format(login[0]))
     db.executescript(RECIPES.format(login[0]))
+    db.executescript(PROFILE.format(login[0], today))
     db.commit()
     db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     db.execute("PRAGMA journal_mode = DELETE")
@@ -3910,6 +4219,7 @@ def compare_server(today, work, args, phases):
         "shopping": lambda lang: shopping_steps(login, lang),
         "ingredients": lambda lang: ingredient_steps(login, lang),
         "recipes": lambda lang: recipe_steps(login, lang),
+        "profile": lambda lang: profile_steps(login, today, lang),
     }
     bad = count = 0
     for phase in phases:

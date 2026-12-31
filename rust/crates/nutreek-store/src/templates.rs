@@ -8,6 +8,9 @@ use crate::error::found;
 use crate::row::{all, exec, first, insert, reorder, time};
 use crate::{Error, Result, What, Write};
 
+/// With this many the setup of an account, which can be done again, makes no more (DV-198).
+pub const MAX: usize = 200;
+
 #[derive(Clone, Debug)]
 pub struct Template {
     pub id: i64,

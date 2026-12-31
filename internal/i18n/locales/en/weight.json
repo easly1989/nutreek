@@ -25,6 +25,7 @@
   "weight.hint": "Weigh-ins also help estimate your needs.",
   "weight.error.date": "Invalid date.",
   "weight.error.weight": "Invalid weight (range: 0.1–499 kg).",
+  "weight.error.note_too_long": "The note is too long (max {{.Max}} characters).",
   "weight.flash.saved": "Weigh-in saved.",
   "weight.flash.deleted": "Weigh-in deleted."
 }

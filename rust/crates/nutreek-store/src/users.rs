@@ -54,6 +54,20 @@ impl Profile {
         let (weight, height) = (self.weight_kg, self.height_cm);
         profile::indices(weight, height, self.birth_year, sex, year)
     }
+
+    /// As the rules read a form; no goal of water.
+    pub(crate) fn as_read(&self) -> profile::Profile {
+        profile::Profile {
+            weight_kg: self.weight_kg,
+            height_cm: self.height_cm,
+            birth_year: self.birth_year,
+            sex: self.sex.as_deref().and_then(Sex::parse),
+            activity: self.activity_level.clone(),
+            water_ml: None,
+            targets: self.targets,
+            indices: self.bmi.zip(self.bmr),
+        }
+    }
 }
 
 /// The settings that are on or off.
