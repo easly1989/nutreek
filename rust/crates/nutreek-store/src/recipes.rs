@@ -262,6 +262,13 @@ pub fn list(c: &Connection, user: UserId) -> Result<Vec<Recipe>> {
     all(c, sql, [user.get()], recipe)
 }
 
+/// The recipes of the user, with their drafts, by name.
+pub(crate) fn owned(c: &Connection, user: UserId) -> Result<Vec<Recipe>> {
+    let sql = "SELECT id, user_id, name, description, servings, is_public, is_draft, created_at, updated_at
+               FROM recipes WHERE user_id = ? ORDER BY name COLLATE NOCASE, id";
+    all(c, sql, [user.get()], recipe)
+}
+
 /// The macros of a serving of each recipe of [`list`].
 pub fn per_serving(c: &Connection, user: UserId) -> Result<HashMap<i64, Macros>> {
     // Pieces count by their weight, as `Ingredient::grams`.

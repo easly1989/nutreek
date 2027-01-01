@@ -10,7 +10,7 @@
 //   token is scanned);
 // - the pages that do not answer 200: a link that no longer works (410) and the 500;
 // - Today with NUTREEK_USER_ID: that start has no sign-in, it is not this server;
-// - the ways to fill an empty week: the account has a meal by the time the week is scanned;
+// - the way to fill an empty week from the nutrition plan: the app has no page to write one yet;
 // - the rows of the people in the food of a household, and who eats how much with them: the app has no
 //   page to add a person yet, so the dialog is scanned with the owner alone;
 // - the results of OpenFoodFacts in the picker, in the library of ingredients and in a recipe: nothing fills the
@@ -723,6 +723,111 @@ async function profile(page, view, mode, other) {
   await context.close();
 }
 
+const later = new Date(Date.now() + 140 * 86400000).toISOString().slice(0, 10);
+
+// The templates, and a week without meals that is filled, emptied and given a file. At the end all is as before.
+async function templates(page, view, mode, own, empty) {
+  const at = (what) => `${what}, ${view}, ${mode}`;
+  const said = (text) => page.locator("#flash-msg", { hasText: text }).waitFor();
+  const question = page.locator("#_confirm-overlay");
+  const sent = (button) => Promise.all([page.waitForEvent("load"), button.click()]);
+
+  await open(page, "/templates/new");
+  await scan(page, at("a new template"));
+  await page.fill("main input[name=name]", "  ");
+  await sent(page.locator("main button.btn-primary"));
+  await page.locator("main p[role=alert]").waitFor();
+  await scan(page, at("a new template refused"));
+
+  await open(page, own);
+  await scan(page, at("a template"));
+  await page.locator("[data-day-open]").first().click();
+  await page.locator('[data-day-group="0"] input[name=slot_name]:focus').waitFor();
+  await scan(page, at("a template with a day opened"));
+  await page.locator('[data-day-group="0"] input[name=slot_name]').fill("  ");
+  await sent(page.locator('[data-day-group="0"] form button').last());
+  await page.locator("main p[role=alert]").waitFor();
+  await scan(page, at("a meal refused"));
+  await page.fill("aside input[name=name]", "  ");
+  await sent(page.locator("aside form button").first());
+  await page.locator("aside p[role=alert]").waitFor();
+  await scan(page, at("the name of a template refused"));
+  if (view === "desktop") {
+    // By its handle a meal goes over the one before, and stays there.
+    await open(page, own);
+    const meals = page.locator('[data-day-group="-1"] [data-id]');
+    const order = () => meals.evaluateAll((rows) => rows.map((row) => row.dataset.id).join());
+    const before = await order();
+    const [from, to] = [await meals.last().locator("[data-grip]").boundingBox(), await meals.first().boundingBox()];
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 5, to.y + to.height / 2, { steps: 10 });
+    await page.mouse.move(from.x + 5, to.y + 4, { steps: 5 });
+    await Promise.all([page.waitForResponse((r) => r.url().endsWith("/reorder") && r.status() === 204), page.mouse.up()]);
+    const after = await order();
+    await open(page, own);
+    if (after === before || after !== (await order())) throw new Error("a meal that was dragged is not in its place");
+  }
+
+  await open(page, empty);
+  await scan(page, at("a template without meals"));
+  await page.locator('[data-popover="template-actions"]').click();
+  await page.locator("#template-actions").waitFor();
+  await scan(page, at("the actions of a template"));
+
+  // Playwright clicks also what is cut at the left edge.
+  const onScreen = async (id) => {
+    const { x, width } = await page.locator(id).boundingBox();
+    if (x < 0 || x + width > VIEWS[view].viewport.width) throw new Error(`${id} is past the edge of the screen`);
+  };
+  await onScreen("#template-actions");
+
+  const week = `/?start=${later}`;
+  const menu = async (path) => {
+    await open(page, path);
+    await page.locator('[data-popover="week-menu"]').click();
+    await page.locator("#week-menu").waitFor();
+    await onScreen("#week-menu");
+  };
+  await open(page, week);
+  await scan(page, at("a week to fill"));
+  await sent(page.locator('form[action="/week/apply-template"] button'));
+  await said("Template applicato");
+  await scan(page, at("a week filled"));
+  await open(page, own);
+  await page.locator('[data-popover="template-actions"]').click();
+  await page.locator("#template-actions button").click();
+  await question.waitFor();
+  await scan(page, at("asking before a template is deleted"));
+  await sent(page.locator("#_confirm-ok"));
+  await said("non si può eliminare");
+  await scan(page, at("a template in use"));
+
+  await menu(week);
+  await scan(page, at("the menu of a week"));
+  // The row of the buttons has another width in English.
+  await send(page, "/language", { lang: "en" });
+  await menu(week);
+  await scan(page, at("the menu of a week in English"));
+  await send(page, "/language", { lang: "it" });
+  await menu(week);
+  await page.setInputFiles("#csv-file", { name: "a.csv", mimeType: "text/csv", buffer: Buffer.from(
+    "giorno,pasto,tipo,nome,quantita,unita\nLunedi,Merenda,ingrediente,Riso,5,g\nLunedi,Pranzo,ingrediente,Niente,5,g\n") });
+  await sent(page.locator("#week-menu button[type=submit]"));
+  await said("lunedi/Merenda");
+  await scan(page, at("a file with nothing for the week"));
+  await menu(week);
+  await page.locator("#week-menu button.text-danger").click();
+  await question.waitFor();
+  await scan(page, at("asking before a week is emptied"));
+  await page.keyboard.press("Escape");
+  await question.waitFor({ state: "detached" });
+  await menu(week);
+  await page.locator("#week-menu button.text-danger").click();
+  await sent(page.locator("#_confirm-ok"));
+  await said("svuotata");
+}
+
 // An account with a meal, a reminder, a meal time and a token, so that the lists have a row.
 const first = await visitor("desktop", "chiaro");
 const setup = await first.newPage();
@@ -862,6 +967,19 @@ await open(setup, PROFILE);
 await send(setup, PROFILE, { weight_kg: "80,5", height_cm: "180", birth_year: "1990", sex: "M", activity_level: "light",
   target_kcal: "2000", target_protein: "150", target_carbs: "200", target_fat: "60" });
 await send(setup, SETUP, { step: "3", template_name: "Settimana tipo" });
+await open(setup, `/?start=${later}`);
+const own = `/templates/${await setup.locator("select[name=template_id] option", { hasText: "Settimana tipo" }).getAttribute("value")}`;
+for (const [day_of_week, slot_name] of [["-1", "Colazione"], ["-1", "Pranzo"], ["-1", "Cena"], ["5", "Brunch"]]) {
+  await send(setup, `${own}/slots`, { day_of_week, slot_name });
+}
+await open(setup, own);
+await setup.locator('form[action$="/activate"] button').first().click();
+await setup.locator("h1 .chip").waitFor();
+await open(setup, "/templates/new");
+await setup.fill("main input[name=name]", "Vuota");
+await setup.press("main input[name=name]", "Enter");
+await setup.waitForURL(/\/templates\/\d+$/);
+const empty = new URL(setup.url()).pathname;
 for (const [i, days] of [100, 90, 80, 70, 60, 50, 40, 0].entries()) {
   const measured_at = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
   await send(setup, WEIGHT, { measured_at, weight_kg: `${84 - i / 2}`, note: i % 2 ? "" : "Dopo la palestra" });
@@ -905,6 +1023,7 @@ for (const view of Object.keys(VIEWS)) {
         if (path === LIBRARY) await library(page, view, mode, other);
         if (path === RECIPES) await recipes(page, view, mode, other, draft);
         if (path === "/tu") await profile(page, view, mode, other);
+        if (path === "/settings/app") await templates(page, view, mode, own, empty);
         if (path === "/settings/orari") {
           await page.click("[data-mt-add]");
           await page.locator("#mt-dialog[open]").waitFor();

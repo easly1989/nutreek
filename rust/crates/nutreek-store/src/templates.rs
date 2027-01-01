@@ -5,11 +5,12 @@ use nutreek_domain::id::UserId;
 use rusqlite::{Connection, Row, params};
 
 use crate::error::found;
-use crate::row::{all, exec, first, insert, reorder, time};
-use crate::{Error, Result, What, Write};
+use crate::row::{all, exec, first, insert, reorder, time, value};
+use crate::{Constraint, Error, Result, What, Write};
 
-/// With this many the setup of an account, which can be done again, makes no more (DV-198).
-pub const MAX: usize = 200;
+/// As many as an account may have (DV-198), and as many meals as a template may (DV-206).
+pub const MAX: i64 = 200;
+pub const MAX_SLOTS: i64 = 100;
 
 #[derive(Clone, Debug)]
 pub struct Template {
@@ -36,16 +37,18 @@ fn template(r: &Row<'_>) -> rusqlite::Result<Template> {
     })
 }
 
+/// One of another is not there (DV-205).
 pub(crate) fn own(c: &Connection, user: UserId, id: i64) -> Result<()> {
-    let sql = "SELECT user_id FROM meal_templates WHERE id = ?";
-    match first(c, sql, [id], |r| r.get::<_, i64>(0))? {
-        None => Err(Error::NotFound(What::Template)),
-        Some(owner) if owner == user.get() => Ok(()),
-        Some(_) => Err(Error::Forbidden(What::Template)),
-    }
+    let sql = "SELECT 1 FROM meal_templates WHERE id = ? AND user_id = ?";
+    let row = first(c, sql, [id, user.get()], |_| Ok(()))?;
+    row.ok_or(Error::NotFound(What::Template))
 }
 
 pub fn create(tx: &Write<'_>, user: UserId, name: &str) -> Result<i64> {
+    let sql = "SELECT count(*) FROM meal_templates WHERE user_id = ?";
+    if value::<i64>(tx, sql, [user.get()])? >= MAX {
+        return Err(Error::TooMany(What::Template));
+    }
     let sql = "INSERT INTO meal_templates (user_id, name) VALUES (?, ?)";
     insert(tx, sql, params![user.get(), name.trim()])
 }
@@ -57,11 +60,13 @@ pub fn rename(tx: &Write<'_>, user: UserId, id: i64, name: &str) -> Result<()> {
     Ok(())
 }
 
-/// A foreign key refuses a template that made a week, as in Go (OQ-29).
-pub fn delete(tx: &Write<'_>, user: UserId, id: i64) -> Result<()> {
+/// `false` for a template that made a week, which stays (DV-05).
+pub fn delete(tx: &Write<'_>, user: UserId, id: i64) -> Result<bool> {
     own(tx, user, id)?;
-    exec(tx, "DELETE FROM meal_templates WHERE id = ?", [id])?;
-    Ok(())
+    match exec(tx, "DELETE FROM meal_templates WHERE id = ?", [id]) {
+        Err(Error::Constraint(Constraint::ForeignKey, _)) => Ok(false),
+        done => done.map(|_| true),
+    }
 }
 
 /// The active template is one.
@@ -111,16 +116,20 @@ pub fn add_slot(tx: &Write<'_>, user: UserId, id: i64, day: i64, name: &str) -> 
     if name.is_empty() {
         return Err(Error::Invalid("name"));
     }
+    let sql = "SELECT count(*) FROM meal_template_slots WHERE template_id = ?";
+    if value::<i64>(tx, sql, [id])? >= MAX_SLOTS {
+        return Err(Error::TooMany(What::Slot));
+    }
     let sql = "INSERT INTO meal_template_slots (template_id, day_of_week, name, sort_order)
                VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(sort_order) + 1, 0) FROM meal_template_slots
                                     WHERE template_id = ?1 AND day_of_week = ?2))";
     insert(tx, sql, params![id, day, name])
 }
 
-pub fn remove_slot(tx: &Write<'_>, user: UserId, slot: i64) -> Result<()> {
-    let sql = "DELETE FROM meal_template_slots
-               WHERE id = ? AND template_id IN (SELECT id FROM meal_templates WHERE user_id = ?)";
-    found(exec(tx, sql, [slot, user.get()])?, What::Slot)
+pub fn remove_slot(tx: &Write<'_>, user: UserId, id: i64, slot: i64) -> Result<()> {
+    own(tx, user, id)?;
+    let sql = "DELETE FROM meal_template_slots WHERE id = ? AND template_id = ?";
+    found(exec(tx, sql, [slot, id])?, What::Slot)
 }
 
 /// Orders the slots of a day; `ids` holds each of them.

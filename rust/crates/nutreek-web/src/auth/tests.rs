@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::time::Duration;
 
 use axum::body::{Body, Bytes, HttpBody, to_bytes};
-use axum::extract::Request;
+use axum::extract::{DefaultBodyLimit, Request};
 use hyper::body::Frame;
 use nutreek_domain::id::UserId;
 use nutreek_store::{Db, Options, Write};
@@ -28,6 +28,7 @@ mod security;
 mod settings;
 mod shopping;
 mod sso;
+mod templates;
 mod week;
 
 const PASSWORD: &str = "a made-up password";
@@ -146,7 +147,9 @@ impl<'a> Browser<'a> {
             .unwrap();
         let (ip, https) = (self.ip.into(), false);
         req.extensions_mut().insert(Client { ip, https });
-        let res = crate::routes::router(self.app).oneshot(req).await.unwrap();
+        // As in `layers::wrap`: the check of the token knows the limits.
+        let site = crate::routes::router(self.app).layer(DefaultBodyLimit::disable());
+        let res = site.oneshot(req).await.unwrap();
         let text = |v: &HeaderValue| v.to_str().unwrap().to_owned();
         let page = Page {
             status: res.status().as_u16(),
@@ -766,7 +769,7 @@ async fn how_much_is_read() {
     for (who, path, photo, token, declared, want, most) in [
         (&ada, "/recipes/7/photo", BIG, token, true, 501, big),
         (&ada, "/recipes/7/photo/", BIG, token, false, 501, big),
-        (&ada, "/week/2026-12-21/import", BIG, token, false, 501, big),
+        (&ada, "/week/2026-12-21/import", BIG, token, false, 303, big),
         (&ada, "/recipes/7/photo", BIG, "x", false, 403, big),
         (&ada, "/recipes/7/photo", 2 * BIG, token, true, 413, none),
         (&ada, "/recipes/7/photo", 2 * BIG, token, false, 413, big),

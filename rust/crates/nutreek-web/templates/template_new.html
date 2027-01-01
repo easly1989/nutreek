@@ -1,0 +1,21 @@
+{# pages/template_new.html #}
+{% extends "base.html" %}
+{% block title %}{{ f.t("templates.new") }} — Nutreek{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-4 lg:gap-[18px] max-w-[520px]">
+  <div>
+    <a href="/piano-nutrizionale?tab=template" class="crumb">{% call ui::icon_sm("i-chevron-left") %}{% endcall %}{{ f.t("plan.title") }}</a>
+    <h1 class="h1">{{ f.t("templates.new") }}</h1>
+    <p class="text-muted mt-1">{{ f.t("templates.new.hint") }}</p>
+  </div>
+  {% if !error.is_empty() %}<p class="rounded-xl bg-danger-soft text-danger px-4 py-2.5" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/templates" class="form-sec">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <label class="lab">{{ f.t("templates.name") }}<input name="name" required maxlength="200" value="{{ name }}" placeholder="{{ f.t("templates.name_placeholder") }}" class="field" autofocus></label>
+    <div class="flex justify-end gap-2 pt-1">
+      <a href="/piano-nutrizionale?tab=template" class="btn-secondary">{{ f.t("common.cancel") }}</a>
+      <button class="btn-primary">{{ f.t("templates.create") }}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

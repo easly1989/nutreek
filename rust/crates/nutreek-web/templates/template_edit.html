@@ -1,0 +1,138 @@
+{# pages/template_edit.html #}
+{% extends "base.html" %}
+{% block title %}{{ template.name }} — {{ f.t("templates.title") }}{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-4 lg:gap-[18px]">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div class="min-w-0">
+      <a href="/piano-nutrizionale?tab=template" class="crumb">{% call ui::icon_sm("i-chevron-left") %}{% endcall %}{{ f.t("plan.title") }}</a>
+      <h1 class="h1 flex flex-wrap items-center gap-2">{{ template.name }}{% if template.is_active %} <span class="chip chip-soft">{{ f.t("templates.active") }}</span>{% endif %}</h1>
+      <p class="text-muted mt-1">{{ f.t("templates.edit.intro") }}</p>
+    </div>
+    {# On a phone the menu starts from the left of this row: from its button it would go past the edge. #}
+    <div class="relative max-sm:w-full flex items-center gap-2">
+      {% if !template.is_active %}
+        <form method="post" action="/templates/{{ template.id }}/activate">
+          <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+          <input type="hidden" name="next" value="/templates/{{ template.id }}">
+          <button class="btn-primary">{{ f.t("templates.activate") }}</button>
+        </form>
+      {% endif %}
+      <div class="sm:relative">
+        <button type="button" class="btn-secondary btn-icon" data-popover="template-actions" aria-expanded="false" aria-controls="template-actions" aria-label="{{ f.t("templates.edit.more_actions") }}">{% call ui::icon("i-dots") %}{% endcall %}</button>
+        <div id="template-actions" class="menu-panel hidden absolute left-0 sm:left-auto sm:right-0 top-full mt-1 w-52 z-20 p-1.5">
+          <form method="post" action="/templates/{{ template.id }}/delete" data-confirm="{{ f.t1("templates.delete_confirm_irreversible", "Name", template.name) }}">
+            <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+            <button class="nav-link w-full text-danger">{% call ui::icon("i-trash") %}{% endcall %}{{ f.t("templates.edit.delete_template") }}</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% if !refused.slot_error.is_empty() %}<p class="rounded-xl bg-danger-soft text-danger px-4 py-2.5" role="alert">{{ refused.slot_error }}</p>{% endif %}
+
+  <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-3 lg:gap-[18px] items-start">
+    <div class="flex flex-col gap-3 min-w-0">
+      {% for g in groups %}
+        {# «Every day» is always there; the single days only when they
+             have meals or the user opens them from the chips below. #}
+        <section id="day-group-{{ g.day }}" class="card{% if g.meals.is_empty() && g.day >= 0 %} hidden{% endif %}" data-day-group="{{ g.day }}">
+          <div class="flex items-baseline gap-2.5 px-4 py-3">
+            <h2 class="h2">{% if g.day >= 0 %}{{ g.label }}{% else %}{{ f.t("templates.edit.every_day") }}{% endif %}</h2>
+            <span class="text-[12.5px] text-muted">{% if g.day >= 0 %}{{ f.t("templates.edit.extra_over_every_day") }}{% else %}{{ self.count(g.meals) }}{% endif %}</span>
+          </div>
+          {% if !g.meals.is_empty() %}
+            <div class="border-t border-border divide-y divide-border" data-sortable="slots" data-sortable-handle="[data-grip]"
+                 data-sort-url="/templates/{{ template.id }}/days/{{ g.day }}/slots/reorder" data-csrf="{{ f.csrf }}">
+              {% for m in g.meals %}
+                <div class="flex items-center gap-2 min-h-[42px] pl-2.5 pr-2 bg-surface" data-id="{{ m.slot.id }}">
+                  <span data-grip class="w-6 h-8 grid place-items-center text-muted cursor-grab touch-none" title="{{ f.t("templates.edit.drag") }}" aria-hidden="true">{% call ui::icon_sm("i-grip") %}{% endcall %}</span>
+                  <span class="grow">{{ m.slot.name }}{% if !m.time.is_empty() %} <span class="chip chip-soft tabular-nums">{{ m.time }}</span>{% endif %}</span>
+                  <form method="post" action="/templates/{{ template.id }}/slots/{{ m.slot.id }}/delete">
+                    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+                    <button class="icon-action" aria-label="{{ f.t1("templates.edit.remove_label", "Name", m.slot.name) }}" title="{{ f.t("templates.edit.remove") }}">{% call ui::icon_sm("i-trash") %}{% endcall %}</button>
+                  </form>
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+          <form method="post" action="/templates/{{ template.id }}/slots" class="flex gap-2 px-3 py-2.5 border-t border-border">
+            <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+            <input type="hidden" name="day_of_week" value="{{ g.day }}">
+            <input name="slot_name" required maxlength="200" placeholder="{% if g.day >= 0 %}{{ f.t1("templates.edit.add_meal_to_day", "Day", g.label) }}{% else %}{{ f.t("templates.edit.add_meal_to_every_day") }}{% endif %}" aria-label="{{ f.t("templates.edit.meal_name") }}"
+                   class="field" data-day-input="{{ g.day }}"
+                   {% if let Some(typed) = self.typed(g.day) %}value="{{ typed }}"{% endif %}>
+            <button class="btn-secondary">{% call ui::icon_sm("i-plus") %}{% endcall %}{{ f.t("templates.edit.add") }}</button>
+          </form>
+        </section>
+      {% endfor %}
+
+      <div class="flex flex-wrap items-center gap-2" data-day-chips>
+        <span class="w-full text-[12.5px] text-muted">{{ f.t("templates.edit.single_days") }}</span>
+        {% for g in groups %}{% if g.day >= 0 && g.meals.is_empty() %}
+          <button type="button" class="filter" data-day-open="{{ g.day }}">{% call ui::icon_sm("i-plus") %}{% endcall %}{{ g.label }}</button>
+        {% endif %}{% endfor %}
+      </div>
+      <noscript><style>[data-day-group]{display:block!important}[data-day-chips]{display:none}</style></noscript>
+    </div>
+
+    <aside class="flex flex-col gap-3">
+      <form method="post" action="/templates/{{ template.id }}" class="card p-4 flex flex-col gap-3">
+        <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+        {% if !refused.name_error.is_empty() %}<p class="rounded-xl bg-danger-soft text-danger px-3 py-2" role="alert">{{ refused.name_error }}</p>{% endif %}
+        <label class="lab">{{ f.t("templates.edit.name") }}<input name="name" required maxlength="200" value="{{ self.name() }}" class="field"></label>
+        <button class="btn-secondary self-start">{{ f.t("templates.edit.save_name") }}</button>
+      </form>
+      <section class="card">
+        <div class="flex items-center gap-2.5 px-4 py-3">
+          <h2 class="h2">{{ f.t("templates.yours") }}</h2>
+          <a href="/templates/new" class="btn-ghost h-[30px] px-2.5 text-[12.5px] ml-auto -mr-2">{% call ui::icon_sm("i-plus") %}{% endcall %}{{ f.t("templates.new_short") }}</a>
+        </div>
+        <div class="divide-y divide-border border-t border-border">
+          {% for t in templates %}
+            <div class="flex items-center gap-2.5 min-h-[48px] pl-4 pr-3{% if t.id == template.id %} bg-surface-2{% endif %}">
+              <a href="/templates/{{ t.id }}" class="grow min-w-0 truncate hover:underline{% if t.id == template.id %} font-bold{% endif %}"{% if t.id == template.id %} aria-current="page"{% endif %}>{{ t.name }}</a>
+              {% if t.is_active %}
+                <span class="chip chip-soft">{{ f.t("templates.active") }}</span>
+              {% else %}
+                <form method="post" action="/templates/{{ t.id }}/activate">
+                  <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+                  <input type="hidden" name="next" value="/templates/{{ template.id }}">
+                  <button class="btn-secondary h-[30px] px-2.5 text-[12.5px]">{{ f.t("templates.activate") }}</button>
+                </form>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  {# The "+ Monday" chip: show the day's group and put the cursor in its field. #}
+  document.addEventListener('click', function (e) {
+    var chip = e.target.closest('[data-day-open]');
+    if (!chip) return;
+    var day = chip.dataset.dayOpen;
+    var group = document.getElementById('day-group-' + day);
+    if (!group) return;
+    group.classList.remove('hidden');
+    chip.remove();
+    var input = group.querySelector('[data-day-input]');
+    if (input) { group.scrollIntoView({ behavior: 'smooth', block: 'center' }); input.focus({ preventScroll: true }); }
+  });
+  {# After an error the group of the day just used stays visible. #}
+  document.querySelectorAll('[data-day-input]').forEach(function (input) {
+    if (input.value) {
+      var g = input.closest('[data-day-group]');
+      if (g) g.classList.remove('hidden');
+      var chip = document.querySelector('[data-day-open="' + input.dataset.dayInput + '"]');
+      if (chip) chip.remove();
+    }
+  });
+})();
+</script>
+{% endblock %}

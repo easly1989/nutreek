@@ -116,6 +116,9 @@
   "week.flash.file_too_large": "File too large (max 2 MB).",
   "week.flash.select_csv": "Select a CSV file.",
   "week.flash.invalid_csv": "Invalid CSV file.",
+  "week.flash.csv_too_long": "The file is too long (max {{.Rows}} rows and {{.Names}} different ingredients).",
+  "week.flash.csv_too_slow": "The search for the ingredients took too long: nothing was imported. Try again, or split the file.",
+  "week.flash.import_running": "Another import of yours is still running: try again when it is done.",
   "week.flash.imported": {
     "one": "Imported {{.Count}} item.",
     "other": "Imported {{.Count}} items."

@@ -1,7 +1,9 @@
 //! The week of who is signed in: the page, the card of a day, the meals and the reminders added,
 //! moved in time, ordered and removed, and the guided tour. The food of the meals is in `food`, what
-//! is searched for it in `picker`; the water drunk is in `water`, the workouts in `workout`.
+//! is searched for it in `picker`; the files that leave and come back are in `files`; the water drunk
+//! is in `water`, the workouts in `workout`.
 
+pub(crate) mod files;
 pub(crate) mod food;
 pub(crate) mod picker;
 pub(crate) mod water;
@@ -16,9 +18,10 @@ use axum::http::header::HeaderName;
 use jiff::civil::Date;
 use jiff::{ToSpan, ZonedDateTime};
 use nutreek_domain::date::{self, monday_of, parse_day};
-use nutreek_store::{household, nutrition_plans, templates, week_page, weeks};
+use nutreek_store::{household, nutrition_plans, planning, templates, week_page, weeks};
 
 use super::account::Me;
+use super::profile::part_unread;
 use super::settings::{Sent, pairs};
 use super::*;
 use crate::layers::not_found;
@@ -90,7 +93,7 @@ fn day_number(text: &str) -> Option<i64> {
 }
 
 /// The ids of a new order: a list with commas, not empty.
-fn id_list(text: &str) -> Option<Vec<i64>> {
+pub(super) fn id_list(text: &str) -> Option<Vec<i64>> {
     let parts = text.split(',').map(str::trim).filter(|p| !p.is_empty());
     let ids: Vec<i64> = parts.map(str::parse).collect::<Result<_, _>>().ok()?;
     (!ids.is_empty()).then_some(ids)
@@ -198,6 +201,8 @@ pub(crate) async fn day_card(
 enum Done {
     /// The day of the meal.
     Day(i64),
+    /// The whole week was filled or emptied: the message that says so.
+    Week(&'static str),
     /// The message that says why not, a key or a text already translated, and the day of what was
     /// asked, when it is known.
     Refused(Cow<'static, str>, Option<i64>),
@@ -244,6 +249,7 @@ async fn answer(
             Ok((StatusCode::NO_CONTENT, [(to, back(day))]).into_response())
         }
         Done::Refused(_, day) => Ok(see_other(&back(day))),
+        Done::Week(_) => Ok(see_other(&week_url(monday))),
         Done::Day(_) if queued => Ok(StatusCode::NO_CONTENT.into_response()),
         Done::Day(day) if htmx => {
             let date = monday.saturating_add(day.days());
@@ -278,10 +284,10 @@ async fn settle(
     let queued = header(headers, "x-week-queue") == b"1";
     let done = visit.act(app, user, move |tx, row, id| {
         let (monday, done) = f(tx, id)?;
-        if let Done::Refused(why, _) = &done
-            && !queued
-        {
-            sessions::put(tx, row, "flash", why)?;
+        match &done {
+            Done::Refused(why, _) if !queued => sessions::put(tx, row, "flash", why)?,
+            Done::Week(message) => sessions::put(tx, row, "flash", message)?,
+            _ => {}
         }
         Ok((monday, done))
     });
@@ -467,6 +473,130 @@ pub(crate) async fn reorder_meals(
     }
     answer(&app, &user, &visit, &headers, monday, Done::Day(day)).await
 }
+
+// ---- the whole week --------------------------------------------------------------------------------
+
+/// Fills or empties the week of the form: `done` is what the next page says, unless `refusal` knows
+/// the error.
+#[expect(clippy::too_many_arguments, reason = "the parts of one request")]
+async fn whole_week(
+    app: &App,
+    user: &User,
+    visit: &Visit,
+    query: Option<String>,
+    headers: &HeaderMap,
+    sent: Sent,
+    done: &'static str,
+    f: impl FnOnce(&Write<'_>, UserId, Date) -> Result<(), Error> + Send + 'static,
+    refusal: fn(&Error) -> Option<&'static str>,
+) -> Answer {
+    // Without its day a form would fill or empty this week.
+    part_unread(visit, &sent)?;
+    let query = Query::of(&query.unwrap_or_default());
+    let monday = parse_day(sent.get("start")).map_or_else(|| query.monday(), monday_of);
+    drop(sent); // as in `login`
+    let change = move |tx: &Write<'_>, id| match f(tx, id, monday) {
+        Ok(()) => Ok(Done::Week(done)),
+        Err(e) => refusal(&e).map(|why| Done::refused(why, None)).ok_or(e),
+    };
+    self::change(app, user, visit, headers, monday, change).await
+}
+
+/// `POST /week/apply-template`.
+pub(crate) async fn apply_template(
+    State(app): Shared,
+    Extension(CurrentUser(user)): Me,
+    visit: Visit,
+    RawQuery(query): RawQuery,
+    headers: HeaderMap,
+    sent: Sent,
+) -> Answer {
+    let template = sent.get("template_id").parse().ok();
+    let template = template.filter(|id: &i64| *id > 0);
+    let done = "week.flash.template_applied";
+    let f = move |tx: &Write<'_>, id, monday| {
+        let template = template.ok_or(Error::Invalid("template"))?;
+        planning::apply_template(tx, id, monday, template).map(drop)
+    };
+    whole_week(&app, &user, &visit, query, &headers, sent, done, f, |e| {
+        Some(match e {
+            Error::Invalid("template") => "week.flash.select_template",
+            Error::NotEmpty => "week.flash.has_meals_apply",
+            Error::NotFound(What::Template) => "week.flash.template_invalid",
+            _ => return None,
+        })
+    })
+    .await
+}
+
+/// `POST /week/copy-previous`.
+pub(crate) async fn copy_previous(
+    State(app): Shared,
+    Extension(CurrentUser(user)): Me,
+    visit: Visit,
+    RawQuery(query): RawQuery,
+    headers: HeaderMap,
+    sent: Sent,
+) -> Answer {
+    let done = "week.flash.copied";
+    let f = |tx: &Write<'_>, id, monday| planning::copy_previous(tx, id, monday).map(drop);
+    whole_week(&app, &user, &visit, query, &headers, sent, done, f, |e| {
+        Some(match e {
+            Error::NotEmpty => "week.flash.has_meals_copy",
+            Error::Empty => "week.flash.previous_empty",
+            _ => return None,
+        })
+    })
+    .await
+}
+
+/// `POST /week/generate`: from the nutrition plan.
+pub(crate) async fn generate(
+    State(app): Shared,
+    Extension(CurrentUser(user)): Me,
+    visit: Visit,
+    RawQuery(query): RawQuery,
+    headers: HeaderMap,
+    sent: Sent,
+) -> Answer {
+    let done = "week.flash.generated";
+    let f = |tx: &Write<'_>, id, monday| planning::generate(tx, id, monday).map(drop);
+    whole_week(&app, &user, &visit, query, &headers, sent, done, f, |e| {
+        Some(match e {
+            Error::NoTarget => "week.flash.no_target",
+            Error::NotEmpty => "week.flash.has_meals_generate",
+            Error::NothingToPick => "week.flash.no_pool",
+            _ => return None,
+        })
+    })
+    .await
+}
+
+/// `POST /week/reset`.
+pub(crate) async fn reset(
+    State(app): Shared,
+    Extension(CurrentUser(user)): Me,
+    visit: Visit,
+    RawQuery(query): RawQuery,
+    headers: HeaderMap,
+    sent: Sent,
+) -> Answer {
+    let done = "week.flash.reset";
+    whole_week(
+        &app,
+        &user,
+        &visit,
+        query,
+        &headers,
+        sent,
+        done,
+        planning::reset,
+        |_| None,
+    )
+    .await
+}
+
+// ---- the dialogs of a day --------------------------------------------------------------------------
 
 /// A dialog of the day named by `?day=`, or by its date as `?date=`. It is a part of the page: a
 /// plain visit goes to the week, on that day.

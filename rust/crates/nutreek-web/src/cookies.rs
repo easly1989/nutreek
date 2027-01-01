@@ -120,7 +120,7 @@ pub(crate) async fn language(
 ) -> Response {
     let form = Fields::from(form);
     let lang = form.get("lang").to_owned();
-    let next = local_path(form.get("next")).to_owned();
+    let next = local_path(form.get("next"), "/").to_owned();
     // As in the sign-in: the list of a form is not kept while waiting.
     drop(form);
     if !lang.is_empty() && Lang::parse(&lang).is_none() {
@@ -141,14 +141,14 @@ pub(crate) async fn language(
     res
 }
 
-/// `next` when it is a path of this app, else `/`. Browsers take `/\host` for another site, and
+/// `next` when it is a path of this app, else `other`. Browsers take `/\host` for another site, and
 /// drop the control characters of `/\t/host`.
-fn local_path(next: &str) -> &str {
+pub(crate) fn local_path<'a>(next: &'a str, other: &'a str) -> &'a str {
     let local = next.starts_with('/')
         && !next.starts_with("//")
         && !next.starts_with("/\\")
         && !next.contains(char::is_control);
-    if local { next } else { "/" }
+    if local { next } else { other }
 }
 
 #[cfg(test)]
@@ -201,7 +201,7 @@ mod tests {
 
     #[test]
     fn only_paths_of_this_app() {
-        assert_eq!(local_path("/recipes?q=a"), "/recipes?q=a");
+        assert_eq!(local_path("/recipes?q=a", "/"), "/recipes?q=a");
         for next in [
             "",
             "https://x.example",
@@ -209,7 +209,7 @@ mod tests {
             "/\\x.example",
             "/\t/x.example",
         ] {
-            assert_eq!(local_path(next), "/", "{next:?}");
+            assert_eq!(local_path(next, "/other"), "/other", "{next:?}");
         }
     }
 }

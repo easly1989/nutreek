@@ -36,7 +36,15 @@ fn is_left_out(table: &str, column: &str) -> bool {
 }
 
 /// The rows that differ on purpose: the scenario, those of Go and those here.
-const DIFFERENT: [(&str, &[&str], &[&str]); 6] = [
+const DIFFERENT: [(&str, &[&str], &[&str]); 7] = [
+    // DV-210: a quantity the editors refuse is skipped.
+    (
+        "import week",
+        &[
+            "+ meal_items id=34 meal_id=11 ingredient_id=5 quantity=99999999f sort_order=2 quantity_unit='g' owner_skip=0",
+        ],
+        &[],
+    ),
     // DV-204: a copy is private, whatever its source is.
     (
         "recipe duplicate",
@@ -482,10 +490,10 @@ fn call(tx: &Write<'_>, name: &str) -> Answer {
             export::user_json(tx, me, now).map(Some)
         }
         "import week" => {
-            let file = export::read_week(tx, me, CSV)?.unwrap();
+            let file = export::read_week(tx, me, CSV, export::MAX_TIME)?.unwrap();
             let got = export::import_week(tx, me, MONDAY, &file)?;
             let want = export::Imported {
-                count: 4,
+                count: 3,
                 missing_meals: vec!["lunedi/Vitamin".into(), "lunedi/Supper".into()],
                 missing_ingredients: vec!["Caviar".into()],
             };
@@ -493,8 +501,8 @@ fn call(tx: &Write<'_>, name: &str) -> Answer {
             Ok(None)
         }
         "import nonsense" => {
-            let got = export::read_week(tx, me, "day,meal\nLunedi,\"Lunch\n")?;
-            assert!(got.is_none());
+            let got = export::read_week(tx, me, "day,meal\nLunedi,\"Lunch\n", export::MAX_TIME)?;
+            assert_eq!(got.unwrap_err(), export::Unread::NotCsv);
             Ok(None)
         }
         _ => panic!("no service for the scenario {name:?}"),
@@ -563,7 +571,17 @@ fn the_services_change_what_go_changes() {
         if let Ok(Some(body)) = answer {
             // The time of the export.
             let go = want["Body"].as_str().unwrap();
-            let go = go.replace("\"now\"", "\"2026-12-24T10:00:00Z\"");
+            let mut go = go.replace("\"now\"", "\"2026-12-24T10:00:00Z\"");
+            if name.starts_with("export user") {
+                // DV-209: the draft of the user is there, the public recipe of another is not.
+                let toast = go.find(r#",{"ID":3,"UserID":2,"#).unwrap();
+                go.replace_range(toast..go.len() - "]}\n".len(), "");
+                let draft = r#"{"ID":5,"UserID":1,"Name":"Pancakes again","Description":null,"Servings":2,"IsPublic":false,"IsDraft":true,"CreatedAt":"2026-12-01T10:00:00Z","UpdatedAt":"2026-12-01T10:00:00Z"},"#;
+                go.insert_str(
+                    go.find(r#"{"ID":2,"UserID":1,"Name":"Rice"#).unwrap(),
+                    draft,
+                );
+            }
             if body != go {
                 wrong += &format!("{name}\nhere: {body}\nGo:   {go}\n");
             }

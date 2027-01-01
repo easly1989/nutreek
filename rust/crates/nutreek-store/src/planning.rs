@@ -1,5 +1,5 @@
 //! What fills or empties a whole week. Each is one transaction, and one that is refused writes
-//! nothing (OQ-60).
+//! nothing (OQ-60): every check comes before the first write.
 
 use std::collections::HashMap;
 
@@ -13,7 +13,7 @@ use rusqlite::Connection;
 
 use crate::nutrition_plans::{self, Food, Item, MealType};
 use crate::weeks::{self, NewItem, NewMeal, Week};
-use crate::{Error, FoodId, Result, Write, recipes, users};
+use crate::{Error, FoodId, Result, Write, recipes, templates, users};
 
 /// The macros per serving of the recipes a plan uses. One that `owner`, whose plan it is, cannot see
 /// is absent, and counts for nothing. A coach's private recipes count for the client (DV-48).
@@ -68,12 +68,21 @@ fn is_empty(c: &Connection, user: UserId, date: Date) -> Result<bool> {
     })
 }
 
-/// The week of `date`, made when it is missing. `NotEmpty` when it has meals.
-pub(crate) fn open_empty(tx: &Write<'_>, user: UserId, date: Date) -> Result<Week> {
+/// The week of `date`, made when it is missing, with the meals of a template. `NotEmpty` when it has
+/// some already.
+pub(crate) fn from_template(
+    tx: &Write<'_>,
+    user: UserId,
+    date: Date,
+    template: i64,
+) -> Result<Week> {
     if !is_empty(tx, user, date)? {
         return Err(Error::NotEmpty);
     }
-    weeks::open(tx, user, date)
+    templates::own(tx, user, template)?;
+    let week = weeks::open(tx, user, date)?;
+    weeks::apply_template(tx, user, week.id, template)?;
+    Ok(week)
 }
 
 /// Fills the empty week of `date` from the plan the user follows, to come near their targets.
@@ -142,16 +151,22 @@ fn record_source(tx: &Write<'_>, user: UserId, week: Week) -> Result<Week> {
 
 /// Fills the empty week of `date` with the meals of a template.
 pub fn apply_template(tx: &Write<'_>, user: UserId, date: Date, template: i64) -> Result<Week> {
-    let week = open_empty(tx, user, date)?;
-    weeks::apply_template(tx, user, week.id, template)?;
+    let week = from_template(tx, user, date, template)?;
     record_source(tx, user, week)
 }
 
 /// Fills the empty week of `date` with the one before; `Empty` when that has no meals.
 pub fn copy_previous(tx: &Write<'_>, user: UserId, date: Date) -> Result<Week> {
-    let week = open_empty(tx, user, date)?;
-    let before = weeks::find(tx, user, week.monday.saturating_sub(7.days()))?;
-    weeks::copy(tx, user, before.ok_or(Error::Empty)?.id, week.id)?;
+    if !is_empty(tx, user, date)? {
+        return Err(Error::NotEmpty);
+    }
+    let before = weeks::find(tx, user, monday_of(date).saturating_sub(7.days()))?;
+    let before = before.ok_or(Error::Empty)?.id;
+    if weeks::count_meals(tx, user, before)? == 0 {
+        return Err(Error::Empty);
+    }
+    let week = weeks::open(tx, user, date)?;
+    weeks::copy(tx, user, before, week.id)?;
     Ok(week)
 }
 

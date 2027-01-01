@@ -9,14 +9,15 @@
       <h1 class="text-[20px] lg:text-[22px] leading-tight font-bold">{{ self.title() }}</h1>
       {% include "week_totals.html" %}
     </div>
-    <div class="flex flex-wrap items-center gap-2">
+    {# On a phone the menu ends where this row does: from its button it would go past the left edge. #}
+    <div class="relative max-sm:w-full flex flex-wrap items-center gap-2">
       <div id="week-nav" class="inline-flex rounded-[10px] border border-border bg-surface overflow-hidden">
         <a href="/?start={{ prev_week }}" class="w-9 h-9 grid place-items-center hover:bg-surface-2" aria-label="{{ self.t("week.prev") }}" title="{{ self.t("week.prev") }}">{% call ui::icon("i-chevron-left") %}{% endcall %}</a>
         <a href="/" class="h-9 px-3 grid place-items-center border-x border-border text-[13px] font-semibold hover:bg-surface-2">{{ self.t("week.today") }}</a>
         <a href="/?start={{ next_week }}" class="w-9 h-9 grid place-items-center hover:bg-surface-2" aria-label="{{ self.t("week.next") }}" title="{{ self.t("week.next") }}">{% call ui::icon("i-chevron-right") %}{% endcall %}</a>
       </div>
       <a href="/shopping-list?week={{ week_start }}" class="btn-secondary hidden sm:inline-flex">{{ self.t("week.shopping_list") }}</a>
-      <div class="relative">
+      <div class="sm:relative">
         <button type="button" class="btn-secondary btn-icon" data-popover="week-menu" aria-expanded="false" aria-controls="week-menu" aria-label="{{ self.t("week.more_actions") }}" title="{{ self.t("week.more_actions") }}">{% call ui::icon("i-dots") %}{% endcall %}</button>
         <div id="week-menu" class="menu-panel hidden absolute right-0 top-full mt-2 w-[290px] z-40 p-1.5 flex flex-col">
           {% if self.has_meals() %}

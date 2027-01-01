@@ -16,6 +16,17 @@ pub struct MealTime {
     pub end: String,
 }
 
+impl MealTime {
+    /// As the app shows it.
+    pub fn label(&self) -> String {
+        if self.end.is_empty() {
+            self.start.clone()
+        } else {
+            format!("{}–{}", self.start, self.end)
+        }
+    }
+}
+
 /// `start` is "HH:MM"; `end` too and later, or empty.
 pub(crate) fn valid_times(start: &str, end: &str) -> Result<()> {
     let clock = |t: &str| t.len() == 5 && parse_clock(t).is_some();

@@ -15,6 +15,7 @@ pub(crate) mod security;
 pub(crate) mod settings;
 pub(crate) mod shopping;
 pub(crate) mod sso;
+pub(crate) mod templates;
 pub(crate) mod week;
 pub(crate) mod weight;
 
