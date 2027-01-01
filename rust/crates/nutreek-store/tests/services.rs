@@ -6,6 +6,7 @@ mod common;
 
 use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 
 use common::{dump, food, fresh, user};
 use jiff::civil::{Date, date};
@@ -81,6 +82,48 @@ fn a_week_that_cannot_be_filled_stays_as_it_is() {
     db.write_blocking(|tx| planning::reset(tx, alice, NEVER))
         .unwrap();
     assert!(before == state(&db), "a week was made to empty it");
+}
+
+/// The message of a refusal is saved in the same transaction, which then goes through: nothing may be
+/// written before the checks.
+#[test]
+fn a_refusal_that_is_kept_leaves_no_week() {
+    let (_dir, db) = seeded();
+    let (alice, bob) = (user(1), user(2));
+    let weeks = "SELECT count(*) FROM weekly_plans";
+    let had = count(&db, weeks);
+    db.write_blocking(|tx| {
+        assert!(planning::copy_previous(tx, alice, NEVER).is_err());
+        assert!(planning::apply_template(tx, alice, NEVER, 2).is_err());
+        assert!(planning::generate(tx, bob, FREE).is_err());
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(count(&db, weeks), had);
+
+    // The week before is there, without meals, then with a reminder alone; and a template without meals.
+    let next = date(2027, 1, 4);
+    let template = db
+        .write_blocking(|tx| templates::create(tx, alice, "Empty"))
+        .unwrap();
+    for reminder in [false, true] {
+        if reminder {
+            db.write_blocking(|tx| weeks::add_reminder(tx, alice, 3, 0, "Pill", "", "08:00", ""))
+                .unwrap();
+        }
+        let empty = refused(&db, |tx| planning::copy_previous(tx, alice, next));
+        assert!(matches!(empty, Error::Empty), "{empty:?}");
+        db.write_blocking(|tx| {
+            assert!(planning::copy_previous(tx, alice, next).is_err());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(count(&db, weeks), had);
+    }
+    // A week with a reminder alone is filled, and stays the same one.
+    db.write_blocking(|tx| planning::apply_template(tx, alice, FREE, template))
+        .unwrap();
+    assert_eq!(count(&db, weeks), had);
 }
 
 /// DV-30: of two at once one passes, and the other sees what it did.
@@ -792,7 +835,7 @@ fn an_exported_week_comes_back() {
 
         // Into a week with the same meals and no food.
         weeks::add_meal(tx, alice, 3, 6, "SNACK", "", "")?;
-        let file = export::read_week(tx, alice, &file)?.unwrap();
+        let file = export::read_week(tx, alice, &file, export::MAX_TIME)?.unwrap();
         let got = export::import_week(tx, alice, FREE, &file)?;
         assert_eq!((got.count, got.missing_ingredients.len()), (1, 0));
         assert!(got.missing_meals.contains(&"lunedi/Breakfast".into()));
@@ -803,6 +846,152 @@ fn an_exported_week_comes_back() {
         let got = export::import_week(tx, alice, NEVER, &file)?;
         assert_eq!((got.count, weeks::find(tx, alice, NEVER)?), (0, None));
         Ok(())
+    })
+    .unwrap();
+}
+
+/// DV-208: a spreadsheet runs no name, and the import finds the food and the meal again.
+#[test]
+fn no_cell_is_a_formula() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    db.write_blocking(|tx| {
+        let names = [
+            "=HYPERLINK(\"http://x.example\")",
+            "+1",
+            "-1",
+            "@SUM(1)",
+            "'=1",
+            "\u{ff1d}1",
+            "Pasta;=cmd|'/C calc'!A0;x",
+            "Pasta; \"' +1",
+            "Pasta;'=1",
+            "Pasta;;''@1",
+            "Pasta\t=1",
+            "Pasta\r=1",
+            "Pasta\n-1",
+            "Pasta\r\n\u{ff0b}1",
+            " \u{a0}=1;2",
+        ];
+        for name in names {
+            let odd = food(tx, alice, name, None)?;
+            for week in [2, 3] {
+                let meal = weeks::add_meal(tx, alice, week, 6, name, "", "")?;
+                if week == 2 {
+                    weeks::add_item(tx, alice, meal, FoodId::Ingredient(odd), 5.0, "g")?;
+                }
+            }
+        }
+        weeks::add_reminder(tx, alice, 2, 6, "=2", "", "08:00", "")?;
+        // Not a formula: it stays as it is.
+        for name in ["'Nduja", "Pasta;'x=1"] {
+            let plain = food(tx, alice, name, None)?;
+            let meal = weeks::add_meal(tx, alice, 2, 6, name, "", "")?;
+            weeks::add_item(tx, alice, meal, FoodId::Ingredient(plain), 5.0, "g")?;
+            weeks::add_meal(tx, alice, 3, 6, name, "", "")?;
+        }
+
+        let text = export::week_csv(tx, alice, MONDAY)?;
+        assert!(text.contains("Domenica,'=2,promemoria,'=2,"), "{text}");
+        assert!(
+            text.contains("Domenica,'Nduja,ingrediente,'Nduja,"),
+            "{text}"
+        );
+        for row in nutreek_domain::csv::read(&text).unwrap() {
+            for cell in row {
+                for part in cell.split([';', '\t', '\r', '\n']) {
+                    let part = part.trim_start_matches([' ', '\u{a0}', '"']);
+                    let formula = part.starts_with(['=', '+', '-', '@', '\u{ff1d}', '\u{ff0b}']);
+                    assert!(!formula, "{cell:?}");
+                }
+            }
+        }
+        let file = export::read_week(tx, alice, &text, export::MAX_TIME)?.unwrap();
+        let got = export::import_week(tx, alice, FREE, &file)?;
+        assert_eq!((got.count, got.missing_ingredients), (17, vec![]));
+        // The week of the seed has meals that the other has not.
+        let odd = |meal: &String| meal.starts_with("domenica/");
+        assert!(
+            !got.missing_meals.iter().any(odd),
+            "{:?}",
+            got.missing_meals
+        );
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// DV-210: the rows and the names of a file have an end, and so has a quantity.
+#[test]
+fn an_import_has_an_end() {
+    let (_dir, db) = seeded();
+    let read = |rows: usize, names: usize| {
+        let mut text = "day,meal,kind,name,quantity,unit\n".to_owned();
+        for i in 0..rows {
+            text += &format!("Lunedi,Lunch,ingrediente,Food {},5,g\n", i % names);
+        }
+        db.read_blocking(|c| export::read_week(c, user(1), &text, export::MAX_TIME))
+    };
+    for (rows, names, ok) in [
+        (export::MAX_ROWS, 1, true),
+        (export::MAX_ROWS + 1, 1, false),
+        (export::MAX_NAMES, export::MAX_NAMES, true),
+        (export::MAX_NAMES + 1, export::MAX_NAMES + 1, false),
+    ] {
+        let got = read(rows, names);
+        let full = matches!(got, Ok(Err(export::Unread::TooLong)));
+        assert!(
+            matches!(got, Ok(Ok(_))) == ok && full != ok,
+            "{rows} rows, {names} names"
+        );
+    }
+    // Of 60,000 bytes: SQLite would refuse to search for it.
+    let long = "é".repeat(30_000);
+    let text = format!("day,meal,kind,name,quantity,unit\nLunedi,Lunch,ingrediente,{long},5,g\n");
+    let read = |max| {
+        db.read_blocking(|c| export::read_week(c, user(1), &text, max))
+            .unwrap()
+    };
+    let file = read(export::MAX_TIME).unwrap();
+    let got = db
+        .write_blocking(|tx| export::import_week(tx, user(1), MONDAY, &file))
+        .unwrap();
+    assert_eq!((got.count, got.missing_ingredients), (0, vec![long]));
+    // One that could be searched for, when the time is over.
+    let text = "day,meal,kind,name,quantity,unit\nLunedi,Lunch,ingrediente,Rice,5,g\n";
+    let slow = db.read_blocking(|c| export::read_week(c, user(1), text, Duration::ZERO));
+    assert_eq!(slow.unwrap().unwrap_err(), export::Unread::TooSlow);
+    assert!(
+        export::MAX_TIME < Duration::from_secs(5),
+        "the wait of the next import"
+    );
+}
+
+/// The meals of a template have an end (DV-206), and one is taken from its own template only (DV-207).
+#[test]
+fn the_meals_of_a_template() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    db.write_blocking(|tx| {
+        let (a, b) = (
+            templates::create(tx, alice, "A")?,
+            templates::create(tx, alice, "B")?,
+        );
+        let first = templates::add_slot(tx, alice, a, -1, "Lunch")?;
+        assert!(matches!(
+            templates::remove_slot(tx, alice, b, first),
+            Err(Error::NotFound(_))
+        ));
+        for _ in 1..templates::MAX_SLOTS {
+            templates::add_slot(tx, alice, a, 0, "Lunch")?;
+        }
+        assert!(matches!(
+            templates::add_slot(tx, alice, a, 1, "Lunch"),
+            Err(Error::TooMany(_))
+        ));
+        templates::add_slot(tx, alice, b, 1, "Lunch")?;
+        templates::remove_slot(tx, alice, a, first)?;
+        templates::add_slot(tx, alice, a, 1, "Lunch").map(drop)
     })
     .unwrap();
 }
@@ -820,7 +1009,7 @@ fn an_import_searches_on_a_connection_that_reads() {
         .write_blocking(|tx| food(tx, alice, "Nuts", None))
         .unwrap();
     let file = db
-        .read_blocking(|c| export::read_week(c, alice, &text))
+        .read_blocking(|c| export::read_week(c, alice, &text, export::MAX_TIME))
         .unwrap()
         .unwrap();
     // One that is deleted in between is missing, and the others are added.

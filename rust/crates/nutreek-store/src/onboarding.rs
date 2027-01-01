@@ -6,7 +6,7 @@ use nutreek_domain::id::UserId;
 use nutreek_domain::profile::{self, Form};
 use nutreek_domain::text::required;
 
-use crate::{Error, Result, Write, planning, templates, users, weeks};
+use crate::{Error, Result, What, Write, planning, templates, users};
 
 /// The body and the activity. The targets stay.
 pub fn body(tx: &Write<'_>, user: UserId, form: &Form<'_>, today: Date) -> Result<()> {
@@ -32,20 +32,16 @@ pub fn template(tx: &Write<'_>, user: UserId, name: &str) -> Result<Option<i64>>
     let Some(name) = required(name, 200) else {
         return Ok(None);
     };
-    if templates::list(tx, user)?.len() >= templates::MAX {
-        return Ok(None);
+    match templates::create(tx, user, name) {
+        Err(Error::TooMany(_)) => Ok(None),
+        made => made.map(Some),
     }
-    templates::create(tx, user, name).map(Some)
 }
 
 /// Fills the current week with a template. One with meals stays as it is.
 pub fn first_week(tx: &Write<'_>, user: UserId, template: i64, today: Date) -> Result<()> {
-    match templates::own(tx, user, template) {
-        Err(Error::NotFound(_) | Error::Forbidden(_)) => return Ok(()),
-        other => other?,
-    }
-    match planning::open_empty(tx, user, today) {
-        Err(Error::NotEmpty) => Ok(()),
-        week => weeks::apply_template(tx, user, week?.id, template),
+    match planning::from_template(tx, user, today, template) {
+        Err(Error::NotFound(What::Template) | Error::NotEmpty) => Ok(()),
+        done => done.map(drop),
     }
 }

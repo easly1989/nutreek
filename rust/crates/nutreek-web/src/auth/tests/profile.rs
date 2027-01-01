@@ -127,7 +127,7 @@ async fn templates_not_without_end() {
     let mut browser = signed_in(&app).await;
     let have = count(&app, "SELECT count(*) FROM meal_templates");
     write(&app, |tx| {
-        for i in have..templates::MAX as i64 - 1 {
+        for i in have..templates::MAX - 1 {
             templates::create(tx, ada, &i.to_string())?;
         }
         Ok(())
@@ -137,7 +137,7 @@ async fn templates_not_without_end() {
         let page = browser.post("/onboarding", &form).await;
         assert_eq!(page.location, "/onboarding?step=4");
         let have = count(&app, "SELECT count(*) FROM meal_templates");
-        assert_eq!(have, templates::MAX as i64);
+        assert_eq!(have, templates::MAX);
     }
 }
 

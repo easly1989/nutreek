@@ -7,10 +7,10 @@ use super::Guard::{self, *};
 use super::Limit::*;
 use super::Needs::{self, *};
 use super::{Build, healthz, pending};
-use crate::auth::week::{food, picker, water, workout};
+use crate::auth::week::{files, food, picker, water, workout};
 use crate::auth::{
     account, ingredients, passkeys, profile, quick, recipes, recovery, second_step, security,
-    settings, shopping, sso, week, weight,
+    settings, shopping, sso, templates, week, weight,
 };
 use crate::cookies::language;
 use crate::{api, assets, auth, pwa};
@@ -177,7 +177,7 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/settings/api-tokens", &[Auth, Feature("api_access")], Always, |m| on(m, account::create_token)),
     ("POST", "/settings/api-tokens/{id}/revoke", USER, Always, |m| on(m, account::revoke_token)),
     ("POST", "/settings/delete-account", USER, Always, |m| on(m, account::delete)),
-    ("GET", "/settings/export", USER, Always, pending),
+    ("GET", "/settings/export", USER, Always, |m| on(m, files::export_user)),
     ("GET", "/settings/household", USER, Always, pending),
     ("POST", "/settings/household", USER, Always, pending),
     ("POST", "/settings/household/{id}", USER, Always, pending),
@@ -239,16 +239,16 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("GET", "/stats", USER, Always, pending),
     ("GET", "/sw.js", OPEN, Always, |m| on(m, pwa::service_worker)),
     ("POST", "/tdee/accept", &[Auth, Feature("tdee_adaptive")], Always, pending),
-    ("GET", "/templates", USER, Always, pending),
-    ("POST", "/templates", USER, Always, pending),
-    ("GET", "/templates/new", USER, Always, pending),
-    ("GET", "/templates/{id}", USER, Always, pending),
-    ("POST", "/templates/{id}", USER, Always, pending),
-    ("POST", "/templates/{id}/activate", USER, Always, pending),
-    ("POST", "/templates/{id}/days/{day}/slots/reorder", USER, Always, pending),
-    ("POST", "/templates/{id}/delete", USER, Always, pending),
-    ("POST", "/templates/{id}/slots", USER, Always, pending),
-    ("POST", "/templates/{id}/slots/{slotID}/delete", USER, Always, pending),
+    ("GET", "/templates", USER, Always, |m| on(m, templates::list)),
+    ("POST", "/templates", USER, Always, |m| on(m, templates::create)),
+    ("GET", "/templates/new", USER, Always, |m| on(m, templates::new_form)),
+    ("GET", "/templates/{id}", USER, Always, |m| on(m, templates::open)),
+    ("POST", "/templates/{id}", USER, Always, |m| on(m, templates::rename)),
+    ("POST", "/templates/{id}/activate", USER, Always, |m| on(m, templates::activate)),
+    ("POST", "/templates/{id}/days/{day}/slots/reorder", USER, Always, |m| on(m, templates::reorder)),
+    ("POST", "/templates/{id}/delete", USER, Always, |m| on(m, templates::delete)),
+    ("POST", "/templates/{id}/slots", USER, Always, |m| on(m, templates::add_slot)),
+    ("POST", "/templates/{id}/slots/{slotID}/delete", USER, Always, |m| on(m, templates::delete_slot)),
     ("POST", "/tour/dismiss", USER, Always, |m| on(m, week::dismiss_tour)),
     ("POST", "/tour/restart", USER, Always, |m| on(m, week::restart_tour)),
     ("GET", "/tu", USER, Always, |m| on(m, settings::you)),
@@ -256,13 +256,13 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/water", USER, Always, |m| on(m, water::log)),
     ("POST", "/water/delete-last", USER, Always, |m| on(m, water::delete_last)),
     ("GET", "/week/add", USER, Always, |m| on(m, week::add_chooser)),
-    ("POST", "/week/apply-template", USER, Always, pending),
-    ("POST", "/week/copy-previous", USER, Always, pending),
-    ("POST", "/week/generate", &[Auth, Feature("auto_plan")], Always, pending),
+    ("POST", "/week/apply-template", USER, Always, |m| on(m, week::apply_template)),
+    ("POST", "/week/copy-previous", USER, Always, |m| on(m, week::copy_previous)),
+    ("POST", "/week/generate", &[Auth, Feature("auto_plan")], Always, |m| on(m, week::generate)),
     ("GET", "/week/meal", USER, Always, |m| on(m, week::meal_form)),
     ("GET", "/week/reminder", USER, Always, |m| on(m, week::reminder_form)),
-    ("POST", "/week/reset", USER, Always, pending),
+    ("POST", "/week/reset", USER, Always, |m| on(m, week::reset)),
     ("GET", "/week/workout", USER, Always, |m| on(m, workout::add_form)),
-    ("GET", "/week/{start}/export", USER, Always, pending),
-    ("POST", "/week/{start}/import", USER, Always, pending),
+    ("GET", "/week/{start}/export", USER, Always, |m| on(m, files::export_week)),
+    ("POST", "/week/{start}/import", USER, Always, |m| on(m, files::import_week)),
 ];

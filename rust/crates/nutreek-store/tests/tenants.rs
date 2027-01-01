@@ -341,10 +341,10 @@ fn writes() -> Vec<(&'static str, Call<()>)> {
         stores::save_link => |tx, u, t, me| stores::save_link(tx, u, me.ingredient, t.shop, &product());
         stores::set_price => |tx, u, t, _| stores::set_price(tx, u, t.shop, "p1", None, false);
         templates::rename => |tx, u, t, _| templates::rename(tx, u, t.template, "X");
-        templates::delete => |tx, u, t, _| templates::delete(tx, u, t.template);
+        templates::delete => |tx, u, t, _| templates::delete(tx, u, t.template).map(drop);
         templates::set_active => |tx, u, t, _| templates::set_active(tx, u, t.template);
         templates::add_slot => |tx, u, t, _| templates::add_slot(tx, u, t.template, 0, "X").map(drop);
-        templates::remove_slot => |tx, u, t, _| templates::remove_slot(tx, u, t.slot);
+        templates::remove_slot => |tx, u, t, _| templates::remove_slot(tx, u, t.template, t.slot);
         templates::reorder_slots => |tx, u, t, _| templates::reorder_slots(tx, u, t.template, -1, &[t.slot]);
         weeks::set_source => |tx, u, t, me| weeks::set_source(tx, u, t.week, me.plan);
         weeks::set_source => |tx, u, t, me| weeks::set_source(tx, u, me.week, t.plan);

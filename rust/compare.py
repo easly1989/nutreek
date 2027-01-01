@@ -20,7 +20,8 @@ sign-in with its settings, the passkeys, made by rust/authenticator.py, the link
 sign-in with a provider, rust/provider.py, which both apps ask. So must the You page, the index of Settings, its
 sections, their switches and the meal times, and the food of the meals: what is added, searched for, changed,
 moved, replaced and removed; and the shopping list, with the state of its rows and what is added to it by hand; and the library of ingredients
-and the recipes; and the profile, the weigh-ins and the setup of an account. Go asks an OpenFoodFacts that is here.
+and the recipes; and the profile, the weigh-ins and the setup of an account; and the templates, what fills a week
+and its files. Go asks an OpenFoodFacts that is here.
 Each app has a mail server here that keeps what it gets: the mails must be the same too. /healthz and
 /static must answer the same, and the file the Rust app read must not change. Exit status 1 on any
 difference.
@@ -412,6 +413,7 @@ class Visitor:
     def __init__(self, base, ip, cookies=()):
         self.base, self.ip, self.cookies = base, ip, dict(cookies)
         self.trigger = None  # the HX-Trigger of the last answer
+        self.disposition = None  # and its Content-Disposition
         self.opener = urllib.request.build_opener(NoRedirect, OneWriteHandler)
 
     def ask(self, path, form=None, body=None, **headers):
@@ -429,6 +431,7 @@ class Visitor:
                 for name, morsel in http.cookies.SimpleCookie(line).items():
                     self.cookies[name] = morsel.value
             self.trigger = r.headers.get("HX-Trigger")
+            self.disposition = r.headers.get("Content-Disposition")
             location = r.headers.get("Location") or r.headers.get("HX-Redirect")
             return r.status, location or r.headers.get("Content-Type"), b"" if location else r.read()
 
@@ -551,6 +554,11 @@ def differences(path, go, rust, images, tokens=True):
         # What is under a row is over the layers of its swipe (DV-169).
         text = text.replace('class="relative flex flex-wrap items-center gap-2 px-4 py-2.5 bg-warn-bg', 'class="flex flex-wrap items-center gap-2 px-4 py-2.5 bg-warn-bg')
         text = text.replace('<details data-similar class="relative ', '<details data-similar class="')
+        # On a phone the menus of the week and of a template are not past the edge (DV-213).
+        text = re.sub(r'<div class="relative max-sm:w-full (flex flex-wrap items-center gap-2">\s*<div id="week-nav")', r'<div class="\1', text)
+        text = re.sub(r'<div class="sm:(relative">\s*<button [^>]*data-popover="(?:week-menu|template-actions)")', r'<div class="\1', text)
+        text = text.replace('<div class="relative max-sm:w-full flex items-center', '<div class="flex items-center')
+        text = text.replace('hidden absolute left-0 sm:left-auto sm:right-0 top-full mt-1 w-52', 'hidden absolute right-0 top-full mt-1 w-52')
         text = re.sub(r"nutreek_[0-9a-f]{64}", "nutreek_new", text)
         text = re.sub(APP_KEY, "app key", text)
         # The link, in the forms of the page and of the language. DV-71: the app in Rust shows it at /reset.
@@ -723,7 +731,7 @@ SIGN_INS = {  # the parts whose apps have more ways to sign in: their name in wh
     "new-accounts": (", accounts from the provider", NEW_ACCOUNTS),
 }
 PHASES = (*DATASETS, *SIGN_INS, "pages", "account", "owner", "signed-out", "household", "food", "workout",
-          "shopping", "ingredients", "recipes", "profile")
+          "shopping", "ingredients", "recipes", "profile", "templates")
 # Balanced on the time each part takes; the first job does the other checks of CI too.
 SHARDS = {
     "1": ("plain", "varied", "pages", "owner", "signed-out", "household", "new-accounts", "workout"),
@@ -731,6 +739,7 @@ SHARDS = {
     "3": ("food",),
     "4": ("sign-ins", "shopping"),
     "5": ("ingredients", "recipes", "profile"),
+    "6": ("templates",),
 }
 # Tokens for the first account, a coach whose page never sleeps. It is the owner too.
 TOKENS = """
@@ -919,6 +928,43 @@ INSERT INTO weight_logs (id, user_id, measured_at, weight_kg) VALUES (9500, 9401
 INSERT INTO meal_templates (id, user_id, name, is_active) VALUES
     (9400, 9400, 'Giorni <&>', 1), (9401, 9401, 'Di Leo', 1), (9402, 9400, 'Altro', 0);
 INSERT INTO meal_template_slots (template_id, day_of_week, name) VALUES (9400, -1, 'Pranzo <b>'), (9401, -1, 'Pasto di Leo');
+"""
+
+
+# What `template_steps` adds, with the password of the first: who has a target, a nutrition plan, two templates (one in
+# use), meal times, a draft and foods whose names are formulas (9600), another with a target, a template and a week of
+# its own (9601), and one with nothing (9602).
+TEMPLATES = """
+INSERT INTO users (id, email, password_hash, display_name, onboarding_completed_at, target_kcal, target_protein,
+    target_carbs, target_fat) SELECT 9600, 'planner@example.com', password_hash, 'Mara <&>', '2026-01-01 10:00:00',
+    2000, 120, 220, 65 FROM users WHERE id = {0};
+INSERT INTO users (id, email, password_hash, display_name, onboarding_completed_at, target_kcal)
+    SELECT 9601, 'other-planner@example.com', password_hash, 'Theo', '2026-01-01 10:00:00', 1900 FROM users WHERE id = {0};
+INSERT INTO users (id, email, password_hash, display_name, onboarding_completed_at)
+    SELECT 9602, 'no-planner@example.com', password_hash, 'Ugo', '2026-01-01 10:00:00' FROM users WHERE id = {0};
+INSERT INTO meal_time_defaults (user_id, name, start_time, end_time) VALUES
+    (9600, 'Pranzo', '12:30', '13:15'), (9600, 'Colazione <b>', '07:30', NULL);
+INSERT INTO meal_templates (id, user_id, name, is_active, created_at) VALUES
+    (9600, 9600, 'Settimana <b>"&''', 1, '2026-01-01 10:00:00'), (9602, 9600, 'Vuoto', 0, '2026-01-02 10:00:00'),
+    (9601, 9601, 'Di Theo', 1, '2026-01-01 10:00:00');
+INSERT INTO meal_template_slots (id, template_id, day_of_week, name, sort_order) VALUES
+    (9600, 9600, -1, 'Pranzo', 1), (9601, 9600, -1, 'colazione <B>', 0), (9602, 9600, 5, 'Brunch "x"', 0),
+    (9610, 9601, -1, 'Pasto di Theo', 0), (9611, 9601, -1, 'Cena di Theo', 1);
+INSERT INTO ingredients (id, source, name, unit, kcal_per_100, protein_per_100, carbs_per_100, fat_per_100, created_by,
+    unit_weight_g) VALUES (9600, 'local', 'Qzavena', 'g', 380, 13, 60, 7, 9600, NULL), (9601, 'local', '=2+3', 'g', 10, 1, 1, 0, 9600, NULL),
+    (9602, 'local', 'Qzuovo', 'g', 143, 12.6, 0.7, 9.5, 9600, 60), (9603, 'local', 'Qzlatte, "intero"', 'ml', 64, 3.3, 4.8, 3.6, 9600, NULL);
+INSERT INTO recipes (id, user_id, name, servings, is_public, is_draft) VALUES
+    (9600, 9600, 'Qz ricetta', 2, 0, 0), (9601, 9600, 'Qz bozza', 1, 0, 1);
+INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity) VALUES (9600, 9600, 120), (9600, 9603, 200);
+INSERT INTO nutritionist_plans (id, user_id, name, is_active) VALUES (9600, 9600, 'Piano di Mara', 1);
+INSERT INTO nutritionist_meal_types (id, plan_id, name, sort_order) VALUES (9600, 9600, 'Colazione <b>', 0), (9601, 9600, 'Pranzo', 1);
+INSERT INTO nutritionist_meal_variations (id, meal_type_id, name, sort_order) VALUES (9600, 9600, 'A', 0), (9601, 9600, 'B', 1),
+    (9602, 9601, 'A', 0), (9603, 9601, 'B', 1), (9604, 9601, 'C', 2);
+INSERT INTO nutritionist_meal_items (variation_id, ingredient_id, recipe_id, quantity, quantity_unit) VALUES (9600, 9600, NULL, 90, 'g'),
+    (9601, 9602, NULL, 3, 'pz'), (9602, NULL, 9600, 2, 'g'), (9603, 9600, NULL, 200, 'g'), (9604, 9603, NULL, 500, 'ml');
+INSERT INTO weekly_plans (id, user_id, week_start) VALUES (9600, 9601, '2003-06-02');
+INSERT INTO meals (id, weekly_plan_id, day_of_week, name) VALUES (9600, 9600, 0, 'Pranzo di Theo');
+INSERT INTO meal_items (meal_id, ingredient_id, quantity) VALUES (9600, 9600, 70);
 """
 
 
@@ -3301,6 +3347,307 @@ def profile_steps(login, today, lang):
     yield ends
 
 
+def template_steps(login, lang):
+    """The templates, what fills and empties a week, and the files that leave and come back."""
+    password = login[2]
+    mara, theo, ugo = "planner@example.com", "other-planner@example.com", "no-planner@example.com"
+    free = itertools.count()
+
+    def in_weeks(ask):
+        """`ask` with the first Monday of six weeks that no other step uses."""
+        on = dt.date(2003, 9, 1) + dt.timedelta(weeks=6 * next(free) + (520 if lang == "en" else 0))
+        return lambda v: ask(v, on)
+
+    def step(name, want, ask, email=mara, **differs):
+        out = f"templates: {name}", want, lambda v: ask(enter(v, email, password))
+        for what, how in differs.items():
+            setattr(out[2], what, how)
+        return out
+
+    def then(v, *answers):
+        """Each answer, with the page it goes to."""
+        out = []
+        for answer in answers:
+            out += [answer] + ([v.ask(answer[1])] if answer[1] and answer[1].startswith("/") and "piano" not in answer[1] else [])
+        return all_of((*out, answers[-1]))
+
+    pages = lambda *paths: lambda v: all_of(v.ask(path) for path in paths)
+    long, longer = "è" * 200, "è" * 201
+    odd = " Mia <b>&\"' "
+
+    # --- the pages.
+    yield step("the list", 303, pages("/templates"))
+    yield step("a new one", 200, pages("/templates/new", "/templates/new/"))
+    yield step("the pages", 200, pages("/templates/9600", "/templates/9600/", "/templates/9602"))
+    for bad in ("999999", "0", "-1", "x", "1.5", "99999999999999999999"):
+        yield step(f"the template {bad}", 404, lambda v, bad=bad: not_found(v.ask(f"/templates/{bad}")))
+        yield step(f"changes of the template {bad}", 404, lambda v, bad=bad: all_of(not_found(send(v, f"/templates/{bad}{path}", form)) for path, form in {
+            "": {"name": "x"}, "/activate": {}, "/delete": {}, "/slots": {"day_of_week": "1", "slot_name": "x"}}.items()))
+
+    def with_one(ask):
+        """`ask` with the address of a new template, deleted at the end: the order of two made in one second is by chance."""
+        def run(v):
+            at = send(v, "/templates", {"name": "Prova"})[1]
+            answer = ask(v, at)
+            send(v, f"{at}/delete", {})
+            return answer
+        return run
+
+    def slots(v, at):
+        return re.findall(r'data-id="(\d+)"', v.ask(at)[2].decode())
+
+    yield step("no name, and a long one", 422, lambda v: all_of(
+        send(v, "/templates", form) for form in ({}, {"name": "  "}, {"name": longer}, {"name": f"<b>{longer}"})))
+    for name in (odd, long):
+        def made(v, name=name):
+            answer = then(v, send(v, "/templates", {"name": name}))
+            send(v, f"{answer[1]}/delete", {})
+            return answer
+        yield step("made", 303, made)
+
+    def renamed(v, at):
+        return then(v, *(send(v, at, form) for form in ({}, {"name": " "}, {"name": longer}, {"name": odd}, {"name": long})), v.ask(at))
+
+    yield step("renamed", 200, with_one(renamed))
+
+    def with_slots(v, at):
+        add = lambda day, name: send(v, f"{at}/slots", {"day_of_week": day, "slot_name": name})
+        wrong = [add(*form) for form in (("7", "x"), ("-2", "x"), ("", "x"), ("x", "x"), ("1.5", "x"), ("1", ""), ("1", "  "), ("2", longer), ("-1", ""))]
+        right = [add(*form) for form in (("-1", "PRANZO"), ("-1", odd), (" 6 ", long), ("0", "Uno"), ("+0", "Due"))]
+        return then(v, send(v, f"{at}/slots", {}), *wrong, *right)
+
+    yield step("meals", 303, with_one(with_slots))
+
+    def without_a_slot(v, at):
+        for name in "ABC":
+            send(v, f"{at}/slots", {"day_of_week": "-1", "slot_name": name})
+        first, second, _ = slots(v, at)
+        return then(v, *(send(v, f"{at}/slots/{slot}/delete", {}) for slot in (first, first, "999999")),
+                    send(v, f"{at}/slots/{second}/delete", {}))
+
+    yield step("meals taken away", 303, with_one(without_a_slot))
+    yield step("a meal that is no number", 404, lambda v: not_found(send(v, "/templates/9600/slots/x/delete", {})))
+
+    def ordered(v, at):
+        for day, name in (("-1", "A"), ("-1", "B"), ("-1", "C"), ("3", "D")):
+            send(v, f"{at}/slots", {"day_of_week": day, "slot_name": name})
+        a, b, c, d = slots(v, at)
+        ids = lambda *rows: {"ids": ",".join(rows)}
+        order = lambda day, form, **headers: send(v, f"{at}/days/{day}/slots/reorder", form, **headers)
+        refused = [order("-1", form) for form in ({}, ids(), ids(","), ids("x"), ids(a, b), ids(a, b, b), ids(a, b, c, d), ids(a, b, c, "9610"))]
+        refused += [order(day, ids(a, b, c)) for day in ("7", "-2", "x", "3")]
+        return all_of((*refused, order("-1", ids(c, a, b), **{"HX-Request": "true"}), v.ask(at), order("-1", ids(b, " " + c, a)),
+                       order("3", ids(d)), v.ask(at)))
+
+    yield step("meals in another order", 200, with_one(ordered))
+
+    def activated(v, at):
+        out = [send(v, f"{at}/activate", form) for form in ({}, *({"next": to} for to in ("//x.example", "https://x.example", "/\\x.example", "/\t/x.example")))]
+        out += [v.ask(at), send(v, "/templates/9602/activate", {"next": at}), v.ask(at), send(v, "/templates/9600/activate", {"next": "/templates/new?a=b"})]
+        return all_of((*out, v.ask("/templates/9600"), out[0]))
+
+    yield step("one in use at a time", 303, with_one(activated))
+
+    def deleted(v, at):
+        send(v, f"{at}/slots", {"day_of_week": "-1", "slot_name": "A"})
+        return all_of((send(v, f"{at}/delete", {}), v.ask("/templates/new"), not_found(v.ask(at)), not_found(send(v, f"{at}/delete", {}))))
+
+    yield step("deleted", 404, with_one(deleted))
+
+    # --- of another. Go says 403 (DV-205).
+    week = "/?start=2003-06-02"
+    theirs = {"id": "9601", "user_id": "9601", "email": theo, "template_id": "9601", "start": "2003-06-02"}
+
+    def of_another(ask):
+        """What of another account shows is the same before and after."""
+        def run(v):
+            other = beside(v, theo, password)
+            shown = lambda: [other.ask(page) for page in ("/templates/9601", week)]
+            before, answer, after = shown(), ask(v), shown()
+            if [page[0] for page in before] != [200, 200] or any(
+                    differences("a template of another", a, b, False) for a, b in zip(before, after)):
+                fail("the data of another account changed")
+            return answer
+        return run
+
+    def hidden(go, language):
+        if go[0] != 403:
+            fail(f"Go answers {go[0]}, not 403")
+        return 404, None, b""
+
+    yield step("the page of another", 404, lambda v: not_found(v.ask("/templates/9601")), go_fix=hidden)
+    for path, form in {"": {"name": "Mio"}, "/activate": {"next": "/"}, "/delete": {}, "/slots": {"day_of_week": "0", "slot_name": "Mio"},
+                       "/days/-1/slots/reorder": {"ids": "9611,9610"}}.items():
+        yield step(f"{path or 'a name'} of another", 404, of_another(
+            lambda v, path=path, form=form: not_found(send(v, f"/templates/9601{path}", {**theirs, **form}))), go_fix=hidden)
+    for template in ("9600", "9601"):
+        yield step(f"a meal of another, in {template}", 404, of_another(
+            lambda v, template=template: not_found(send(v, f"/templates/{template}/slots/9610/delete", theirs))))
+
+    # --- a week filled and emptied.
+    def week_steps_of(path):
+        return lambda v, form, headers=(), at="": send(v, f"/week/{path}{at}", form, **dict(headers))
+
+    apply, copy, fill, reset = map(week_steps_of, ("apply-template", "copy-previous", "generate", "reset"))
+    queued, htmx = {"X-Week-Queue": "1"}, {"HX-Request": "true"}
+
+    def applied(v, on):
+        form = {"start": str(on)}
+        wrong = [apply(v, {**form, **more}) for more in ({}, *({"template_id": t} for t in ("x", "0", "-1", "", "999999", "9601")))]
+        wrong += [apply(v, form, queued), apply(v, form, htmx)]
+        by_query = apply(v, {"start": "x", "template_id": "9600"}, at=f"?start={on + dt.timedelta(days=10)}")
+        return then(v, *wrong, apply(v, {**form, "template_id": "9600"}), apply(v, {**form, "template_id": "9600"}),
+                    apply(v, {**form, "template_id": "9600"}, queued), by_query)
+
+    yield step("a template for a week", 303, in_weeks(applied))
+    yield step("a template without meals", 303, in_weeks(lambda v, on: then(
+        v, *(apply(v, {"start": str(on), "template_id": "9602"}) for _ in range(2)))))
+    yield step("a week with the template of another", 303, of_another(lambda v: then(v, apply(v, theirs))))
+
+    def copied(v, on):
+        on += dt.timedelta(weeks=2)
+        this, after = {"start": str(on)}, {"start": str(on + dt.timedelta(days=9))}  # a Wednesday
+        fill(v, this)
+        return then(v, copy(v, this), copy(v, after), copy(v, after), copy(v, after, queued), copy(v, after, htmx),
+                    copy(v, {"start": str(on + dt.timedelta(weeks=-1))}), copy(v, {"start": str(on + dt.timedelta(weeks=-1))}, queued))
+
+    yield step("the week before", 422, in_weeks(copied))
+
+    def filled(v, on):
+        on = {"start": str(on)}
+        return then(v, fill(v, on), fill(v, on), fill(v, on, queued), fill(v, on, htmx), v.ask(f"/?start={on['start']}&day={on['start']}"))
+
+    yield step("a week from the plan", 200, in_weeks(filled))
+    for name, email in {"a target": ugo, "a plan": theo}.items():
+        yield step(f"a week without {name}", 422, in_weeks(lambda v, on: then(
+            v, *(fill(v, {"start": str(on)}, headers) for headers in ({}, htmx, queued)))), email)
+
+    def emptied(v, on):
+        on = {"start": str(on)}
+        fill(v, on)
+        return then(v, reset(v, on), reset(v, on), reset(v, {}, at=f"?start={on['start']}"), reset(v, on, queued))
+
+    yield step("a week emptied", 303, in_weeks(emptied))
+    for name, ask in {"copied": copy, "filled": fill, "emptied": reset}.items():
+        yield step(f"a week {name}, that names another account", 303, of_another(lambda v, ask=ask: then(v, ask(v, theirs))))
+
+    # --- the files.
+    def file(v, path):
+        """A download byte for byte, with its name."""
+        status, kind, body = v.ask(path)
+        return status, f"{kind} {v.disposition}", json.dumps(body.decode()).replace("<", "\\u003c").encode()
+
+    def upload(v, on, text, name="a.csv", field="csv_file"):
+        text = text if isinstance(text, bytes) else text.encode()
+        head = f'--x\r\nContent-Disposition: form-data; name="csrf_token"\r\n\r\n{v.token()}\r\n--x\r\n' \
+               f'Content-Disposition: form-data; name="{field}"; filename="{name}"\r\nContent-Type: text/csv\r\n\r\n'
+        return v.ask(f"/week/{on}/import", body=head.encode() + text + b"\r\n--x--\r\n", **{
+            "Content-Type": "multipart/form-data; boundary=x"})
+
+    def meal(v, on, name, *rows):
+        """A meal of the Tuesday of a week, with foods; for who has no other there."""
+        send(v, f"/meals?start={on}", {"day_of_week": "1", "name": name})
+        page = v.ask(f"/?start={on}&day={on + dt.timedelta(days=1)}")[2].decode()
+        new = max(map(int, re.findall(r'<article [^>]*data-id="(\d+)"', page)))
+        for food, quantity, unit in rows:
+            send(v, f"/meals/{new}/items?start={on}", {"kind": "ingredient", "ref_id": food, "quantity": quantity, "unit": unit})
+
+    def exported(v, on):
+        fill(v, {"start": str(on)})
+        meal(v, on, 'Merenda, "x"', ("9603", "12,345", "ml"), ("9602", "2", "pz"))
+        return all_of((file(v, f"/week/{on}/export"), file(v, f"/week/{on + dt.timedelta(days=3)}/export"), file(v, f"/week/{on}/export/"),
+                       file(v, f"/week/{on + dt.timedelta(weeks=1)}/export")))
+
+    yield step("a week as a file", 200, in_weeks(exported))
+    yield step("the week of a day that is none", 400, lambda v: all_of(v.ask(f"/week/{day}/export") for day in ("x", "2026-02-30", "2026-2-3", "20260203")))
+
+    def formulas(v, on):
+        meal(v, on, "@SUM(1)", ("9601", "5", "g"))
+        return file(v, f"/week/{on}/export")
+
+    def as_text(go, _):  # DV-208
+        old, new = b"Martedi,@SUM(1),ingrediente,=2+3,", b"Martedi,'@SUM(1),ingrediente,'=2+3,"
+        if old not in go[2]:
+            fail("Go does not write the formulas")
+        return *go[:2], go[2].replace(old, new)
+
+    yield step("names that are formulas", 200, in_weeks(formulas), go_fix=as_text)
+
+    def came_back(v, on):
+        """The file of a week, into the next one with the same meals."""
+        for monday in (on, on + dt.timedelta(weeks=1)):
+            for name in ("@SUM(1)", "Merenda", "'Nduja", "Pasta; =1", "Pasta;'=1"):
+                meal(v, monday, name, *([("9601", "5", "g"), ("9602", "2", "pz"), ("9603", "1,5", "ml")] if monday == on else []))
+        text = v.ask(f"/week/{on}/export")[2]
+        to = on + dt.timedelta(weeks=1)
+        return then(v, upload(v, to, text), v.ask(f"/?start={to}&day={to + dt.timedelta(days=1)}"))
+
+    yield step("a file that comes back", 200, in_weeks(came_back))
+
+    head = "giorno,pasto,tipo,nome,quantita,unita\n"
+
+    def imported(v, on):
+        apply(v, {"start": str(on), "template_id": "9600"})
+        send(v, f"/reminders?start={on}", {"day_of_week": "0", "name": "Pillola", "start_time": "08:00"})
+        row = lambda *cells: ",".join(cells) + "\n"
+        rows = row("lunedi", "PRANZO", "ingrediente", "qzAVENA", '"12,5"', "g") + row(" SABATO ", " pranzo ", " ingrediente ", " Qzuovo ", " 2 ", "pz")
+        texts = [
+            head + rows, head + row("Lunedi", "Pranzo", "ingrediente", "Qzavena", "1", "g"),
+            (head + rows).replace("\n", "\r\n"), head, "", "x", head + "\n\n" + row("Domenica", "Pranzo", "ingrediente", '"Qzlatte, ""intero"""', "3", "ml"),
+            head + "".join(row("Lunedi", meal, kind, name, quantity, "g") for meal, kind, name, quantity in (
+                ("Cena <b>", "ingrediente", "Qzavena", "5"), ("Cena <b>", "ingrediente", "Qzavena", "5"), ("Pillola", "ingrediente", "Qzavena", "5"),
+                ("Pranzo", "ingrediente", "Niente <&>", "5"), ("Pranzo", "ingrediente", "Qzav", "5"), ("Pranzo", "ricetta", "Qz ricetta", "1"),
+                ("Pranzo", "ingrediente", "", "5"), ("", "ingrediente", "Qzavena", "5"), ("Pranzo", "ingrediente", "Qzavena", "0"),
+                ("Pranzo", "ingrediente", "Qzavena", "-1"), ("Pranzo", "ingrediente", "Qzavena", "NaN"), ("Pranzo", "ingrediente", "Qzavena", "x"))),
+            head + row("Someday", "Pranzo", "ingrediente", "Qzavena", "5", "g"), "a,b\n1,2\n",
+            head + row("Lunedi", "Pranzo", "ingrediente", "Qzuovo", "5", "kg"), head + row("Lunedi", "Pranzo", "ingrediente", "Qzavena", "5", "pz"),
+            head + "a,b\n", head + 'a"b,c,d,e,f,g\n', head + '"a', (head + row("Lunedi", "Pranzo", "ingrediente", "Caffè", "5", "g")).encode("latin-1"),
+        ]
+        out = [upload(v, on, text) for text in texts]
+        out += [upload(v, on + dt.timedelta(days=2), head + rows), upload(v, on + dt.timedelta(weeks=1), head + rows)]
+        return all_of((then(v, *out), v.ask(f"/?start={on}"), out[-1]))
+
+    yield step("files to import", 303, in_weeks(imported))
+    yield step("no file to import", 303, in_weeks(lambda v, on: then(
+        v, upload(v, on, "", ""), upload(v, on, head, field="other"))))
+    yield step("an import for a day that is none", 400, lambda v: all_of(upload(v, day, head) for day in ("x", "2026-02-30")))
+    yield step("an import that names another account", 303, of_another(lambda v: then(v, upload(
+        v, "2003-06-02", head + "Lunedi,Pranzo di Theo,ingrediente,Qzavena,5,g\n"))))
+    # Go says that the file is too large.
+    yield step("an import that is no upload", 303, lambda v: then(v, send(v, "/week/2003-06-02/import", {"csv_file": head})),
+               go_says=("week.flash.file_too_large", "week.flash.select_csv"))
+
+    def mine(v):
+        status, kind, body = file(v, "/settings/export")
+        text, times = re.subn(r'(\\"exported_at\\":\\")\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ', r"\1now", body.decode())
+        if times != 1:
+            fail("no time in the data of the account")
+        return status, kind, text.encode()
+
+    def own_recipes(go, _):  # DV-209
+        data, end = json.loads(go[2]), "]}\n"
+        start = data.index('"recipes":[') + len('"recipes":[')
+        recipes = json.loads(f"[{data[start:-len(end)]}]")
+        if all(r["UserID"] == 9600 for r in recipes) or any(r["IsDraft"] for r in recipes):
+            fail("Go gives the recipes of the user only, or a draft")
+        [own] = [r for r in recipes if r["UserID"] == 9600]
+        draft = {**own, "ID": 9601, "Name": "Qz bozza", "Servings": 1, "IsDraft": True}
+        text = data[:start] + ",".join(json.dumps(r, separators=(",", ":")) for r in (draft, own)) + end
+        return *go[:2], json.dumps(text).replace("<", "\\u003c").encode()
+
+    yield step("the data of an account", 200, mine, go_fix=own_recipes)
+
+    # --- one that made a week. Go answers 500 (DV-05).
+    def in_use(go, language):
+        if go[0] != 500:
+            fail(f"Go answers {go[0]}, not 500")
+        return 303, "/templates/9600", b""
+
+    yield step("one that made a week is deleted", 303, lambda v: (lambda answer: (*answer[:2], b"") if answer[0] == 500 else answer)(
+        send(v, "/templates/9600/delete", {})), go_fix=in_use)
+    yield step("it stays", 200, lambda v: (v.ask("/tu"), v.ask("/templates/9600"))[-1])
+
+
 def signed_out_steps(login, broken):
     """(name, status, what a visitor asks last) for the forms. Each has a visitor of its own."""
     _, email, password = login
@@ -4203,6 +4550,7 @@ def compare_server(today, work, args, phases):
     db.executescript(INGREDIENTS.format(login[0]))
     db.executescript(RECIPES.format(login[0]))
     db.executescript(PROFILE.format(login[0], today))
+    db.executescript(TEMPLATES.format(login[0]))
     db.commit()
     db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     db.execute("PRAGMA journal_mode = DELETE")
@@ -4220,6 +4568,7 @@ def compare_server(today, work, args, phases):
         "ingredients": lambda lang: ingredient_steps(login, lang),
         "recipes": lambda lang: recipe_steps(login, lang),
         "profile": lambda lang: profile_steps(login, today, lang),
+        "templates": lambda lang: template_steps(login, lang),
     }
     bad = count = 0
     for phase in phases:

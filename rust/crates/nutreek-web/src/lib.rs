@@ -85,6 +85,10 @@ struct App {
     passwords: passwords::Passwords,
     /// The mails, and the checks of the mail server, that go on after an answer: 8 at once.
     mails: Arc<Semaphore>,
+    /// The imports of a week: one at once.
+    imports: Arc<Semaphore>,
+    /// Who has one under way.
+    importing: auth::week::files::Importing,
     /// The items the queue of the shopping list has added.
     added: auth::shopping::Added,
 }
@@ -131,6 +135,8 @@ impl App {
             keys: session::Keys::new(settings.session_key.as_deref()),
             passwords: passwords::Passwords::new(),
             mails: Arc::new(Semaphore::new(8)),
+            imports: Arc::new(Semaphore::new(1)),
+            importing: Default::default(),
             added: Default::default(),
             settings,
         }

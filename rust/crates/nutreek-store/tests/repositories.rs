@@ -506,10 +506,7 @@ fn weeks_are_filled_copied_and_cleared() {
             ["Breakfast@07:30-", "Lunch@13:00-", "Snack@-"]
         );
         // OQ-29: a template that made a week is not deleted.
-        assert!(matches!(
-            templates::delete(tx, alice, usual),
-            Err(Error::Constraint(Constraint::ForeignKey, _))
-        ));
+        assert!(!templates::delete(tx, alice, usual)?);
 
         weeks::add_meals(
             tx,

@@ -38,8 +38,10 @@
   "templates.edit.save_name": "Salva nome",
   "templates.error.name_required": "Nome obbligatorio.",
   "templates.error.name_too_long": "Nome troppo lungo (max {{.Max}} caratteri).",
+  "templates.error.too_many": "Hai troppi template (max {{.Max}}): eliminane uno prima.",
   "templates.error.day": "Giorno non valido.",
   "templates.error.meal_name_required": "Nome del pasto obbligatorio.",
+  "templates.error.too_many_meals": "Il template ha troppi pasti (max {{.Max}}).",
   "templates.error.forbidden": "operazione non consentita",
   "templates.error.slot_not_found": "slot non trovata",
   "templates.error.day_of_week": "day_of_week invalido",
@@ -48,5 +50,6 @@
   "templates.flash.created": "Template creato.",
   "templates.flash.renamed": "Template rinominato.",
   "templates.flash.activated": "Template attivato.",
+  "templates.flash.in_use": "Alcune tue settimane nascono da questo template: non si può eliminare.",
   "templates.flash.deleted": "Template eliminato."
 }
