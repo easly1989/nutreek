@@ -154,6 +154,33 @@ async fn templates_and_meals_have_an_end() {
     assert_eq!(state(&app), before);
 }
 
+/// Each meal has its two buttons, and the one that would leave the list is off (DV-214).
+#[tokio::test]
+async fn reordering_has_buttons() {
+    let (_dir, app, ada) = site(Settings::default());
+    let mut browser = signed_in(&app).await;
+    let (id, _) = template(&app, ada, "Mine");
+    write(&app, |tx| templates::add_slot(tx, ada, id, -1, "Dinner"));
+    let page = browser.get(&format!("/templates/{id}")).await.body;
+    let buttons: Vec<(bool, bool)> = page
+        .split("<button type=\"button\" data-move=\"")
+        .skip(1)
+        .map(|b| {
+            let tag = b.split_once('>').unwrap().0;
+            (
+                tag.starts_with("up"),
+                tag.contains("aria-disabled=\"true\""),
+            )
+        })
+        .collect();
+    assert_eq!(
+        buttons,
+        [(true, true), (false, false), (true, false), (false, true)]
+    );
+    assert!(page.contains("aria-label=\"Move Lunch down\""));
+    assert!(page.contains("data-move-status"));
+}
+
 /// A form without its day must not touch the week of today (DV-212).
 #[tokio::test]
 async fn a_form_not_read_whole() {

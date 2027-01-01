@@ -204,6 +204,15 @@
   .skip-row:has(.skip-chip input:checked) .field { @apply opacity-50; }
   .hh-chip { @apply inline-flex items-center gap-1.5 h-6 px-2 rounded-full text-[12.5px] font-bold tabular-nums text-text whitespace-nowrap; background: color-mix(in srgb, var(--hh-c, var(--accent)) 16%, var(--surface)); }
   .hh-fill { @apply block h-full rounded-full; background: var(--hh-c, var(--accent)); }
+  /* A long name without spaces must not run under the buttons of its row. */
+  [data-sortable="slots"] [data-name] {
+    overflow-wrap: anywhere;
+  }
+
+  .icon-action[aria-disabled="true"] {
+    @apply opacity-30 cursor-default;
+  }
+
   .icon-action {
     @apply w-8 h-8 grid place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-text transition-colors;
   }

@@ -767,6 +767,19 @@ async function templates(page, view, mode, own, empty) {
     const after = await order();
     await open(page, own);
     if (after === before || after !== (await order())) throw new Error("a meal that was dragged is not in its place");
+
+    // By its button too: one place down, said aloud, and kept (DV-214).
+    const [first, second, ...rest] = after.split(",");
+    const down = meals.first().locator('[data-move="down"]');
+    await Promise.all([page.waitForResponse((r) => r.url().endsWith("/reorder") && r.status() === 204), down.click()]);
+    const moved = [second, first, ...rest].join();
+    const ends = await meals.evaluateAll((rows) => rows.map((row) => [...row.querySelectorAll("[data-move]")].map((b) => (b.getAttribute("aria-disabled") === "true" ? 1 : 0)).join("")));
+    const wanted = ends.map((_, i) => `${i === 0 ? 1 : 0}${i === ends.length - 1 ? 1 : 0}`);
+    if (ends.join() !== wanted.join()) throw new Error(`the buttons at the ends are not off: ${ends}`);
+    const words = await page.locator("[data-move-status]").textContent();
+    if (!words.endsWith(`, 2/${ends.length}`)) throw new Error(`the new place is not said: ${words}`);
+    await open(page, own);
+    if ((await order()) !== moved) throw new Error("a meal moved by its button is not in its place");
   }
 
   await open(page, empty);
