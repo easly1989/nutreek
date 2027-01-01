@@ -48,7 +48,10 @@
               {% for m in g.meals %}
                 <div class="flex items-center gap-2 min-h-[42px] pl-2.5 pr-2 bg-surface" data-id="{{ m.slot.id }}">
                   <span data-grip class="w-6 h-8 grid place-items-center text-muted cursor-grab touch-none" title="{{ f.t("templates.edit.drag") }}" aria-hidden="true">{% call ui::icon_sm("i-grip") %}{% endcall %}</span>
-                  <span class="grow">{{ m.slot.name }}{% if !m.time.is_empty() %} <span class="chip chip-soft tabular-nums">{{ m.time }}</span>{% endif %}</span>
+                  <span class="grow min-w-0" data-name>{{ m.slot.name }}{% if !m.time.is_empty() %} <span class="chip chip-soft tabular-nums">{{ m.time }}</span>{% endif %}</span>
+                  {# For the keyboard and for those who cannot drag (DV-214); reorder.js moves the row. #}
+                  <button type="button" data-move="up" data-slot-move class="icon-action shrink-0" aria-label="{{ f.t1("templates.edit.move_up_label", "Name", m.slot.name) }}" title="{{ f.t("templates.edit.move_up") }}"{% if loop.first %} aria-disabled="true"{% endif %}><span class="inline-flex rotate-180">{% call ui::icon_sm("i-chevron-down") %}{% endcall %}</span></button>
+                  <button type="button" data-move="down" data-slot-move class="icon-action shrink-0" aria-label="{{ f.t1("templates.edit.move_down_label", "Name", m.slot.name) }}" title="{{ f.t("templates.edit.move_down") }}"{% if loop.last %} aria-disabled="true"{% endif %}>{% call ui::icon_sm("i-chevron-down") %}{% endcall %}</button>
                   <form method="post" action="/templates/{{ template.id }}/slots/{{ m.slot.id }}/delete">
                     <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
                     <button class="icon-action" aria-label="{{ f.t1("templates.edit.remove_label", "Name", m.slot.name) }}" title="{{ f.t("templates.edit.remove") }}">{% call ui::icon_sm("i-trash") %}{% endcall %}</button>
@@ -74,7 +77,8 @@
           <button type="button" class="filter" data-day-open="{{ g.day }}">{% call ui::icon_sm("i-plus") %}{% endcall %}{{ g.label }}</button>
         {% endif %}{% endfor %}
       </div>
-      <noscript><style>[data-day-group]{display:block!important}[data-day-chips]{display:none}</style></noscript>
+      <p class="sr-only" aria-live="polite" data-move-status></p>
+      <noscript><style>[data-day-group]{display:block!important}[data-day-chips]{display:none}[data-slot-move]{display:none}</style></noscript>
     </div>
 
     <aside class="flex flex-col gap-3">

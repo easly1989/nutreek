@@ -559,6 +559,11 @@ def differences(path, go, rust, images, tokens=True):
         text = re.sub(r'<div class="sm:(relative">\s*<button [^>]*data-popover="(?:week-menu|template-actions)")', r'<div class="\1', text)
         text = text.replace('<div class="relative max-sm:w-full flex items-center', '<div class="flex items-center')
         text = text.replace('hidden absolute left-0 sm:left-auto sm:right-0 top-full mt-1 w-52', 'hidden absolute right-0 top-full mt-1 w-52')
+        # The meals of a template have buttons to move them, and the words that say where to (DV-214).
+        text = re.sub(r'\s*<button type="button" data-move="(?:up|down)" data-slot-move [^>]*>.*?</button>', "", text, flags=re.S)
+        text = re.sub(r'\s*<p class="sr-only" aria-live="polite" data-move-status></p>', "", text)
+        text = text.replace('<span class="grow min-w-0" data-name>', '<span class="grow">')
+        text = text.replace('[data-day-chips]{display:none}[data-slot-move]{display:none}', '[data-day-chips]{display:none}')
         text = re.sub(r"nutreek_[0-9a-f]{64}", "nutreek_new", text)
         text = re.sub(APP_KEY, "app key", text)
         # The link, in the forms of the page and of the language. DV-71: the app in Rust shows it at /reset.
@@ -586,6 +591,8 @@ def ceremony(body):
 # confirm.js has changed since the Go of CI, the image of the oracle, was frozen (DV-179): there Go serves that of
 # 781613f, of which this is the SHA-256, and that of this tree when it is built from it.
 FROZEN_CONFIRM = "7410ae858b85db5715f23512be4ed6047ef142dafe8a039c47db671932e21151"
+# The same for reorder.js, which moves the meals of a template too (DV-214).
+FROZEN = {"js/confirm.js": FROZEN_CONFIRM, "js/reorder.js": "afb88702f102186aee8554a3d803a5fa73d86245541ee53514a680ae4c3dd7dc"}
 
 
 # Without an activity level the app counts 1.2 and not 1.4 (DV-56), in the script of the profile too. The Go of CI is the
@@ -620,9 +627,9 @@ def compare_static(go, rust, plain, images):
             a = (*a[:2], with_one_factor(a[2]))
         if os.name == "nt" and not images:  # Go takes the type of .js from the registry of Windows
             a, b = (a[0], a[2]), (b[0], b[2])
-        if path == "js/confirm.js":
+        if path in FROZEN:
             tree = file.read_bytes()
-            if b[-1] != tree or (a[-1] != tree and hashlib.sha256(a[-1]).hexdigest() != FROZEN_CONFIRM):
+            if b[-1] != tree or (a[-1] != tree and hashlib.sha256(a[-1]).hexdigest() != FROZEN[path]):
                 print(f"BAD /static/{path}: Rust does not serve that of this tree, or Go neither it nor that of 781613f")
                 bad += 1
             a = (*a[:-1], b[-1])
