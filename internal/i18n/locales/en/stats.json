@@ -41,6 +41,7 @@
   "stats.tdee.not_enough_4": "2 weigh-ins",
   "stats.tdee.not_enough_5": "to estimate it.",
   "stats.tdee.invalid": "Invalid TDEE value",
+  "stats.tdee.changed": "The estimate has changed: check the new one before you set the goal.",
   "stats.flash.target_updated": "Calorie goal updated to {{.Kcal}} kcal/day.",
   "stats.macro.title": "Calories and macros",
   "stats.macro.avg_day": "daily average",

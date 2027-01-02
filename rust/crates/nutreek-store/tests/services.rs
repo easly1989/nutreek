@@ -151,6 +151,47 @@ fn checks_hold_with_two_at_once() {
     assert_eq!(count(&db, people), 6);
 }
 
+/// Nothing is left of a person who is removed, nor of those of an account that is deleted: the next
+/// person can get the id. The shares have no foreign key for them.
+#[test]
+fn a_person_leaves_nothing() {
+    let (_dir, db) = seeded();
+    let alice = user(1);
+    let tables = [
+        "household_item_quantities",
+        "household_meal_skips",
+        "shopping_list_shares",
+    ];
+    let left = |who: &str| {
+        let rows = |t| format!("SELECT count(*) FROM {t} WHERE person_id {who}");
+        tables.map(|t| count(&db, &rows(t)))
+    };
+    let work_out = |tx: &Write<'_>| {
+        let list = shopping_plan::show(tx, alice, MONDAY, None)?.list.id;
+        shopping_plan::generate(tx, alice, list)
+    };
+    db.write_blocking(work_out).unwrap();
+    for person in [1, 2] {
+        let one = format!("= {person}");
+        let [by_hand, _, shares] = left(&one);
+        assert!(by_hand > 0 && shares > 0, "{person}");
+        db.write_blocking(|tx| household::delete(tx, alice, person))
+            .unwrap();
+        assert_eq!(left(&one), [0; 3]);
+    }
+    db.write_blocking(|tx| {
+        let sara = household::add(tx, alice, "Sara", 1800.0)?;
+        household::set_quantity(tx, alice, sara, 10, 45.0)?;
+        household::set_skip(tx, alice, sara, 15, true)?;
+        work_out(tx)
+    })
+    .unwrap();
+    let had = left("> 0");
+    assert!(had.iter().all(|n| *n > 0), "{had:?}");
+    db.write_blocking(|tx| users::delete(tx, alice)).unwrap();
+    assert_eq!(left(">= 0"), [0; 3]);
+}
+
 /// The connections that read cannot write: what runs on one makes no row (OQ-30, DV-09).
 #[test]
 fn reading_makes_no_row() {

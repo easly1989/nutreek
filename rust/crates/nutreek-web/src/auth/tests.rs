@@ -18,6 +18,7 @@ use crate::Settings;
 use crate::escape::url_query;
 
 mod account;
+mod household;
 mod ingredients;
 mod passkeys;
 mod profile;
@@ -28,6 +29,7 @@ mod security;
 mod settings;
 mod shopping;
 mod sso;
+mod stats;
 mod templates;
 mod week;
 
@@ -226,6 +228,25 @@ impl<'a> Browser<'a> {
         assert_eq!(page.status, 200);
         page.body.contains("id=\"day-panel\"")
     }
+}
+
+/// Ada sends a form that waits for the database while her session ends: it leads to the sign-in.
+async fn ends_meanwhile(app: &Arc<App>, path: &str, form: &[(&str, &str)]) {
+    let mut browser = account::signed_in(app).await;
+    let db = app.db.clone();
+    let (held, holding) = tokio::sync::oneshot::channel();
+    let meanwhile = tokio::spawn(async move {
+        db.write(move |tx| {
+            let _ = held.send(()); // the writer is taken: the request can only wait for it
+            std::thread::sleep(Duration::from_millis(500));
+            Ok(tx.execute("DELETE FROM user_sessions", []).map(drop)?)
+        })
+        .await
+    });
+    holding.await.unwrap();
+    let page = browser.post(path, form).await;
+    meanwhile.await.unwrap().unwrap();
+    assert_eq!((page.status, &*page.location), (303, "/login"), "{path}");
 }
 
 fn error(name: &str) -> String {

@@ -41,6 +41,7 @@
   "stats.tdee.not_enough_4": "2 pesate",
   "stats.tdee.not_enough_5": "per stimarlo.",
   "stats.tdee.invalid": "Valore TDEE non valido",
+  "stats.tdee.changed": "La stima è cambiata: controlla quella nuova prima di impostare l'obiettivo.",
   "stats.flash.target_updated": "Target calorico aggiornato a {{.Kcal}} kcal/giorno.",
   "stats.macro.title": "Calorie e macro",
   "stats.macro.avg_day": "media al giorno",

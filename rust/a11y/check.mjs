@@ -11,13 +11,11 @@
 // - the pages that do not answer 200: a link that no longer works (410) and the 500;
 // - Today with NUTREEK_USER_ID: that start has no sign-in, it is not this server;
 // - the way to fill an empty week from the nutrition plan: the app has no page to write one yet;
-// - the rows of the people in the food of a household, and who eats how much with them: the app has no
-//   page to add a person yet, so the dialog is scanned with the owner alone;
 // - the results of OpenFoodFacts in the picker, in the library of ingredients and in a recipe: nothing fills the
 //   local copy yet;
 // - a recipe with a photo: nothing stores one yet;
-// - the prices on the shopping list, with their notice, and who needs how much of a row: the app has no
-//   page to connect a shop or to add a person yet;
+// - the prices on the shopping list, with their notice: the app has no page to connect a shop yet;
+// - the word "Premium" beside the estimate of the statistics: on this server nothing is premium;
 // - the steps of the tour after the first.
 //
 //   node check.mjs http://127.0.0.1:8080
@@ -35,6 +33,7 @@ const SIGNED_OUT = ["/", "/login", "/register", "/forgot", "/forgot/sent"];
 const SIGNED_IN = [
   "/",
   "/shopping-list",
+  "/stats",
   "/ingredients",
   "/ingredients/new",
   "/recipes",
@@ -45,6 +44,7 @@ const SIGNED_IN = [
   "/settings/orari",
   "/settings/elenchi",
   "/settings/app",
+  "/settings/household",
   "/settings/account",
   "/settings/sicurezza",
   "/settings/security/totp",
@@ -723,6 +723,86 @@ async function profile(page, view, mode, other) {
   await context.close();
 }
 
+const STATS = "/stats";
+const HOUSEHOLD = "/settings/household";
+
+// The statistics, the people of the household and where they show: of `family`, that has both, and of `other`,
+// that has none. Nothing in them changes.
+async function family(view, mode, family, other) {
+  const at = (what) => `${what}, ${view}, ${mode}`;
+  const context = await visitor(view, mode, family);
+  const page = await context.newPage();
+
+  await open(page, STATS);
+  for (const chart of ["tdee", "macro", "weight", "adherence", "cheats"]) {
+    await page.locator(`[data-chart="${chart}"] svg`).waitFor();
+  }
+  await page.locator('form[action="/tdee/accept"]').waitFor();
+  await scan(page, at("the statistics"));
+  await page.locator("#weeks-toggle").click();
+  await page.locator("#weeks-toggle[aria-expanded=true]").waitFor();
+  if ((await page.locator("tbody tr:visible").count()) !== 12) throw new Error("not all the weeks are shown");
+  await scan(page, at("the statistics with all the weeks"));
+  // The field sends what the page showed, here another number.
+  await page.locator("input[name=estimated_tdee]").evaluate((field) => { field.value = "1234"; });
+  await Promise.all([page.waitForEvent("load"), page.locator('form[action="/tdee/accept"] button').click()]);
+  await page.locator("#flash-msg", { hasText: "La stima è cambiata" }).waitFor();
+  await scan(page, at("an estimate that has changed"));
+
+  await open(page, HOUSEHOLD);
+  await scan(page, at("the household"));
+  await page.locator('[data-sheet="hh-new"]').click();
+  await page.locator("#hh-new[open]").waitFor();
+  await scan(page, at("a new person"));
+  await page.keyboard.press("Escape");
+  await page.locator('[data-sheet^="hh-p"]').first().click();
+  const person = page.locator('dialog[id^="hh-p"][open]');
+  await person.waitFor();
+  await scan(page, at("a person"));
+  await person.locator("button.text-danger").click();
+  await page.locator("#_confirm-overlay").waitFor();
+  await scan(page, at("asking before a person is removed"));
+  await page.locator("#_confirm-cancel").click();
+  // The fields let no wrong form go: sent without them.
+  await page.evaluate(async (to) => {
+    const csrf_token = document.querySelector("input[name=csrf_token]").value;
+    await fetch(to, { method: "POST", body: new URLSearchParams({ csrf_token }), redirect: "manual" });
+  }, HOUSEHOLD);
+  await open(page, HOUSEHOLD);
+  await page.locator("#flash-msg", { hasText: "Inserisci un nome" }).waitFor();
+  await scan(page, at("a person refused"));
+
+  await open(page, "/");
+  await scan(page, at("the week of a household"));
+  await page.locator('#day-panel [data-popover^="meal-sum-"]').first().click();
+  await page.locator('#day-panel [id^="meal-sum-"]:visible').waitFor();
+  await scan(page, at("a meal for each person"));
+  await open(page, "/");
+  await page.locator('#day-panel [hx-get*="/people?"]:visible').first().click();
+  await (await opened(page)).locator('input[name^="q_"]').nth(1).waitFor();
+  await scan(page, at("who eats how much of a row"));
+  await open(page, "/");
+  const row = (await picker(page, "Pranzo")).locator("[data-picker-row]").first();
+  await row.locator("summary").click();
+  await row.locator('input[name^="q_"]:visible').first().waitFor();
+  await row.locator('.skip-chip:has(input[name^="skip_"]):visible').nth(1).waitFor();
+  await scan(page, at("the picker of a household with a row open"));
+  await open(page, SHOP);
+  await page.locator("#shop-list details[data-similar] summary").first().click();
+  await page.locator("#shop-list details[data-similar][open] li").first().waitFor();
+  await scan(page, at("the shopping list with who needs how much"));
+  await context.close();
+
+  const without = await visitor(view, mode, other);
+  const theirs = await without.newPage();
+  await open(theirs, STATS);
+  if (await theirs.locator("[data-chart], #chart-data").count()) throw new Error("charts without data");
+  await scan(theirs, at("the statistics of who has nothing"));
+  await open(theirs, HOUSEHOLD);
+  await scan(theirs, at("the household of who has no goal"));
+  await without.close();
+}
+
 const later = new Date(Date.now() + 140 * 86400000).toISOString().slice(0, 10);
 
 // The templates, and a week without meals that is filled, emptied and given a file. At the end all is as before.
@@ -1013,6 +1093,51 @@ await send(joining, RECIPES, { name: "Torta", servings: "4", description: "Uova 
 await send(joining, `${await recipePath(joining, "Torta")}/items`, { ingredient_id: riso, quantity: "200", qty_unit: "g" });
 const other = await second.storageState();
 await second.close();
+// A third one, with a person beside and ten weeks of meals, the same but for a cheat; and a weight for each Monday.
+const third = await visitor("desktop", "chiaro");
+const sara = await third.newPage();
+await open(sara, "/register");
+for (const [name, value] of Object.entries({ ...account, email: "a11y-3@example.com", display_name: "Sara" })) {
+  await sara.fill(`main input[name=${name}]`, value);
+}
+await Promise.all([sara.waitForURL("**/onboarding"), sara.press("main input[name=password]", "Enter")]);
+await open(sara, PROFILE);
+await send(sara, PROFILE, { weight_kg: "64", height_cm: "168", birth_year: "1990", sex: "F", activity_level: "light",
+  target_kcal: "2000" });
+await open(sara, "/");
+await sara.locator(".shepherd-element").first().waitFor();
+await Promise.all([sara.waitForResponse("**/tour/dismiss"), sara.keyboard.press("Escape")]);
+await open(sara, HOUSEHOLD);
+await sara.locator('[data-sheet="hh-new"]').click();
+await sara.fill("#hh-new input[name=name]", "Luca");
+await sara.fill("#hh-new input[name=target_kcal]", "2400");
+await Promise.all([sara.waitForEvent("load"), sara.locator("#hh-new button.btn-primary").click()]);
+await sara.locator('[data-sheet^="hh-p"]', { hasText: "Luca" }).waitFor();
+const today = new Date(new Date().toLocaleDateString("sv") + "T00:00:00Z");
+const monday = (ago) => new Date(today - (((today.getUTCDay() + 6) % 7) + 7 * ago) * 86400000).toISOString().slice(0, 10);
+for (let ago = 9; ago >= 0; ago--) {
+  const start = monday(ago);
+  await send(sara, WEIGHT, { measured_at: start, weight_kg: `${64 - (9 - ago) / 20}` });
+  if (ago < 9) {
+    await send(sara, "/week/copy-previous", { start });
+    continue;
+  }
+  for (let day = 0; day < 7; day++) {
+    for (const [name, start_time, quantity] of [["Colazione", "08:00", "90"], ["Pranzo", "13:00", "150"], ["Cena", "20:00", "190"]]) {
+      await send(sara, `/meals?start=${start}`, { start, day_of_week: day, name, start_time });
+      const date = new Date(Date.parse(start) + day * 86400000).toISOString().slice(0, 10);
+      await open(sara, `/?start=${start}&day=${date}`);
+      const meal = await sara.locator("#day-panel article[data-id]", { hasText: name }).first().getAttribute("data-id");
+      await send(sara, `/meals/${meal}/items?start=${start}`, { kind: "ingredient", ref_id: riso, quantity });
+      if (day === 2 && name === "Cena") {
+        await send(sara, `/meals/${meal}/cheat/items?start=${start}`, { kind: "ingredient", ref_id: riso, quantity: "400" });
+      }
+    }
+  }
+}
+await open(sara, SHOP);
+const household = await third.storageState();
+await third.close();
 await first.close();
 
 for (const view of Object.keys(VIEWS)) {
@@ -1037,6 +1162,7 @@ for (const view of Object.keys(VIEWS)) {
         if (path === RECIPES) await recipes(page, view, mode, other, draft);
         if (path === "/tu") await profile(page, view, mode, other);
         if (path === "/settings/app") await templates(page, view, mode, own, empty);
+        if (path === "/settings") await family(view, mode, household, other);
         if (path === "/settings/orari") {
           await page.click("[data-mt-add]");
           await page.locator("#mt-dialog[open]").waitFor();

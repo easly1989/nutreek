@@ -13,7 +13,8 @@ binary starts in one of two ways:
   food of the meals (searched, added, eaten instead, changed, moved, replaced, shared with the
   household), the water and the workouts (with `GET /api/v1/activities`), the ways to fill it or empty
   it whole (from a template, the week before or the nutrition plan), its CSV file, out and in, and the
-  guided tour; the pages of a template and the export of the user's data; the
+  guided tour; the pages of a template and the export of the user's data; the statistics, with the
+  measured expenditure as the calorie goal, and the people of the household; the
   shopping list: its page, the state, the quantity and the order of its rows, the items added by hand
   or copied from past weeks, the rows merged and the check before shopping; and the library: the
   ingredients (the list with its search and filters, making and changing one, moving its uses to
