@@ -21,7 +21,7 @@ sign-in with a provider, rust/provider.py, which both apps ask. So must the You 
 sections, their switches and the meal times, and the food of the meals: what is added, searched for, changed,
 moved, replaced and removed; and the shopping list, with the state of its rows and what is added to it by hand; and the library of ingredients
 and the recipes; and the profile, the weigh-ins and the setup of an account; and the templates, what fills a week
-and its files; and the statistics and the people of the household. Go asks an OpenFoodFacts that is here.
+and its files; and the statistics and the people of the household; and the nutrition plan. Go asks an OpenFoodFacts that is here.
 Each app has a mail server here that keeps what it gets: the mails must be the same too. /healthz and
 /static must answer the same, and the file the Rust app read must not change. Exit status 1 on any
 difference.
@@ -567,6 +567,11 @@ def differences(path, go, rust, images, tokens=True):
         # The goal of a person of the household can be any number, not only tens (DV-218). Both pages may be of
         # Go here: `a_goal_is_shown_as_it_is` of the app in Rust sees that its own has no tens.
         text = text.replace('min="500" max="6000" step="10"', 'min="500" max="6000" step="any"')
+        # A meal of the template that the plan does not have yet is named, Go has just made it (DV-219).
+        text = re.sub(r'data-new-variation="(?:\d+|new:([^"]*))"( data-meal="([^"]*)")',
+                      lambda m: m[0] if m[1] not in (None, m[3]) else 'data-new-variation="meal"' + m[2], text)
+        # The field of the name of a main variation is empty, and not "<nil>" (DV-226).
+        text = re.sub(r'(<input name="name" maxlength="200" value=")&lt;nil&gt;(" placeholder=)', r"\1\2", text)
         text = re.sub(r"nutreek_[0-9a-f]{64}", "nutreek_new", text)
         text = re.sub(APP_KEY, "app key", text)
         # The link, in the forms of the page and of the language. DV-71: the app in Rust shows it at /reset.
@@ -741,7 +746,7 @@ SIGN_INS = {  # the parts whose apps have more ways to sign in: their name in wh
     "new-accounts": (", accounts from the provider", NEW_ACCOUNTS),
 }
 PHASES = (*DATASETS, *SIGN_INS, "pages", "account", "owner", "signed-out", "household", "food", "workout",
-          "shopping", "ingredients", "recipes", "profile", "templates", "stats")
+          "shopping", "ingredients", "recipes", "profile", "templates", "stats", "plan")
 # Balanced on the time each part takes; the first job does the other checks of CI too.
 SHARDS = {
     "1": ("plain", "varied", "pages", "owner", "signed-out", "household", "new-accounts", "workout"),
@@ -749,7 +754,7 @@ SHARDS = {
     "3": ("food",),
     "4": ("sign-ins", "shopping"),
     "5": ("ingredients", "recipes", "profile"),
-    "6": ("templates", "stats"),
+    "6": ("templates", "stats", "plan"),
 }
 # Tokens for the first account, a coach whose page never sleeps. It is the owner too.
 TOKENS = """
@@ -1033,6 +1038,49 @@ INSERT INTO workout_logs (user_id, activity_id, logged_at, duration_minutes, kca
     SELECT u.id, (SELECT min(id) FROM workout_activities WHERE code IS NOT NULL), date(day, '+1 day'), 40, 210.5 + ago
     FROM mondays, users u WHERE u.id IN (9700, 9701) AND ago BETWEEN 1 AND 6;
 DROP TABLE mondays;
+"""
+
+
+# What `plan_steps` adds, with the password of the first: Sara (9800), whose template has a meal of the plan in other
+# letters, one as it is and one that the plan does not have; Luca (9801), with a plan and a private recipe; who has no
+# template in use (9802), one without meals (9803) and, for each language, a template and no plan yet (9804, 9805); a coach
+# (9806) and who they gave a plan (9807), none (9808), one of Luca (9809, which no page can do) and an empty one (9810).
+PLAN = """
+INSERT INTO users (id, email, password_hash, display_name, onboarding_completed_at, target_kcal, role)
+    SELECT 9800 + n.i, n.name || '@example.com', password_hash, n.name || ' <b>"&''', '2026-01-01 10:00:00', 2000, n.role FROM users,
+        (SELECT 0 AS i, 'sara-plan' AS name, 'user' AS role UNION SELECT 1, 'luca-plan', 'user' UNION SELECT 2, 'no-template', 'user'
+        UNION SELECT 3, 'no-meals', 'user' UNION SELECT 4, 'new-plan-it', 'user' UNION SELECT 5, 'new-plan-en', 'user'
+        UNION SELECT 6, 'plan-coach', 'coach' UNION SELECT 7, 'client', 'user' UNION SELECT 8, 'client-alone', 'user'
+        UNION SELECT 9, 'client-misled', 'user' UNION SELECT 10, 'client-empty', 'user') n WHERE users.id = {0};
+INSERT INTO meal_templates (id, user_id, name, is_active, created_at) VALUES
+    (9800, 9800, 'In uso <b>"&''', 1, '2026-01-01 10:00:00'), (9801, 9800, 'Altro', 0, '2026-01-02 10:00:00'),
+    (9802, 9801, 'Di Luca', 1, '2026-01-01 10:00:00'), (9803, 9802, 'Da parte', 0, '2026-01-01 10:00:00'),
+    (9804, 9803, 'Vuoto', 1, '2026-01-01 10:00:00'), (9805, 9804, 'Nuovo', 1, '2026-01-01 10:00:00'),
+    (9806, 9805, 'Nuovo', 1, '2026-01-01 10:00:00'), (9807, 9807, 'Del cliente', 1, '2026-01-01 10:00:00');
+INSERT INTO meal_template_slots (template_id, day_of_week, name, sort_order) VALUES
+    (9800, -1, 'COLAZIONE', 0), (9800, -1, 'Pranzo <b>"&''', 1), (9800, 2, 'pranzo <B>"&''', 0), (9800, 2, 'Cena', 1), (9801, -1, 'Brunch', 0),
+    (9802, -1, 'Pranzo', 0), (9805, -1, '12', 0), (9805, -1, 'Cena', 1), (9806, -1, '12', 0), (9806, -1, 'Cena', 1), (9807, -1, 'Pranzo', 0);
+INSERT INTO ingredients (id, source, name, unit, kcal_per_100, protein_per_100, carbs_per_100, fat_per_100, created_by, unit_weight_g, brand)
+    VALUES (9800, 'local', 'Qp farro <b>"&''', 'g', 340, 14.6, 67.1, 2.5, 9800, NULL, NULL), (9801, 'local', 'Qp mela', 'g', 52, 0.3, 14, 0.2, 9801, 150, 'Orto'),
+    (9802, 'local', 'Qp latte', 'ml', 64, 3.3, 4.8, 3.6, 9800, NULL, NULL);
+INSERT INTO recipes (id, user_id, name, servings, is_public, is_draft) VALUES
+    (9800, 9800, 'Qp zuppa <b>"&''', 2, 0, 0), (9801, 9801, 'Qp torta', 4, 1, 0), (9802, 9801, 'Qp segreta di Luca', 1, 0, 0),
+    (9803, 9800, 'Qp bozza', 1, 0, 1), (9804, 9801, 'Qp bozza di Luca', 1, 1, 1), (9805, 9806, 'Qp del coach', 3, 0, 0),
+    (9806, 9807, 'Qp del cliente', 1, 0, 0);
+INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, quantity_unit) VALUES (9800, 9800, 120, 'g'), (9800, 9802, 200, 'ml'),
+    (9801, 9801, 3, 'pz'), (9802, 9801, 500, 'g'), (9803, 9800, 100, 'g'), (9804, 9800, 100, 'g'), (9805, 9800, 300, 'g'), (9806, 9801, 400, 'g');
+INSERT INTO nutritionist_plans (id, user_id, name, is_active) VALUES (9800, 9800, 'Di Sara', 1), (9801, 9801, 'Di Luca', 1),
+    (9802, 9806, 'Piano Nutrizionista', 1), (9803, 9806, 'Per il cliente <b>"&''', 0), (9804, 9806, 'Piano Nutrizionista', 0), (9805, 9807, 'Del cliente', 1);
+INSERT INTO nutritionist_meal_types (id, plan_id, name, sort_order) VALUES (9800, 9800, 'Merenda', 0), (9801, 9800, 'Colazione', 1),
+    (9802, 9800, 'Pranzo <b>"&''', 2), (9803, 9801, 'Pranzo', 0), (9804, 9803, 'Pranzo <i>', 0), (9805, 9803, 'Cena', 1), (9806, 9805, 'Pranzo', 0);
+INSERT INTO nutritionist_meal_variations (id, meal_type_id, name, sort_order) VALUES (9800, 9801, NULL, 0), (9801, 9801, 'Dolce <b>"&''', 1),
+    (9802, 9800, 'Fuori', 0), (9803, 9802, 'Vuota', 0), (9804, 9803, 'Di Luca', 0), (9805, 9804, NULL, 0), (9806, 9804, 'Due', 1), (9807, 9806, 'Del cliente', 0);
+INSERT INTO nutritionist_meal_items (id, variation_id, ingredient_id, recipe_id, quantity, quantity_unit, sort_order) VALUES
+    (9800, 9800, 9800, NULL, 80.55, 'g', 1), (9801, 9800, 9801, NULL, 2, 'pz', 0), (9802, 9800, 9802, NULL, 200, 'ml', 2), (9803, 9800, NULL, 9800, 1.5, 'g', 3),
+    (9804, 9801, NULL, 9801, 1, 'g', 0), (9805, 9801, NULL, 9802, 1, 'g', 1), (9806, 9801, NULL, 9803, 1, 'g', 2), (9807, 9802, 9800, NULL, 70, 'g', 0),
+    (9808, 9804, 9801, NULL, 90, 'g', 0), (9809, 9805, NULL, 9805, 2, 'g', 0), (9810, 9805, 9801, NULL, 1, 'pz', 1), (9811, 9807, 9800, NULL, 60, 'g', 0),
+    (9812, 9806, NULL, 9806, 1, 'g', 0);
+INSERT INTO coach_clients (coach_id, client_id, assigned_plan_id) VALUES (9806, 9807, 9803), (9806, 9808, NULL), (9806, 9809, 9801), (9806, 9810, 9804);
 """
 
 
@@ -2550,6 +2598,20 @@ def not_found(answer):
     return (answer[0], None, b"") if answer[0] == 404 else answer
 
 
+def unchanged(email, password, read, ask):
+    """Refused or not, `ask` leaves the pages `read` of another account as they were."""
+    def run(v):
+        other = beside(v, email, password)
+        before = [other.ask(page) for page in read]
+        answer = ask(v)
+        after = [other.ask(page) for page in read]
+        if [page[0] for page in before] != [200] * len(read) or any(
+                differences(f"{page} of another", a, b, False) for page, a, b in zip(read, before, after)):
+            fail(f"the data of {email} changed")
+        return all_of((*after, answer))
+    return run
+
+
 def send(v, path, form, **headers):
     body = urllib.parse.urlencode({"csrf_token": v.token(), **form}, doseq=True)
     return v.ask(path, body=body.encode(), **{"Content-Type": FORM, **headers})
@@ -3731,18 +3793,7 @@ def stats_steps(login, lang):
 
     pages = lambda *paths: lambda v: all_of(v.ask(path) for path in paths)
 
-    def of_another(email, read, ask):
-        """Refused or not, `ask` leaves the pages of another account as they were."""
-        def run(v):
-            other = beside(v, email, password)
-            before = [other.ask(page) for page in read]
-            answer = ask(v)
-            after = [other.ask(page) for page in read]
-            if [page[0] for page in before] != [200] * len(read) or any(
-                    differences(f"{page} of another", a, b, False) for page, a, b in zip(read, before, after)):
-                fail(f"the data of {email} changed")
-            return all_of((*after, answer))
-        return run
+    of_another = lambda email, read, ask: unchanged(email, password, read, ask)
 
     def estimate(v):
         return re.search(r'name="estimated_tdee" value="(\d+)"', v.ask(stats)[2].decode())[1]
@@ -3891,6 +3942,172 @@ def signed_out_steps(login, broken):
     yield "language, outside", 303, say("/language", {"lang": "it", "next": "//example.com"})
     yield "language, unknown", 400, say("/language", {"lang": "xx"})
     yield "home after the language", 200, after("/language", {"lang": "en"}, lambda v: v.ask("/"))
+
+
+def plan_steps(login, lang):
+    """The nutrition plan. Not here, as the ids of the two apps would part: what Go saves and the app in Rust refuses (names
+    over 200 characters, quantities over 100000, more than the most of DV-223) and the product that Go keeps (DV-224)."""
+    password = login[2]
+    sara, luca, client, new = (f"{name}@example.com" for name in ("sara-plan", "luca-plan", "client", f"new-plan-{lang}"))
+    page, at = "/piano-nutrizionale", "/nutrizionista"
+    food = lambda variation, **more: {"variation_id": str(variation), "ingredient_id": "9800", "quantity": "50", "qty_unit": "g", **more}
+
+    def step(name, want, ask, email=sara, **differs):
+        out = f"plan: {name}", want, lambda v: ask(enter(v, email, password))
+        for what, how in differs.items():
+            setattr(out[2], what, how)
+        return out
+
+    def was(old, *new):
+        """Go answers with the status `old`; what the app in Rust answers."""
+        def check(go, _):
+            if go[0] != old:
+                fail(f"Go answers {go[0]}, not {old}: {go[2][:200]!r}")
+            return new
+        return check
+
+    def then(v, *answers):
+        """Each answer, with the page after it: `answers` is read one at a time."""
+        out = []
+        for path, form in answers:
+            out += [send(v, at + path, form), v.ask(page)]
+        return all_of((*out, out[-2]))
+
+    pages = lambda *paths: lambda v: all_of(v.ask(path) for path in paths)
+    missing = lambda v, *asked: all_of(not_found(send(v, at + path, form)) for path, form in asked)
+    part = lambda v, path: v.ask(at + path, **{"HX-Request": "true"})
+
+    # --- the page.
+    for name, email in {"a plan": sara, "no template in use": "no-template@example.com", "a template without meals": "no-meals@example.com",
+                        "no plan yet": new, "the plan of a coach": client, "a coach and no plan of theirs": "client-alone@example.com",
+                        "an empty plan of a coach": "client-empty@example.com", "the coach": "plan-coach@example.com"}.items():
+        yield step(f"the page with {name}", 200, pages(page, page + "/", page + "?tab=template&user_id=9801"), email)
+    yield step("its old address", 302, pages(at, at + "/"))
+
+    def misled(v):
+        text = v.ask(page)[2].decode()
+        return 200, None, f"{'assegnato dal' in text or 'assigned by' in text} {'Qp mela' in text}".encode()
+
+    def followed(go, _):  # DV-221
+        if go[2] != b"True True":
+            fail(f"Go does not show the plan of somebody else than the coach: {go[2]!r}")
+        return 200, None, b"False False"
+
+    yield step("the plan of somebody else than the coach", 200, misled, "client-misled@example.com", go_fix=followed)
+
+    # --- what can be added.
+    yield step("adding a food", 200, lambda v: all_of(part(v, f"/variations/{id}/add-food") for id in (9800, 9801)))
+    yield step("adding a food, a page", 303, pages(f"{at}/variations/9800/add-food", f"{at}/variations/9804/add-food"))
+    for bad in ("999999", "0", "-1", "x", "1.5", "99999999999999999999", "9804", "9805"):
+        yield step(f"adding a food to {bad}", 404, lambda v, bad=bad: not_found(part(v, f"/variations/{bad}/add-food")))
+    for bad in ("9805", "9804"):
+        yield step(f"the client adding a food to {bad}", 404, lambda v, bad=bad: not_found(part(v, f"/variations/{bad}/add-food")), client)
+    for query in ("", "q=qp", "kind=ingredient&q=%20Qp+FARRO+", "kind=ingredient&q=qp&off=1", "kind=ingredient&q=zz%3Cb%3E%22", "q=8000000000019&off=1",
+                  "q=8000000000019", "kind=recipe", "kind=recipe&q=QP", "kind=recipe&q=zz%3Cb%3E%22"):
+        yield step(f"the picker, {query}", 200, pages(f"{at}/picker?variation_id=9800&{query}"))
+
+    def over_the_picker(go, _):  # DV-227
+        old, new = b'hx-target="#modal-host"', b'hx-target="#modal-host-2"'
+        if go[2].count(old) != 1:
+            fail("Go does not put the new ingredient in place of the picker")
+        return *go[:2], go[2].replace(old, new)
+
+    yield step("the picker, a barcode that is not there", 200, lambda v: v.ask(f"{at}/picker?variation_id=9800&q=1234567890128&off=1"),
+               go_fix=over_the_picker)
+    for query in ("", "variation_id=", "variation_id=0", "variation_id=-1", "variation_id=x", "variation_id=9800&kind=x", "variation_id=9800&kind=Recipe"):
+        yield step(f"the picker, {query!r}", 400, pages(f"{at}/picker?{query}"))
+    for id in (9804, 999999):
+        text = message(lang, "plan.error.variation_invalid")
+        yield step(f"the picker of {id}", 404, pages(f"{at}/picker?variation_id={id}"),  # DV-222
+                   go_fix=was(200, 404, "text/plain; charset=utf-8", b"\n[404 text/plain; charset=utf-8] " + text + b"\n"))
+
+    # --- what is of another, or of nobody.
+    def foreign(v, meal, variation, item):
+        return missing(v, ("/variations", {"meal_type_id": meal, "name": "x"}), ("/items", food(variation)), (f"/meal-types/{meal}/delete", {}),
+                       (f"/variations/{variation}/delete", {}), (f"/variations/{variation}/rename", {"name": "x"}),
+                       (f"/variations/{variation}/duplicate", {}), (f"/items/{item}/delete", {}))
+
+    for who, email in {"Sara": sara, "one without a plan": new}.items():
+        for ids in ((9803, 9804, 9808), (999999, 999999, 999999)):
+            yield step(f"{who} changes {ids}", 404, unchanged(luca, password, [page], lambda v, ids=ids: foreign(v, *ids)), email)
+    for bad in ("x", "1.5", "99999999999999999999"):
+        yield step(f"changes of {bad}", 404, lambda v, bad=bad: missing(v, *((f"/{path}", {"name": "x"}) for path in (
+            f"meal-types/{bad}/delete", f"variations/{bad}/delete", f"variations/{bad}/rename", f"variations/{bad}/duplicate", f"items/{bad}/delete"))))
+    yield step("the client changes the plan of the coach", 404, unchanged(client, password, [page], lambda v: foreign(v, 9804, 9805, 9809)), client)
+    for recipe in (9802, 9804, 999999, 0):
+        yield step(f"the recipe {recipe}", 404, lambda v, recipe=recipe: all_of((not_found(send(
+            v, f"{at}/items", food(9800, ingredient_id="", recipe_id=str(recipe)))), v.ask(page), not_found(send(v, f"{at}/items/999999/delete", {})))))
+
+    # --- what is refused, with its message.
+    yield step("no meal", 303, lambda v: then(v, *(("/variations", {"meal_type_id": id, "name": "x"}) for id in ("", "0", "-1", "x", "1.5"))))
+    yield step("a meal without a name", 303, lambda v: then(v, ("/meal-types", {}), ("/meal-types", {"name": "  "})))
+    yield step("a name too long", 303, lambda v: then(v, ("/variations/9800/rename", {"name": "è" * 201})))
+    yield step("no variation", 303, lambda v: then(v, *(("/items", food(id)) for id in ("", "0", "-1", "x"))))
+    yield step("a wrong quantity", 303, lambda v: then(v, *(("/items", food(9800, quantity=q)) for q in ("", "0", "-1", "x", "NaN", "Inf", "1e400", "1,5,5"))))
+    yield step("no food", 303, lambda v: then(v, *(("/items", food(9800, ingredient_id=id, recipe_id=id)) for id in ("", "x"))))
+    yield step("a product that is not there", 303, lambda v: then(v, *(
+        ("/items", food(9800, ingredient_id="", barcode=code)) for code in ("1234567890128", "8000000000033", "x"))))
+    for name, more in {"another unit": {"qty_unit": "kg"}, "no such ingredient": {"ingredient_id": "999999"}, "two foods": {"recipe_id": "9800"}}.items():
+        yield step(f"a food with {name}", 303, lambda v, more=more: send(v, f"{at}/items", food(9800, **more)),  # DV-224
+                   go_fix=was(500, 303, page, b""))
+
+    # --- what changes.
+    def key(v, meal):
+        """What the button of a new variation of the meal says."""
+        return html.unescape(re.search(rf'data-new-variation="([^"]*)" data-meal="{meal}"', v.ask(page)[2].decode())[1])
+
+    found = lambda v, pattern: {int(id) for id in re.findall(pattern, v.ask(page)[2].decode())}
+    last = lambda v: max(found(v, r'data-var="(\d+)"'))  # the variation made last
+    items = lambda v: found(v, r"/nutrizionista/items/(\d+)/delete")
+
+    def variations(v):
+        out = [then(v, ("/variations", {"meal_type_id": key(v, "COLAZIONE"), "name": name})) for name in (' Una <b>"&\' ', "è" * 200, "")]
+        id = last(v)
+        out.append(then(v, (f"/variations/{id}/duplicate", {}), *((f"/variations/{id}/rename", {"name": name}) for name in ("Mia", " ", '<i>"&\''))))
+        out.append(then(v, (f"/variations/{id}/duplicate", {}), *((f"/variations/{id + i}/delete", {}) for i in (2, 1, 0, -1, -2))))
+        return all_of((*out, out[-1]))
+
+    yield step("variations made, copied, renamed and deleted", 303, variations)
+
+    def foods(v):
+        before = items(v)
+        out = [then(v, *(("/items", form) for form in (
+            food(9800), food(9800, ingredient_id="", ref_id="9801", quantity=" 1,5 ", qty_unit="pz"), food(9800, ingredient_id="9802", qty_unit="", unit="ml"),
+            food(9800, ingredient_id="", recipe_id="9800", qty_unit="", quantity="2"), food(9800, ingredient_id="", recipe_id="9801", quantity="0.25"),
+            food(9800, ingredient_id="x", recipe_id="9801"), food(9800, ingredient_id="", barcode=" 8000000000019 "),
+            food(9800, ingredient_id="9801", barcode="8000000000019"))))]
+        new = sorted(items(v) - before)
+        out.append(then(v, ("/variations/9800/duplicate", {}), *((f"/items/{id}/delete", {}) for id in new)))
+        out.append(then(v, (f"/variations/{last(v)}/delete", {})))
+        return all_of((*out, out[-1]))
+
+    yield step("foods added and removed", 303, foods)
+
+    def meal(v):
+        out = [then(v, ("/meal-types", {"name": ' Nuovo <b>"&\' '}), ("/variations", {"meal_type_id": key(v, "Cena"), "name": "Sera"}))]
+        out.append(then(v, (f"/meal-types/{key(v, 'Cena')}/delete", {})))
+        return all_of((*out, out[-1]))
+
+    yield step("a meal made and deleted", 303, meal)
+
+    def switched(v):
+        out = []
+        for template in (9801, 9800):
+            answer = send(v, f"/templates/{template}/activate", {})
+            out += [answer, v.ask(answer[1])]
+        return all_of((*out, out[-2]))
+
+    yield step("another template in use", 303, switched)
+
+    def first_time(v):
+        """From nothing to a week: its meals are in the order of the template, also when the second was filled first."""
+        out = [then(v, ("/variations", {"meal_type_id": key(v, meal), "name": meal})) for meal in ("Cena", "12")]
+        last_one = last(v)
+        out.append(then(v, ("/items", food(last_one)), ("/items", food(last_one - 1, ingredient_id="9801", quantity="3", qty_unit="pz"))))
+        week = send(v, "/week/generate", {"start": "2003-06-02"})
+        return all_of((*out, week, v.ask(week[1]), week))
+
+    yield step("the first plan, and a week from it", 303, first_time, new)
 
 
 def account_steps(lang, provider, today):
@@ -4752,6 +4969,7 @@ def compare_server(today, work, args, phases):
     db.executescript(PROFILE.format(login[0], today))
     db.executescript(TEMPLATES.format(login[0]))
     db.executescript(STATS.format(login[0], today))
+    db.executescript(PLAN.format(login[0]))
     db.commit()
     db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     db.execute("PRAGMA journal_mode = DELETE")
@@ -4771,6 +4989,7 @@ def compare_server(today, work, args, phases):
         "profile": lambda lang: profile_steps(login, today, lang),
         "templates": lambda lang: template_steps(login, lang),
         "stats": lambda lang: stats_steps(login, lang),
+        "plan": lambda lang: plan_steps(login, lang),
     }
     bad = count = 0
     for phase in phases:

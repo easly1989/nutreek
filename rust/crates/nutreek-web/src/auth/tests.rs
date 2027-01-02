@@ -20,6 +20,7 @@ use crate::escape::url_query;
 mod account;
 mod household;
 mod ingredients;
+mod nutrition_plan;
 mod passkeys;
 mod profile;
 mod recipes;

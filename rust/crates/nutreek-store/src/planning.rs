@@ -38,7 +38,8 @@ fn per_serving(c: &Connection, owner: UserId, plan: &[MealType]) -> Result<HashM
     Ok(out)
 }
 
-fn plan_item(item: &Item) -> PlanItem {
+/// What counts of a row of a plan.
+pub fn plan_item(item: &Item) -> PlanItem {
     PlanItem {
         food: Some(match &item.food {
             Food::Recipe { id, .. } => PlanFood::Recipe(*id),

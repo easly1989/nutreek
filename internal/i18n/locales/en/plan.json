@@ -51,5 +51,10 @@
   "plan.duplicate_variant": "Duplicate",
   "plan.copy_suffix": "(copy)",
   "plan.error.variant_name_long": "The variant name is too long.",
+  "plan.error.meal_type_name_long": "The meal name is too long.",
+  "plan.error.too_many_meals": "The plan has too many meals: 500 at most.",
+  "plan.error.too_many_variants": "The plan has too many variants: 500 at most.",
+  "plan.error.too_many_foods": "The variant has too many foods: 100 at most.",
+  "plan.error.too_many_plan_foods": "The plan has too many foods: 2000 at most.",
   "plan.add_food_to": "Add food to {{.Name}}"
 }

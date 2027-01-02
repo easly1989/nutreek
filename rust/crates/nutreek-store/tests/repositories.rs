@@ -681,7 +681,14 @@ fn nutrition_plans_and_coaches() {
             Ok::<_, Error>(main)
         };
         let main = fill(coach, library, "Coach oats")?;
-        nutrition_plans::ensure_meal(tx, coach, library, "BREAKFAST")?;
+        // Also a letter that SQLite does not fold, which Go would add again (DV-220).
+        nutrition_plans::add_meal(tx, coach, library, "Caffè")?;
+        let names = ["BREAKFAST", "CAFFÈ", "Supper"].map(String::from);
+        let meals = nutrition_plans::ensure_meals(tx, coach, library, &names)?;
+        assert_eq!(meals.len(), 3);
+        for name in ["caffè", "supper"] {
+            nutrition_plans::delete_meal(tx, coach, library, meals[name])?;
+        }
         nutrition_plans::duplicate_variation(tx, coach, library, main, Some("Sunday"))?;
         let [meal] = &nutrition_plans::load(tx, coach, library)?[..] else {
             panic!("not one meal");
@@ -711,6 +718,13 @@ fn nutrition_plans_and_coaches() {
             nutrition_plans::rename(tx, client, library, "Mine").is_err(),
             "it is only read"
         );
+        // The plan of somebody else than the coach is not followed, nor read (DV-221).
+        let give = "UPDATE coach_clients SET assigned_plan_id = ? WHERE client_id = ?";
+        let others = nutrition_plans::active(tx, other)?.id;
+        tx.execute(give, [others, client.get()])?;
+        assert!(nutrition_plans::load(tx, client, others).is_err());
+        assert_eq!(nutrition_plans::effective(tx, client)?, None);
+        tx.execute(give, [library, client.get()])?;
         assert!(nutrition_plans::has_items(tx, client)?);
         let mine = nutrition_plans::active(tx, client)?.id;
         fill(client, mine, "Own muesli")?;
@@ -721,6 +735,23 @@ fn nutrition_plans_and_coaches() {
         );
         coach::unassign_plan(tx, coach, client)?;
         assert_eq!(suggested(client), ["Own muesli"]);
+        // Both of two meals whose names differ in a letter that SQLite does not fold; what they share is
+        // there once (DV-220).
+        let tea = G(food(tx, client, "Own tea", None)?);
+        let milk = G(food(tx, client, "Own milk", None)?);
+        for (name, foods) in [("TÈ", &[tea][..]), ("tè", &[tea, milk])] {
+            let meal = nutrition_plans::add_meal(tx, client, mine, name)?;
+            let main = nutrition_plans::add_variation(tx, client, mine, meal, None)?;
+            for food in foods {
+                nutrition_plans::add_item(tx, client, mine, main, *food, 1.0, "g")?;
+            }
+        }
+        for name in ["TÈ", "tè", "Tè"] {
+            let found = nutrition_plans::suggested(tx, client, name)?;
+            let mut found: Vec<_> = found.into_iter().map(|(i, _)| i.name).collect();
+            found.sort();
+            assert_eq!(found, ["Own milk", "Own tea"], "{name}");
+        }
         coach::remove_client(tx, coach, client)?;
         assert_eq!(coach::assignment(tx, client)?, None);
         Ok(())
@@ -1446,8 +1477,12 @@ fn reads_run_a_fixed_number_of_statements() {
                 weeks::set_variations(tx, alice, row, &[(ingredient, 1.0)])?;
                 weeks::add_item(tx, alice, meal, G(ingredient), 1.0, "g")?;
                 weeks::add_cheat(tx, alice, meal, FoodId::Recipe(r), 1.0)?;
-                let meal = nutrition_plans::add_meal(tx, alice, plan, &tag)?;
-                let variation = nutrition_plans::add_variation(tx, alice, plan, meal, None)?;
+                // More than the user may add (DV-223).
+                let sql = "INSERT INTO nutritionist_meal_types (plan_id, name) VALUES (?, ?)";
+                tx.execute(sql, (plan, &tag))?;
+                let sql = "INSERT INTO nutritionist_meal_variations (meal_type_id) VALUES (?)";
+                tx.execute(sql, [tx.last_insert_rowid()])?;
+                let variation = tx.last_insert_rowid();
                 nutrition_plans::add_item(tx, alice, plan, variation, G(ingredient), 1.0, "g")?;
                 shopping::add_text_item(tx, alice, list, &tag, "")?;
             }
