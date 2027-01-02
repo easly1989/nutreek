@@ -308,6 +308,42 @@ fn the_private_recipes_of_a_coach_count() {
     assert_eq!(count(&db, days), 7);
 }
 
+/// DV-48: and a recipe of the client that the coach cannot see any more counts too.
+#[test]
+fn the_private_recipes_of_the_client_count() {
+    let (_dir, db) = seeded();
+    let (alice, bob) = (user(1), user(2));
+    let soup = db
+        .write_blocking(|tx| {
+            coach::add_client(tx, bob, alice)?;
+            coach::assign_plan(tx, bob, alice, 2)?;
+            let sql = "INSERT INTO ingredients (id, source, name, unit, kcal_per_100, protein_per_100,
+                           carbs_per_100, fat_per_100) VALUES (900, 'local', 'Plain', 'g', 100, 0, 0, 0)";
+            tx.execute(sql, [])?;
+            let mut values = recipes::Values {
+                name: "Soup",
+                description: None,
+                servings: 1,
+                is_public: true,
+            };
+            let soup = recipes::create(tx, alice, &values)?;
+            recipes::add_item(tx, alice, soup, 900, 1900.0, "g")?;
+            // 1900 kcal of the 2000 of Alice; the other choice of the plan has about 400.
+            let variation = nutrition_plans::add_variation(tx, bob, 2, 4, None)?;
+            nutrition_plans::add_item(tx, bob, 2, variation, FoodId::Recipe(soup), 1.0, "g")?;
+            values.is_public = false;
+            recipes::update(tx, alice, soup, &values)?;
+            planning::generate(tx, alice, FREE)?;
+            Ok(soup)
+        })
+        .unwrap();
+    let days = format!(
+        "SELECT count(*) FROM meal_items i JOIN meals m ON m.id = i.meal_id
+         WHERE m.weekly_plan_id = 3 AND i.recipe_id = {soup}"
+    );
+    assert_eq!(count(&db, &days), 7);
+}
+
 /// What person `person` eats of a row of the week, when it was set by hand.
 fn eats(tx: &Write<'_>, person: i64, item: i64) -> Option<f64> {
     let changes = household::changes(tx, user(1), 2).unwrap();
