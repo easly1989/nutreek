@@ -10,7 +10,7 @@
 //   token is scanned);
 // - the pages that do not answer 200: a link that no longer works (410) and the 500;
 // - Today with NUTREEK_USER_ID: that start has no sign-in, it is not this server;
-// - the way to fill an empty week from the nutrition plan: the app has no page to write one yet;
+// - the nutrition plan that a coach gave, to read only: the app has no page to give one yet;
 // - the results of OpenFoodFacts in the picker, in the library of ingredients and in a recipe: nothing fills the
 //   local copy yet;
 // - a recipe with a photo: nothing stores one yet;
@@ -921,6 +921,128 @@ async function templates(page, view, mode, own, empty) {
   await said("svuotata");
 }
 
+const PLAN = "/piano-nutrizionale";
+
+// The nutrition plan, from the meals of the template to a week made from it. At the end no variation is left.
+async function plan(page, view, mode, empty, other) {
+  const at = (what) => `the nutrition plan ${what}, ${view}, ${mode}`;
+  const sent = (button) => Promise.all([page.waitForEvent("load"), button.click()]);
+  const meal = (name) => page.locator("main section", { has: page.getByRole("heading", { name, exact: true }) });
+  const variation = (name) => page.locator("[data-var]", { hasText: name });
+  const shown = (name) => variation(name).locator("[id^=var-items-]");
+  const make = async (of, name) => {
+    await meal(of).locator("[data-new-variation]").click();
+    await page.fill("#var-new[open] input[name=name]", name);
+    await sent(page.locator("#var-new button.btn-primary"));
+  };
+  const adding = async (name) => {
+    if (!(await shown(name).isVisible())) await variation(name).locator("[data-var-toggle]").click();
+    await shown(name).locator('[hx-get$="/add-food"]').click();
+    const dialog = await opened(page);
+    await dialog.locator("[data-picker-row]").first().waitFor();
+    return dialog;
+  };
+
+  const context = await visitor(view, mode, other);
+  const none = await context.newPage();
+  await open(none, PLAN);
+  await scan(none, at("without a template in use"));
+  await none.locator('[data-popover="tpl-menu"]').click();
+  await none.locator("#tpl-menu").waitFor();
+  await scan(none, at("with no template to choose"));
+  await context.close();
+
+  await open(page, PLAN);
+  await send(page, `${empty}/activate`, {});
+  await open(page, PLAN);
+  await scan(page, at("with an empty template"));
+  await page.locator('[data-popover="tpl-menu"]').click();
+  await page.locator("#tpl-menu").waitFor();
+  await scan(page, at("with the templates to choose"));
+  await sent(page.locator("#tpl-menu button", { hasText: "Settimana tipo" }));
+  await meal("Brunch").waitFor();
+  await scan(page, at("with no variation"));
+
+  await meal("Pranzo").locator("[data-new-variation]").click();
+  await page.locator("#var-new[open] [data-var-new-meal]", { hasText: "Pranzo" }).waitFor();
+  await scan(page, at("with a new variation"));
+  await page.locator("#var-new [data-modal-close]").first().click();
+  await page.locator("#var-new[open]").waitFor({ state: "detached" });
+  await make("Pranzo", "Veloce");
+  await make("Cena", "");
+  const closed = await page.locator("[data-var] > [id^=var-items-]").evaluateAll((panels) => panels.map((panel) => panel.hidden));
+  if (closed.join() !== "false,true") throw new Error("the first variation alone should be open");
+  await scan(page, at("with two variations"));
+
+  let dialog = await adding("Veloce");
+  await scan(page, at("with a food to add"));
+  await dialog.locator("[data-picker-row] summary").first().click();
+  await scan(page, at("with the row of a food open"));
+  await dialog.locator("[data-ingredient-search]").fill("zzzz");
+  await dialog.locator("[data-picker-row]").first().waitFor({ state: "detached" });
+  await scan(page, at("with no food found"));
+  await dialog.locator("[data-ingredient-search]").fill("8999999999995");
+  await dialog.locator('[hx-get^="/quick/ingredient?barcode"]').click();
+  await opened(page, "#modal-host-2");
+  await scan(page, at("with a new ingredient over the picker"));
+  await page.locator("#modal-host-2 [data-modal-close]").first().click();
+  await page.locator("#modal-host-2 dialog").waitFor({ state: "detached" });
+  await dialog.locator("[data-ingredient-search]").fill("Riso");
+  let row = dialog.locator("[data-picker-row]", { has: page.getByText("Riso", { exact: true }) });
+  await row.locator("summary").click();
+  await row.locator("input[name=quantity]").fill("80,5");
+  await sent(row.locator("form button"));
+  await shown("Veloce").getByText("80,5 g").waitFor();
+
+  dialog = await adding("Veloce");
+  await dialog.locator('[data-nutr-tab="recipe"]').click();
+  row = dialog.locator("[data-picker-row]", { hasText: "Risotto" });
+  await row.locator("summary").click();
+  await scan(page, at("with a recipe to add"));
+  await sent(row.locator("form button"));
+  await shown("Veloce").getByText("Risotto").waitFor();
+  await scan(page, at("with two foods"));
+
+  await page.evaluate(async () => {
+    const csrf_token = document.querySelector("input[name=csrf_token]").value;
+    await fetch("/nutrizionista/items", { method: "POST", body: new URLSearchParams({ csrf_token }), redirect: "manual" });
+  });
+  await open(page, PLAN);
+  await page.locator("#flash-msg", { hasText: "Variante non valida" }).waitFor();
+  await scan(page, at("with a refusal"));
+
+  // A week that can be filled from it.
+  await open(page, `/?start=${new Date(Date.parse(later) + 7 * 86400000).toISOString().slice(0, 10)}`);
+  await page.locator('form[action="/week/generate"] button:enabled').waitFor();
+  await scan(page, at("to fill a week"));
+
+  await open(page, PLAN);
+  const actions = async (name) => {
+    await variation(name).first().locator('[data-popover^="var-menu-"]').click();
+    const menu = variation(name).first().locator("[id^=var-menu-]");
+    await menu.waitFor();
+    return menu;
+  };
+  let menu = await actions("Veloce");
+  await scan(page, at("with the actions of a variation"));
+  await menu.locator("input[name=name]").fill("Lenta");
+  await sent(menu.locator('form[action$="/rename"] button'));
+  menu = await actions("Lenta");
+  await sent(menu.locator('form[action$="/duplicate"] button'));
+  await variation("Lenta (copia)").waitFor();
+  if (!(await shown("Lenta (copia)").isVisible())) await variation("Lenta (copia)").locator("[data-var-toggle]").click();
+  await sent(shown("Lenta (copia)").locator("form button").first());
+  if ((await shown("Lenta (copia)").locator("form").count()) !== 1) throw new Error("a food was not removed");
+  for (const name of ["Lenta (copia)", "Lenta", "Variante principale"]) {
+    menu = await actions(name);
+    await menu.locator('form[action$="/delete"] button').click();
+    await page.locator("#_confirm-overlay").waitFor();
+    if (name === "Lenta") await scan(page, at("asking before a variation is deleted"));
+    await sent(page.locator("#_confirm-ok"));
+  }
+  if (await page.locator("[data-var]").count()) throw new Error("a variation is left in the plan");
+}
+
 // An account with a meal, a reminder, a meal time and a token, so that the lists have a row.
 const first = await visitor("desktop", "chiaro");
 const setup = await first.newPage();
@@ -1161,7 +1283,10 @@ for (const view of Object.keys(VIEWS)) {
         if (path === LIBRARY) await library(page, view, mode, other);
         if (path === RECIPES) await recipes(page, view, mode, other, draft);
         if (path === "/tu") await profile(page, view, mode, other);
-        if (path === "/settings/app") await templates(page, view, mode, own, empty);
+        if (path === "/settings/app") {
+          await templates(page, view, mode, own, empty);
+          await plan(page, view, mode, empty, other);
+        }
         if (path === "/settings") await family(view, mode, household, other);
         if (path === "/settings/orari") {
           await page.click("[data-mt-add]");

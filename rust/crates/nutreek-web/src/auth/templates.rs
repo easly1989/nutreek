@@ -1,5 +1,5 @@
 //! The templates of a week: a new one, its page with the meals of each day, and the one in use. Their
-//! list is a tab of the nutrition plan, which comes with that page.
+//! list is in the page of the nutrition plan.
 //!
 //! A template of another is one that does not exist (DV-205).
 

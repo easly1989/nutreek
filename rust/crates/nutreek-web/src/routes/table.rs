@@ -9,8 +9,8 @@ use super::Needs::{self, *};
 use super::{Build, healthz, pending};
 use crate::auth::week::{files, food, picker, water, workout};
 use crate::auth::{
-    account, household, ingredients, passkeys, profile, quick, recipes, recovery, second_step,
-    security, settings, shopping, sso, stats, templates, week, weight,
+    account, household, ingredients, nutrition_plan, passkeys, profile, quick, recipes, recovery,
+    second_step, security, settings, shopping, sso, stats, templates, week, weight,
 };
 use crate::cookies::language;
 use crate::{api, assets, auth, pwa};
@@ -119,20 +119,20 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/notifications/subscribe", USER, Always, pending),
     ("POST", "/notifications/test", USER, Always, pending),
     ("POST", "/notifications/unsubscribe", USER, Always, pending),
-    ("GET", "/nutrizionista", USER, Always, pending),
-    ("POST", "/nutrizionista/items", USER, Always, pending),
-    ("POST", "/nutrizionista/items/{id}/delete", USER, Always, pending),
-    ("POST", "/nutrizionista/meal-types", USER, Always, pending),
-    ("POST", "/nutrizionista/meal-types/{id}/delete", USER, Always, pending),
-    ("GET", "/nutrizionista/picker", USER, Always, pending),
-    ("POST", "/nutrizionista/variations", USER, Always, pending),
-    ("GET", "/nutrizionista/variations/{id}/add-food", USER, Always, pending),
-    ("POST", "/nutrizionista/variations/{id}/delete", USER, Always, pending),
-    ("POST", "/nutrizionista/variations/{id}/duplicate", USER, Always, pending),
-    ("POST", "/nutrizionista/variations/{id}/rename", USER, Always, pending),
+    ("GET", "/nutrizionista", USER, Always, |m| on(m, nutrition_plan::old_page)),
+    ("POST", "/nutrizionista/items", USER, Always, |m| on(m, nutrition_plan::add_item)),
+    ("POST", "/nutrizionista/items/{id}/delete", USER, Always, |m| on(m, nutrition_plan::delete_item)),
+    ("POST", "/nutrizionista/meal-types", USER, Always, |m| on(m, nutrition_plan::add_meal)),
+    ("POST", "/nutrizionista/meal-types/{id}/delete", USER, Always, |m| on(m, nutrition_plan::delete_meal)),
+    ("GET", "/nutrizionista/picker", USER, Always, |m| on(m, nutrition_plan::picker)),
+    ("POST", "/nutrizionista/variations", USER, Always, |m| on(m, nutrition_plan::add_variation)),
+    ("GET", "/nutrizionista/variations/{id}/add-food", USER, Always, |m| on(m, nutrition_plan::add_food)),
+    ("POST", "/nutrizionista/variations/{id}/delete", USER, Always, |m| on(m, nutrition_plan::delete_variation)),
+    ("POST", "/nutrizionista/variations/{id}/duplicate", USER, Always, |m| on(m, nutrition_plan::duplicate_variation)),
+    ("POST", "/nutrizionista/variations/{id}/rename", USER, Always, |m| on(m, nutrition_plan::rename_variation)),
     ("GET", "/onboarding", USER, Always, |m| on(m, profile::setup)),
     ("POST", "/onboarding", USER, Always, |m| on(m, profile::setup_step)),
-    ("GET", "/piano-nutrizionale", USER, Always, pending),
+    ("GET", "/piano-nutrizionale", USER, Always, |m| on(m, nutrition_plan::page)),
     ("GET", "/profile", USER, Always, |m| on(m, profile::page)),
     ("POST", "/profile", USER, Always, |m| on(m, profile::save)),
     ("GET", "/profile/off-status", OWNER, Always, pending),

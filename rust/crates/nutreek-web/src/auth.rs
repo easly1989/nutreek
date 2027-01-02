@@ -6,6 +6,7 @@
 pub(crate) mod account;
 pub(crate) mod household;
 pub(crate) mod ingredients;
+pub(crate) mod nutrition_plan;
 pub(crate) mod passkeys;
 pub(crate) mod profile;
 pub(crate) mod quick;

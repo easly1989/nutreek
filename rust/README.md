@@ -14,7 +14,8 @@ binary starts in one of two ways:
   household), the water and the workouts (with `GET /api/v1/activities`), the ways to fill it or empty
   it whole (from a template, the week before or the nutrition plan), its CSV file, out and in, and the
   guided tour; the pages of a template and the export of the user's data; the statistics, with the
-  measured expenditure as the calorie goal, and the people of the household; the
+  measured expenditure as the calorie goal, and the people of the household; the nutrition plan, with the
+  variations of each meal and their foods, or the one a coach gave, to read only; the
   shopping list: its page, the state, the quantity and the order of its rows, the items added by hand
   or copied from past weeks, the rows merged and the check before shopping; and the library: the
   ingredients (the list with its search and filters, making and changing one, moving its uses to
@@ -22,8 +23,7 @@ binary starts in one of two ways:
   their ingredients added, changed, replaced and removed). The search of the food reads only the local
   copy of OpenFoodFacts: the live lookup of a barcode, the shops, the button "Import" of the library,
   the photos of the recipes and their import from an address come with P13 (DV-138, DV-170, DV-191), and
-  until then no prices are refreshed (DV-168). The list of the templates is a tab of the nutrition plan,
-  which is not built yet. What is not built answers 501, as do the other pages after
+  until then no prices are refreshed (DV-168). What is not built answers 501, as do the other pages after
   the sign-in.
   It creates its database; one of the Go app is refused until `nutreek-migrate` (P14) has backed it up
   and migrated it.

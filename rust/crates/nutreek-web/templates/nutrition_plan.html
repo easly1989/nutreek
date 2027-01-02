@@ -1,0 +1,179 @@
+{# pages/piano_nutrizionale.html #}
+{% extends "base.html" %}
+{% block title %}{{ f.t("plan.title") }} — Nutreek{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-4 lg:gap-[18px]">
+  {% call ui::library_tabs("plan") %}{% endcall %}
+  <div>
+    <h1 class="h1">{{ f.t("plan.title") }}</h1>
+    <p class="text-muted max-w-[60ch]">{{ f.t("plan.subtitle") }}</p>
+  </div>
+
+  {% if let Some(by) = coach %}
+    <p class="rounded-xl bg-accent-soft text-accent px-4 py-3">{{ f.t("plan.coach.plan") }} <strong>{{ self.plan_name() }}</strong> {{ f.t("plan.coach.assigned_by") }} <strong>{{ by }}</strong>: {{ f.t("plan.coach.contact") }}</p>
+    {% if !meals.is_empty() %}
+      <div class="grid gap-x-9 gap-y-1 lg:grid-cols-2 items-start">
+      {% for m in meals %}
+        <section class="flex flex-col">
+          <div class="flex items-baseline gap-2.5 pt-3.5 pb-1.5 border-b border-border"><h2 class="text-[16px] font-bold">{{ m.name }}</h2><span class="text-[12.5px] text-muted">{{ self.count(m.variations) }}</span></div>
+          <ul>{% for v in m.variations %}{% include "plan_variation.html" %}{% endfor %}</ul>
+        </section>
+      {% endfor %}
+      </div>
+    {% else %}
+      <p class="border-y border-border px-6 py-10 text-center text-muted">{{ f.t("plan.coach.empty") }}</p>
+    {% endif %}
+
+  {% else %}
+    {# The template in use: the meals of the plan come from it. «Change» picks another, makes a new one or edits its days. #}
+    <div class="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface px-3.5 py-2.5 min-h-[56px]">
+      <div class="min-w-0">
+        <span class="block text-[12.5px] text-muted">{{ f.t("plan.template_in_use") }}</span>
+        <b class="block [overflow-wrap:anywhere]">{% if let Some(t) = self.active() %}{{ t.name }}{% else %}{{ f.t("plan.template_none") }}{% endif %}</b>
+      </div>
+      <div class="relative shrink-0">
+        <button type="button" class="btn-secondary" data-popover="tpl-menu" aria-expanded="false" aria-controls="tpl-menu">{{ f.t("plan.template_change") }}{% call ui::icon_sm("i-chevron-down") %}{% endcall %}</button>
+        <div id="tpl-menu" class="menu-panel hidden absolute right-0 top-full mt-1 w-72 z-20 p-1.5 flex flex-col">
+          {% for t in templates %}
+          <form method="post" action="/templates/{{ t.id }}/activate">
+            <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+            <button class="nav-link w-full justify-between{% if t.is_active %} font-bold text-accent{% endif %}"{% if t.is_active %} aria-current="true"{% endif %}><span class="min-w-0 [overflow-wrap:anywhere] text-left">{{ t.name }}</span>{% if t.is_active %}{% call ui::icon_sm("i-check") %}{% endcall %}{% endif %}</button>
+          </form>
+          {% else %}
+          <p class="px-3 py-2 text-[12.5px] text-muted">{{ f.t("templates.none") }}</p>
+          {% endfor %}
+          <hr class="my-1 border-border">
+          <a href="/templates/new" class="nav-link">{% call ui::icon("i-plus") %}{% endcall %}{{ f.t("templates.new") }}</a>
+          {% if let Some(t) = self.active() %}<a href="/templates/{{ t.id }}" class="nav-link">{% call ui::icon("i-edit") %}{% endcall %}{{ f.t("plan.template_edit") }}</a>{% endif %}
+        </div>
+      </div>
+    </div>
+
+    {% if self.active().is_none() %}
+      <p class="border-y border-border px-6 py-10 text-center text-muted">{{ f.t("plan.no_template") }}</p>
+    {% elif meals.is_empty() %}
+      <div class="border-y border-border px-6 py-10 text-center flex flex-col items-center gap-3">
+        <p class="text-muted">{{ f.t("plan.template_empty") }}</p>
+        {% if let Some(t) = self.active() %}<a href="/templates/{{ t.id }}" class="btn-primary">{{ f.t("plan.add_meals") }}</a>{% endif %}
+      </div>
+    {% else %}
+      <div class="grid gap-x-9 gap-y-1 lg:grid-cols-2 items-start">
+      {% for m in meals %}
+        <section class="flex flex-col">
+          <div class="flex items-baseline gap-2.5 pt-3.5 pb-1.5 border-b border-border">
+            <h2 class="text-[16px] font-bold">{{ m.name }}</h2>
+            <span class="text-[12.5px] text-muted">{{ self.count(m.variations) }}</span>
+            <button type="button" class="ml-auto min-h-[36px] text-accent font-semibold text-[13.5px] hover:underline" data-new-variation="{{ m.key() }}" data-meal="{{ m.name }}">+ {{ f.t("plan.new_variant") }}</button>
+          </div>
+          {% if !m.variations.is_empty() %}<ul>{% for v in m.variations %}{% include "plan_variation.html" %}{% endfor %}</ul>
+          {% else %}<p class="py-4 text-muted">{{ f.t("plan.no_variants") }}</p>{% endif %}
+        </section>
+      {% endfor %}
+      </div>
+    {% endif %}
+  {% endif %}
+</div>
+
+{# One dialog for every «New variant»: the button names the meal it is for. #}
+<dialog id="var-new" data-modal class="dialog-panel" aria-label="{{ f.t("plan.new_variant") }}">
+  <div class="flex items-center gap-3 pl-5 pr-4 pt-4 pb-3">
+    <h2 class="grow text-[17px] font-bold">{{ f.t("plan.new_variant") }} <span class="text-muted font-semibold" data-var-new-meal></span></h2>
+    <button type="button" data-modal-close class="btn-secondary btn-icon" aria-label="{{ f.t("common.close") }}">{% call ui::icon("i-close") %}{% endcall %}</button>
+  </div>
+  <form method="post" action="/nutrizionista/variations" class="flex flex-col gap-3 px-5 pb-5">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <input type="hidden" name="meal_type_id" value="" data-var-new-id>
+    <label class="lab">{{ f.t("plan.variant_name_label") }}
+      <input name="name" maxlength="200" placeholder="{{ f.t("plan.variant_name_placeholder") }}" class="field font-normal text-text" autocomplete="off">
+    </label>
+    <div class="flex items-center justify-end gap-2 pt-1">
+      <button type="button" data-modal-close class="btn-secondary">{{ f.t("common.cancel") }}</button>
+      <button class="btn-primary">{{ f.t("plan.create_variant") }}</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  {# The variants start closed, except the first of the page and the ones left open:
+     without JS they are all open. The open ones are kept for the visit. #}
+  var KEY = 'nutreek:plan-open';
+  function saved() { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) { return null; } }
+  function store() {
+    try {
+      var ids = [];
+      document.querySelectorAll('[data-var-toggle][aria-expanded="true"]').forEach(function (t) { ids.push(t.closest('[data-var]').dataset.var); });
+      sessionStorage.setItem(KEY, JSON.stringify(ids));
+    } catch (e) { {# no storage: the variants close again after a change #} }
+  }
+  function setOpen(toggle, open) {
+    toggle.setAttribute('aria-expanded', String(open));
+    var panel = document.getElementById(toggle.getAttribute('aria-controls'));
+    if (panel) panel.hidden = !open;
+    store();
+  }
+  var toggles = document.querySelectorAll('[data-var-toggle]');
+  var keep = saved();
+  toggles.forEach(function (t, i) {
+    var id = t.closest('[data-var]').dataset.var;
+    var open = keep ? keep.indexOf(id) !== -1 : i === 0;
+    t.setAttribute('aria-expanded', String(open));
+    var panel = document.getElementById(t.getAttribute('aria-controls'));
+    if (panel) panel.hidden = !open;
+  });
+
+  {# A variation's picker: Ingredient / Recipe switches the endpoint and the
+     parameters of the live search (hx-get on the buttons does the fetch). #}
+  document.addEventListener('click', function (e) {
+    {# "New variant" of a meal opens the dialog for that meal. #}
+    var nv = e.target.closest('[data-new-variation]');
+    if (nv) {
+      var dlg = document.getElementById('var-new');
+      if (dlg) {
+        dlg.querySelector('[data-var-new-id]').value = nv.dataset.newVariation;
+        dlg.querySelector('[data-var-new-meal]').textContent = nv.dataset.meal || '';
+        dlg.showModal();
+      }
+      return;
+    }
+    {# A variant row opens and closes its foods. #}
+    var tg = e.target.closest('[data-var-toggle]');
+    if (tg) { setOpen(tg, tg.getAttribute('aria-expanded') !== 'true'); return; }
+    var btn = e.target.closest('[data-nutr-tab]');
+    if (!btn) return;
+    var kind = btn.dataset.nutrTab;
+    var varID = btn.dataset.nutrVar;
+    document.querySelectorAll('[data-nutr-tab][data-nutr-var="' + varID + '"]').forEach(function (b) {
+      b.setAttribute('aria-checked', String(b.dataset.nutrTab === kind));
+    });
+    document.querySelectorAll('[data-nutr-quick][data-nutr-var="' + varID + '"]').forEach(function (b) {
+      b.classList.toggle('hidden', b.dataset.nutrQuick !== kind);
+    });
+    {# Recipes have no barcode: the scanner is for ingredients only. #}
+    document.querySelectorAll('[data-scan-for="#nutr-search-' + varID + '"]').forEach(function (b) {
+      b.classList.toggle('hidden', kind !== 'ingredient');
+    });
+    var input = document.querySelector('input[data-nutr-var="' + varID + '"][data-ingredient-search]');
+    if (input) {
+      input.value = '';
+      input.dataset.searchExtra = 'variation_id=' + varID + '&kind=' + kind;
+      input.dataset.searchNoOff = kind === 'recipe' ? '1' : '0';
+      input.placeholder = kind === 'recipe' ? input.dataset.msgPlaceholderRecipe : input.dataset.msgPlaceholderIngredient;
+    }
+  });
+
+  {# After "New ingredient/recipe" refresh the open pickers. #}
+  ['ingredient-created', 'recipe-created'].forEach(function (ev) {
+    window.addEventListener(ev, function () {
+      document.querySelectorAll('dialog[open] [data-nutr-picker]').forEach(function (det) {
+        var varID = det.dataset.nutrPicker;
+        var input = document.querySelector('input[data-nutr-var="' + varID + '"][data-ingredient-search]');
+        var params = new URLSearchParams((input && input.dataset.searchExtra) || ('variation_id=' + varID + '&kind=ingredient'));
+        params.set('q', input ? (input.value || '') : '');
+        htmx.ajax('GET', '/nutrizionista/picker?' + params.toString(), { target: '#nutr-results-' + varID, swap: 'innerHTML' });
+      });
+    });
+  });
+})();
+</script>
+{% endblock %}

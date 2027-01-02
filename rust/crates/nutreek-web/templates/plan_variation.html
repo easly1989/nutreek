@@ -1,0 +1,58 @@
+{# The variation `v` of the plan: its name with the foods in short, its kcal and one menu; its foods show
+   when it is open. -#}
+<li class="border-b border-border" data-var="{{ v.id }}">
+  <div class="grid grid-cols-[minmax(0,1fr)_auto_36px] items-center gap-x-2.5 min-h-[52px] py-1">
+    <button type="button" class="text-left min-w-0 py-1" data-var-toggle aria-expanded="true" aria-controls="var-items-{{ v.id }}">
+      <b class="flex items-center gap-1 font-semibold"><span class="var-chev text-muted shrink-0" aria-hidden="true">{% call ui::icon_sm("i-chevron-down") %}{% endcall %}</span><span class="[overflow-wrap:anywhere]">{{ self.title(v) }}</span></b>
+      <span class="var-brief block pl-5 text-[12.5px] text-muted line-clamp-1">{{ self.brief(v.items) }}</span>
+    </button>
+    <span class="font-bold tabular-nums whitespace-nowrap">{{ self.kcal(v.items) }} <span class="font-normal text-[12.5px] text-muted">kcal</span></span>
+    {% if coach.is_none() %}
+    <div class="relative">
+      <button type="button" class="icon-action" data-popover="var-menu-{{ v.id }}" aria-expanded="false" aria-controls="var-menu-{{ v.id }}" aria-label="{{ f.t("plan.variant_actions") }}">{% call ui::icon("i-dots") %}{% endcall %}</button>
+      <div id="var-menu-{{ v.id }}" class="menu-panel hidden absolute right-0 top-full mt-1 w-64 z-20 p-1.5 flex flex-col gap-0.5">
+        <form method="post" action="/nutrizionista/variations/{{ v.id }}/rename" class="flex items-center gap-1.5 p-1.5">
+          <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+          <input name="name" maxlength="200" value="{{ v.name.as_deref().unwrap_or_default() }}" placeholder="{{ f.t("plan.main_variant") }}" aria-label="{{ f.t("plan.rename_variant") }}" class="field min-w-0 grow">
+          <button class="btn-secondary h-9 px-2.5 shrink-0">{{ f.t("plan.rename_save") }}</button>
+        </form>
+        <form method="post" action="/nutrizionista/variations/{{ v.id }}/duplicate">
+          <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+          <button class="nav-link w-full">{% call ui::icon("i-copy") %}{% endcall %}{{ f.t("plan.duplicate_variant") }}</button>
+        </form>
+        <hr class="my-1 border-border">
+        <form method="post" action="/nutrizionista/variations/{{ v.id }}/delete" data-confirm="{{ f.t1("plan.delete_variant_confirm", "Name", self.title(v).as_str()) }}">
+          <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+          <button class="nav-link w-full text-danger">{% call ui::icon("i-trash") %}{% endcall %}{{ f.t("plan.delete_variant") }}</button>
+        </form>
+      </div>
+    </div>
+    {% else %}<span></span>{% endif %}
+  </div>
+  <div id="var-items-{{ v.id }}" class="ml-0.5 mb-2 pl-3 border-l-2 border-accent-soft">
+  {% if !v.items.is_empty() %}
+    <div class="divide-y divide-border">
+      {% for item in v.items %}
+        <div class="group/item grid grid-cols-[minmax(0,1fr)_auto_44px_28px] gap-2 items-center min-h-[36px]">
+          <span class="[overflow-wrap:anywhere]">{{ self.name(item) }}</span>
+          <span class="text-right tabular-nums text-muted whitespace-nowrap">{{ self.quantity(item) }}</span>
+          <span class="text-right tabular-nums">{{ self.kcal(std::slice::from_ref(*item)) }}</span>
+          {% if coach.is_none() %}
+            <form method="post" action="/nutrizionista/items/{{ item.id }}/delete">
+              <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+              <button class="w-7 h-7 grid place-items-center rounded-md text-muted hover:text-danger hover:bg-surface-2 lg:opacity-0 group-hover/item:opacity-100 focus:opacity-100" aria-label="{{ f.t1("plan.remove_item", "Name", self.name(item)) }}">{% call ui::icon_sm("i-trash") %}{% endcall %}</button>
+            </form>
+          {% else %}<span></span>{% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="py-2 text-muted">{{ f.t("plan.no_items") }}</p>
+  {% endif %}
+  {% if coach.is_none() %}
+  <button type="button" class="flex items-center gap-1.5 min-h-[40px] text-accent font-semibold text-[13px] hover:underline"
+          hx-get="/nutrizionista/variations/{{ v.id }}/add-food" hx-target="#modal-host" hx-swap="innerHTML">{% call ui::icon_sm("i-plus") %}{% endcall %}{{ f.t("plan.add_food") }}</button>
+  {% endif %}
+  </div>
+</li>
+

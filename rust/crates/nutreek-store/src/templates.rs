@@ -1,7 +1,10 @@
 //! The templates of a week: the names of its meals.
 
+use std::collections::HashSet;
+
 use jiff::Timestamp;
 use nutreek_domain::id::UserId;
+use nutreek_domain::text::lower;
 use rusqlite::{Connection, Row, params};
 
 use crate::error::found;
@@ -99,6 +102,18 @@ pub fn get(c: &Connection, user: UserId, id: i64) -> Result<(Template, Vec<Slot>
         })
     })?;
     Ok((row, slots))
+}
+
+/// The names of the meals of the active template, each once in any case and where it comes first;
+/// `None` without an active template.
+pub fn active_meals(c: &Connection, user: UserId) -> Result<Option<Vec<String>>> {
+    let active = list(c, user)?.into_iter().find(|t| t.is_active);
+    let Some(active) = active else {
+        return Ok(None);
+    };
+    let mut seen = HashSet::new();
+    let names = get(c, user, active.id)?.1.into_iter().map(|slot| slot.name);
+    Ok(Some(names.filter(|n| seen.insert(lower(n))).collect()))
 }
 
 fn valid_day(day: i64) -> Result<()> {

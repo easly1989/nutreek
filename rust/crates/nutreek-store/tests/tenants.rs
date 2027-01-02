@@ -262,7 +262,7 @@ fn writes() -> Vec<(&'static str, Call<()>)> {
         nutrition_plans::rename => |tx, u, t, _| nutrition_plans::rename(tx, u, t.plan, "X");
         nutrition_plans::delete => |tx, u, t, _| nutrition_plans::delete(tx, u, t.plan);
         nutrition_plans::add_meal => |tx, u, t, _| nutrition_plans::add_meal(tx, u, t.plan, "X").map(drop);
-        nutrition_plans::ensure_meal => |tx, u, t, _| nutrition_plans::ensure_meal(tx, u, t.plan, "X");
+        nutrition_plans::ensure_meals => |tx, u, t, _| nutrition_plans::ensure_meals(tx, u, t.plan, &["X".into()]).map(drop);
         nutrition_plans::delete_meal => |tx, u, t, _| nutrition_plans::delete_meal(tx, u, t.plan, t.meal_type);
         nutrition_plans::delete_meal => |tx, u, t, me| nutrition_plans::delete_meal(tx, u, me.plan, t.meal_type);
         nutrition_plans::add_variation => |tx, u, t, _| nutrition_plans::add_variation(tx, u, t.plan, t.meal_type, None).map(drop);
@@ -397,6 +397,7 @@ fn reads() -> Vec<(&'static str, Call<bool>)> {
         ingredients::uses_in_weeks => |c, u, t, _| Ok(!ingredients::uses_in_weeks(c, u, &[t.ingredient])?.is_empty());
         nutrition_plans::get => |c, u, t, _| nutrition_plans::get(c, u, t.plan).map(|_| true);
         nutrition_plans::load => |c, u, t, _| nutrition_plans::load(c, u, t.plan).map(|_| true);
+        nutrition_plans::names => |c, u, t, _| nutrition_plans::names(c, u, t.plan, t.variation).map(|_| true);
         recipes::get => |c, u, t, _| recipes::get(c, u, t.recipe).map(|_| true);
         recipes::own => |c, u, t, _| recipes::own(c, u, t.recipe).map(|()| true);
         recipes::holds => |c, u, t, _| {

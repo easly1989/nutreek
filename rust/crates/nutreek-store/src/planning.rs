@@ -15,9 +15,15 @@ use crate::nutrition_plans::{self, Food, Item, MealType};
 use crate::weeks::{self, NewItem, NewMeal, Week};
 use crate::{Error, FoodId, Result, Write, recipes, templates, users};
 
-/// The macros per serving of the recipes a plan uses. One that `owner`, whose plan it is, cannot see
-/// is absent, and counts for nothing. A coach's private recipes count for the client (DV-48).
-fn per_serving(c: &Connection, owner: UserId, plan: &[MealType]) -> Result<HashMap<i64, Macros>> {
+/// The macros per serving of the recipes a plan uses: those the user can see, then those that `owner`,
+/// whose plan it is, can. A coach's private recipes count for the client, and the client's own (DV-48).
+/// One that neither can see is absent, and counts for nothing.
+fn per_serving(
+    c: &Connection,
+    user: UserId,
+    owner: UserId,
+    plan: &[MealType],
+) -> Result<HashMap<i64, Macros>> {
     let variations = plan.iter().flat_map(|m| &m.variations);
     let mut out = HashMap::new();
     for item in variations.flat_map(|v| &v.items) {
@@ -27,7 +33,11 @@ fn per_serving(c: &Connection, owner: UserId, plan: &[MealType]) -> Result<HashM
         if out.contains_key(&id) {
             continue;
         }
-        match recipes::get(c, owner, id) {
+        let found = match recipes::get(c, user, id) {
+            Err(Error::NotFound(_)) => recipes::get(c, owner, id),
+            found => found,
+        };
+        match found {
             Ok(full) => {
                 out.insert(id, full.per_serving());
             }
@@ -38,7 +48,8 @@ fn per_serving(c: &Connection, owner: UserId, plan: &[MealType]) -> Result<HashM
     Ok(out)
 }
 
-fn plan_item(item: &Item) -> PlanItem {
+/// What counts of a row of a plan.
+pub fn plan_item(item: &Item) -> PlanItem {
     PlanItem {
         food: Some(match &item.food {
             Food::Recipe { id, .. } => PlanFood::Recipe(*id),
@@ -111,7 +122,7 @@ pub fn generate(tx: &Write<'_>, user: UserId, date: Date) -> Result<Week> {
     let owner = source.and_then(|plan| UserId::new(plan.user_id));
     let picks = planner::generate_week(
         &choices,
-        &per_serving(tx, owner.unwrap_or(user), &plan)?,
+        &per_serving(tx, user, owner.unwrap_or(user), &plan)?,
         target,
         is_empty(tx, user, date)?,
         monday_of(date),

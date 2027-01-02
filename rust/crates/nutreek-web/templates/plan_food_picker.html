@@ -1,0 +1,42 @@
+{# partials/plan_food_picker.html, in the dialog of partials/modal_dialog.html: an ingredient or a recipe for a
+   variation of the plan, with a live search, the scanner and «new». -#}
+{% import "ui.html" as ui -%}
+<dialog data-modal class="dialog-panel" aria-label="{{ f.t1("plan.add_food_to", "Name", name) }}">
+  <div class="flex items-center gap-3 pl-5 pr-4 pt-4 pb-3">
+    <h2 class="grow text-[17px] font-bold">{{ f.t1("plan.add_food_to", "Name", name) }}</h2>
+    <button type="button" data-modal-close class="btn-secondary btn-icon" aria-label="{{ f.t("common.close") }}">{% call ui::icon("i-close") %}{% endcall %}</button>
+  </div>
+  <div class="px-5 pb-5">
+<div data-nutr-picker="{{ variation }}" class="-mx-5 -mb-5">
+  <div class="flex flex-col gap-2 px-5 pb-3">
+    <div class="flex items-center gap-2">
+      <span class="segmented" role="radiogroup" aria-label="{{ f.t("plan.kind") }}">
+        <button type="button" role="radio" aria-checked="true" class="px-3" data-nutr-tab="ingredient" data-nutr-var="{{ variation }}"
+                hx-get="/nutrizionista/picker?variation_id={{ variation }}&kind=ingredient&q=" hx-target="#nutr-results-{{ variation }}" hx-swap="innerHTML">{{ f.t("plan.kind_ingredient") }}</button>
+        <button type="button" role="radio" aria-checked="false" class="px-3" data-nutr-tab="recipe" data-nutr-var="{{ variation }}"
+                hx-get="/nutrizionista/picker?variation_id={{ variation }}&kind=recipe&q=" hx-target="#nutr-results-{{ variation }}" hx-swap="innerHTML">{{ f.t("plan.kind_recipe") }}</button>
+      </span>
+      <button type="button" class="btn-ghost h-[30px] px-2 text-[12.5px] ml-auto -mr-2" data-nutr-quick="ingredient" data-nutr-var="{{ variation }}" hx-get="/quick/ingredient" hx-target="#modal-host-2" hx-swap="innerHTML">{% call ui::icon_sm("i-plus") %}{% endcall %}{{ f.t("plan.new_ingredient_short") }}</button>
+      <button type="button" class="btn-ghost h-[30px] px-2 text-[12.5px] ml-auto -mr-2 hidden" data-nutr-quick="recipe" data-nutr-var="{{ variation }}" hx-get="/quick/recipe" hx-target="#modal-host-2" hx-swap="innerHTML">{% call ui::icon_sm("i-plus") %}{% endcall %}{{ f.t("plan.new_recipe_short") }}</button>
+    </div>
+    <div class="flex gap-2">
+      <label class="field-ico grow">
+        {% call ui::icon("i-search") %}{% endcall %}
+        <input id="nutr-search-{{ variation }}" type="search" placeholder="{{ f.t("ingredients.search.placeholder") }}" aria-label="{{ f.t("plan.search") }}" autocomplete="off" class="field"
+               data-msg-placeholder-ingredient="{{ f.t("ingredients.search.placeholder") }}" data-msg-placeholder-recipe="{{ f.t("recipes.search") }}"
+               data-ingredient-search data-search-url="/nutrizionista/picker"
+               data-search-extra="variation_id={{ variation }}&kind=ingredient"
+               data-search-target="#nutr-results-{{ variation }}" data-nutr-var="{{ variation }}">
+      </label>
+      <button type="button" class="scan-only scan-btn" data-scan-for="#nutr-search-{{ variation }}" aria-label="{{ f.t("layout.scanner.title") }}" title="{{ f.t("layout.scanner.title") }}">{% call ui::icon("i-scan") %}{% endcall %}</button>
+    </div>
+  </div>
+  <div id="nutr-results-{{ variation }}" data-picker-list aria-live="polite" class="border-t border-border max-h-[min(360px,50vh)] overflow-y-auto"
+       hx-get="/nutrizionista/picker?variation_id={{ variation }}&kind=ingredient&q=" hx-trigger="load" hx-swap="innerHTML">
+    <p class="px-5 py-4 text-muted animate-pulse motion-reduce:animate-none">{{ f.t("plan.loading") }}</p>
+  </div>
+</div>
+  </div>
+</dialog>
+
+

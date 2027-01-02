@@ -20,6 +20,8 @@ use super::*;
 use crate::auth::initial;
 
 const SUGGESTIONS: usize = 8;
+/// Where a food goes in the nutrition plan.
+const PLAN_ITEMS: &str = "/nutrizionista/items";
 
 /// A row of a search: an ingredient, or a product of OpenFoodFacts that is not one yet.
 pub(in crate::auth) struct Hit {
@@ -312,6 +314,8 @@ pub(in crate::auth) struct Results {
     action: String,
     /// The rows go in a recipe, on its page.
     in_recipe: bool,
+    /// The variation of the nutrition plan the rows go in, 0 for none.
+    variation: i64,
     cheat: bool,
     in_dialog: bool,
     query: String,
@@ -326,15 +330,52 @@ pub(in crate::auth) struct Results {
 
 #[derive(Template)]
 #[template(path = "recipe_picker_results.html")]
-struct Recipes {
+pub(in crate::auth) struct Recipes {
     f: Frame,
-    meal: i64,
-    week_start: Date,
+    /// Where the form of a row posts.
+    action: String,
+    /// As in [`Results`].
+    variation: i64,
     cheat: bool,
     in_dialog: bool,
     query: String,
-    /// The id, name, servings, whether it is public and the kcal of a serving.
-    recipes: Vec<(i64, String, i64, bool, f64)>,
+    recipes: Vec<Found>,
+}
+
+/// The id, name, servings, whether it is public and the kcal of a serving.
+type Found = (i64, String, i64, bool, f64);
+
+/// What was searched for, and the recipes that the user can add with it in their name.
+pub(in crate::auth) struct FoundRecipes(String, Vec<Found>);
+
+pub(in crate::auth) fn found_recipes(
+    c: &Connection,
+    user: UserId,
+    q: String,
+) -> Result<FoundRecipes, Error> {
+    let kcal = recipes::per_serving(c, user)?;
+    let wanted = lower(&q);
+    let all = recipes::list(c, user)?.into_iter();
+    let found = all.filter(|r| lower(&r.name).contains(&wanted)).map(|r| {
+        let kcal = kcal.get(&r.id).map_or(0.0, |m| m.kcal);
+        (r.id, r.name, r.servings, r.is_public, kcal)
+    });
+    Ok(FoundRecipes(q, found.collect()))
+}
+
+impl FoundRecipes {
+    /// Those for a variation of the nutrition plan.
+    pub fn of_plan(self, f: Frame, variation: i64) -> Recipes {
+        Recipes {
+            f,
+            action: PLAN_ITEMS.to_owned(),
+            variation,
+            cheat: false,
+            in_dialog: false,
+            query: self.0,
+            recipes: self.1,
+        }
+    }
 }
 
 /// The ingredients the nutrition plan has for `meal_name` that match `q`, taken out of `hits`.
@@ -419,6 +460,7 @@ pub(crate) async fn results(
                 f,
                 action: action(meal, week_start, cheat),
                 in_recipe: false,
+                variation: 0,
                 cheat,
                 in_dialog,
                 code: barcode(&q),
@@ -431,25 +473,16 @@ pub(crate) async fn results(
             Ok(visit.page(StatusCode::OK, &page))
         }
         "recipe" => {
-            let found = visit.look(&app, &user, move |c, id| {
-                let kcal = recipes::per_serving(c, id)?;
-                let wanted = lower(&q);
-                let all = recipes::list(c, id)?.into_iter();
-                let found = all.filter(|r| lower(&r.name).contains(&wanted)).map(|r| {
-                    let kcal = kcal.get(&r.id).map_or(0.0, |m| m.kcal);
-                    (r.id, r.name, r.servings, r.is_public, kcal)
-                });
-                Ok((found.collect(), q))
-            });
-            let (found, q) = found.await?;
+            let found = visit.look(&app, &user, move |c, id| found_recipes(c, id, q));
+            let FoundRecipes(query, recipes) = found.await?;
             let page = Recipes {
                 f,
-                meal,
-                week_start,
+                action: action(meal, week_start, cheat),
+                variation: 0,
                 cheat,
                 in_dialog,
-                query: q,
-                recipes: found,
+                query,
+                recipes,
             };
             Ok(visit.page(StatusCode::OK, &page))
         }
@@ -494,6 +527,7 @@ impl Results {
             f,
             action,
             in_recipe: true,
+            variation: 0,
             cheat: false,
             in_dialog: false,
             code: barcode(&query),
@@ -502,6 +536,15 @@ impl Results {
             suggested: Vec::new(),
             hits,
             people: Vec::new(),
+        }
+    }
+
+    /// What was found for a variation of the nutrition plan.
+    pub fn of_plan(f: Frame, variation: i64, query: String, off: bool, hits: Vec<Hit>) -> Self {
+        Self {
+            in_recipe: false,
+            variation,
+            ..Self::of_recipe(f, PLAN_ITEMS.to_owned(), query, off, hits)
         }
     }
 
@@ -555,10 +598,6 @@ impl Recipes {
 
     fn servings(&self, count: &i64) -> String {
         i18n::fill_count(self.f.lang, "picker.servings", *count, &[])
-    }
-
-    fn action(&self) -> String {
-        action(self.meal, self.week_start, self.cheat)
     }
 }
 
