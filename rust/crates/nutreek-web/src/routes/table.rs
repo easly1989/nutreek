@@ -9,8 +9,8 @@ use super::Needs::{self, *};
 use super::{Build, healthz, pending};
 use crate::auth::week::{files, food, picker, water, workout};
 use crate::auth::{
-    account, ingredients, passkeys, profile, quick, recipes, recovery, second_step, security,
-    settings, shopping, sso, templates, week, weight,
+    account, household, ingredients, passkeys, profile, quick, recipes, recovery, second_step,
+    security, settings, shopping, sso, stats, templates, week, weight,
 };
 use crate::cookies::language;
 use crate::{api, assets, auth, pwa};
@@ -178,10 +178,10 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/settings/api-tokens/{id}/revoke", USER, Always, |m| on(m, account::revoke_token)),
     ("POST", "/settings/delete-account", USER, Always, |m| on(m, account::delete)),
     ("GET", "/settings/export", USER, Always, |m| on(m, files::export_user)),
-    ("GET", "/settings/household", USER, Always, pending),
-    ("POST", "/settings/household", USER, Always, pending),
-    ("POST", "/settings/household/{id}", USER, Always, pending),
-    ("POST", "/settings/household/{id}/delete", USER, Always, pending),
+    ("GET", "/settings/household", USER, Always, |m| on(m, household::page)),
+    ("POST", "/settings/household", USER, Always, |m| on(m, household::add)),
+    ("POST", "/settings/household/{id}", USER, Always, |m| on(m, household::save)),
+    ("POST", "/settings/household/{id}/delete", USER, Always, |m| on(m, household::delete)),
     ("POST", "/settings/keep-awake", USER, Always, |m| on(m, settings::keep_awake)),
     ("POST", "/settings/meal-times", USER, Always, |m| on(m, settings::save_meal_time)),
     ("POST", "/settings/meal-times/delete", USER, Always, |m| on(m, settings::delete_meal_time)),
@@ -236,9 +236,9 @@ pub(super) const ROUTES: &[(&str, &str, &[Guard], Needs, Build)] = &[
     ("POST", "/shopping-list/{id}/similar/dismiss", USER, Always, |m| on(m, shopping::keep_apart)),
     ("POST", "/shopping-list/{id}/user-items", USER, Always, |m| on(m, shopping::add)),
     ("*", "/static/*", OPEN, Always, |_| any(assets::serve)),
-    ("GET", "/stats", USER, Always, pending),
+    ("GET", "/stats", USER, Always, |m| on(m, stats::page)),
     ("GET", "/sw.js", OPEN, Always, |m| on(m, pwa::service_worker)),
-    ("POST", "/tdee/accept", &[Auth, Feature("tdee_adaptive")], Always, pending),
+    ("POST", "/tdee/accept", &[Auth, Feature("tdee_adaptive")], Always, |m| on(m, stats::accept)),
     ("GET", "/templates", USER, Always, |m| on(m, templates::list)),
     ("POST", "/templates", USER, Always, |m| on(m, templates::create)),
     ("GET", "/templates/new", USER, Always, |m| on(m, templates::new_form)),

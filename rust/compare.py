@@ -21,7 +21,7 @@ sign-in with a provider, rust/provider.py, which both apps ask. So must the You 
 sections, their switches and the meal times, and the food of the meals: what is added, searched for, changed,
 moved, replaced and removed; and the shopping list, with the state of its rows and what is added to it by hand; and the library of ingredients
 and the recipes; and the profile, the weigh-ins and the setup of an account; and the templates, what fills a week
-and its files. Go asks an OpenFoodFacts that is here.
+and its files; and the statistics and the people of the household. Go asks an OpenFoodFacts that is here.
 Each app has a mail server here that keeps what it gets: the mails must be the same too. /healthz and
 /static must answer the same, and the file the Rust app read must not change. Exit status 1 on any
 difference.
@@ -564,6 +564,9 @@ def differences(path, go, rust, images, tokens=True):
         text = re.sub(r'\s*<p class="sr-only" aria-live="polite" data-move-status></p>', "", text)
         text = text.replace('<span class="grow min-w-0" data-name>', '<span class="grow">')
         text = text.replace('[data-day-chips]{display:none}[data-slot-move]{display:none}', '[data-day-chips]{display:none}')
+        # The goal of a person of the household can be any number, not only tens (DV-218). Both pages may be of
+        # Go here: `a_goal_is_shown_as_it_is` of the app in Rust sees that its own has no tens.
+        text = text.replace('min="500" max="6000" step="10"', 'min="500" max="6000" step="any"')
         text = re.sub(r"nutreek_[0-9a-f]{64}", "nutreek_new", text)
         text = re.sub(APP_KEY, "app key", text)
         # The link, in the forms of the page and of the language. DV-71: the app in Rust shows it at /reset.
@@ -738,7 +741,7 @@ SIGN_INS = {  # the parts whose apps have more ways to sign in: their name in wh
     "new-accounts": (", accounts from the provider", NEW_ACCOUNTS),
 }
 PHASES = (*DATASETS, *SIGN_INS, "pages", "account", "owner", "signed-out", "household", "food", "workout",
-          "shopping", "ingredients", "recipes", "profile", "templates")
+          "shopping", "ingredients", "recipes", "profile", "templates", "stats")
 # Balanced on the time each part takes; the first job does the other checks of CI too.
 SHARDS = {
     "1": ("plain", "varied", "pages", "owner", "signed-out", "household", "new-accounts", "workout"),
@@ -746,7 +749,7 @@ SHARDS = {
     "3": ("food",),
     "4": ("sign-ins", "shopping"),
     "5": ("ingredients", "recipes", "profile"),
-    "6": ("templates",),
+    "6": ("templates", "stats"),
 }
 # Tokens for the first account, a coach whose page never sleeps. It is the owner too.
 TOKENS = """
@@ -972,6 +975,64 @@ INSERT INTO nutritionist_meal_items (variation_id, ingredient_id, recipe_id, qua
 INSERT INTO weekly_plans (id, user_id, week_start) VALUES (9600, 9601, '2003-06-02');
 INSERT INTO meals (id, weekly_plan_id, day_of_week, name) VALUES (9600, 9600, 0, 'Pranzo di Theo');
 INSERT INTO meal_items (meal_id, ingredient_id, quantity) VALUES (9600, 9600, 70);
+"""
+
+
+# What `stats_steps` adds: twelve weeks up to today for an account of each language and for one without a
+# subscription, then who has an empty meal alone, who has one week, and who has nothing. Where the two apps count
+# the weeks in another way on purpose, the data say the same to both: the current week has only an empty meal,
+# today (DV-55, DV-57), the water is of whole weeks (DV-58), no week is without meals after the first (DV-59),
+# and while there are meals the weight of every Monday is the same (DV-53, DV-54).
+STATS = """
+INSERT INTO users (id, email, password_hash, display_name, onboarding_completed_at, target_kcal, water_target_ml, weight_kg,
+    height_cm, birth_year, sex, activity_level, bmi, bmr)
+    SELECT 9700 + n.i, n.email, password_hash, n.name, '2026-01-01 10:00:00', n.goal, 2000, 70, 170,
+        1990, 'F', 'light', 24.2, 700 + 1062.5 - 5 * (strftime('%Y', '{1}') - 1990) - 161
+    FROM users, (SELECT 0 AS i, 'stats-it@example.com' AS email, 'Sara <b>"&''' AS name, 2000 AS goal
+        UNION SELECT 1, 'stats-en@example.com', 'Sara <b>"&''', 2000 UNION SELECT 2, 'free-stats@example.com', 'Luca', 1000) n
+    WHERE users.id = {0};
+INSERT INTO users (id, email, password_hash, display_name, onboarding_completed_at, water_target_ml)
+    SELECT 9700 + n.i, n.email, password_hash, 'èlia', '2026-01-01 10:00:00', 0
+    FROM users, (SELECT 3 AS i, 'empty-meal@example.com' AS email UNION SELECT 4, 'one-week@example.com'
+        UNION SELECT 5, 'no-stats@example.com') n WHERE users.id = {0};
+INSERT INTO subscriptions (user_id, status) VALUES (9700, 'active'), (9701, 'active');
+INSERT INTO household_people (id, user_id, name, target_kcal, sort_order) VALUES
+    (9700, 9700, 'Luca <b>"&''', 2450, 0), (9701, 9701, 'Luca <b>"&''', 2450, 0), (9703, 9703, 'Ada', 1800, 0);
+INSERT INTO ingredients (id, source, name, unit, kcal_per_100, protein_per_100, carbs_per_100, fat_per_100, created_by)
+    VALUES (9700, 'local', 'Farro', 'g', 340, 14.6, 67.1, 2.5, 9700), (9701, 'local', 'Torta', 'g', 410, 5.5, 52, 20.3, 9700);
+CREATE TEMP TABLE mondays AS WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 11)
+    SELECT i AS ago, date('{1}', '-6 days', 'weekday 1', '-' || (7 * i) || ' days') AS day FROM n;
+INSERT INTO weekly_plans (id, user_id, week_start)
+    SELECT u.id * 100 + ago, u.id, day FROM mondays, users u WHERE u.id IN (9700, 9701, 9702) AND ago < 9
+    OR u.id = 9703 AND ago = 0 OR u.id = 9704 AND ago = 2;
+INSERT INTO meals (weekly_plan_id, day_of_week, name, sort_order)
+    SELECT w.id, d.i, m.name, m.i FROM weekly_plans w, (SELECT 0 AS i UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4) d,
+        (SELECT 0 AS i, 'Colazione' AS name UNION SELECT 1, 'Pranzo <i>' UNION SELECT 2, 'Cena') m
+    WHERE w.id BETWEEN 970000 AND 970499 AND w.id % 100 > 0;
+INSERT INTO meal_items (meal_id, ingredient_id, quantity)
+    SELECT m.id, 9700, 120 + 7 * (w.id % 100) + 5 * m.day_of_week + 10 * m.sort_order
+    FROM meals m JOIN weekly_plans w ON w.id = m.weekly_plan_id WHERE w.id BETWEEN 970000 AND 970499;
+INSERT INTO meal_cheat_items (meal_id, ingredient_id, quantity)
+    SELECT m.id, 9701, 260 FROM meals m JOIN weekly_plans w ON w.id = m.weekly_plan_id WHERE w.id BETWEEN 970000 AND 970299
+    AND (m.sort_order = 1 AND m.day_of_week = w.id % 5 OR m.sort_order = 0 AND m.day_of_week = 0 AND w.id % 100 = 2);
+-- A Saturday with an empty meal, in some weeks with a cheat in it, and a Sunday with a reminder alone.
+INSERT INTO meals (weekly_plan_id, day_of_week, name) SELECT id, 5, 'Pranzo <i>' FROM weekly_plans
+    WHERE id BETWEEN 970000 AND 970299 AND id % 100 IN (2, 3, 4, 6);
+INSERT INTO meal_cheat_items (meal_id, ingredient_id, quantity) SELECT m.id, 9701, 300 FROM meals m
+    WHERE m.weekly_plan_id BETWEEN 970000 AND 970299 AND m.day_of_week = 5 AND m.weekly_plan_id % 100 IN (3, 6);
+INSERT INTO meals (weekly_plan_id, day_of_week, name, is_reminder) SELECT id, 6, 'Vitamina', 1 FROM weekly_plans
+    WHERE id BETWEEN 970000 AND 970299 AND id % 100 > 0;
+INSERT INTO meals (weekly_plan_id, day_of_week, name)
+    SELECT id, (strftime('%w', '{1}') + 6) % 7, 'Pranzo <i>' FROM weekly_plans WHERE id IN (970000, 970100, 970200, 970300);
+INSERT INTO weight_logs (user_id, measured_at, weight_kg)
+    SELECT u.id, day, CASE WHEN ago > 8 THEN 72.25 ELSE 70 END FROM mondays, users u WHERE u.id IN (9700, 9701, 9702);
+INSERT INTO weight_logs (user_id, measured_at, weight_kg) VALUES (9703, '{1}', 64.35);
+INSERT INTO water_logs (user_id, logged_at, amount_ml) SELECT u.id, date(day, '+2 days'), 3000 + 450 * ago
+    FROM mondays, users u WHERE u.id IN (9700, 9701) AND ago BETWEEN 1 AND 7;
+INSERT INTO workout_logs (user_id, activity_id, logged_at, duration_minutes, kcal_burned)
+    SELECT u.id, (SELECT min(id) FROM workout_activities WHERE code IS NOT NULL), date(day, '+1 day'), 40, 210.5 + ago
+    FROM mondays, users u WHERE u.id IN (9700, 9701) AND ago BETWEEN 1 AND 6;
+DROP TABLE mondays;
 """
 
 
@@ -3088,21 +3149,22 @@ def recipe_steps(login, lang):
         one[2].go_fix = check
         yield one
 
+def coloured(go):
+    """The dots of the goals have no colour in Go: its template refuses the name of the token (DV-201)."""
+    text, none = go[2], b"background:var(ZgotmplZ)"
+    if text.count(none) != 3 * text.count(b'id="profile-form"'):
+        fail("Go does not lose the colours of three goals")
+    for colour in (b"prot", b"carb", b"fat") * text.count(b'id="profile-form"'):
+        text = text.replace(none, b"background:var(--ch-" + colour + b")", 1)
+    return *go[:2], text
+
+
 def profile_steps(login, today, lang):
     """The profile, the weigh-ins and the setup of an account. The two addresses for the owner under `/profile` are P13."""
     password = login[2]
     pia, leo, ivo = "scales@example.com", "other-scales@example.com", "no-scales@example.com"
     new = f"setup-{lang}@example.com"
     peso = "/profile/peso"
-
-    def coloured(go):
-        """The dots of the goals have no colour in Go: its template refuses the name of the token (DV-201)."""
-        text, none = go[2], b"background:var(ZgotmplZ)"
-        if text.count(none) != 3 * text.count(b'id="profile-form"'):
-            fail("Go does not lose the colours of three goals")
-        for colour in (b"prot", b"carb", b"fat") * text.count(b'id="profile-form"'):
-            text = text.replace(none, b"background:var(--ch-" + colour + b")", 1)
-        return *go[:2], text
 
     def step(name, want, ask, email=pia, go_fix=lambda go, _: go, **differs):
         out = f"profile: {name}", want, lambda v: ask(enter(v, email, password))
@@ -3653,6 +3715,137 @@ def template_steps(login, lang):
     yield step("one that made a week is deleted", 303, lambda v: (lambda answer: (*answer[:2], b"") if answer[0] == 500 else answer)(
         send(v, "/templates/9600/delete", {})), go_fix=in_use)
     yield step("it stays", 200, lambda v: (v.ask("/tu"), v.ask("/templates/9600"))[-1])
+
+
+def stats_steps(login, lang):
+    """The statistics, the estimate taken as the goal, and the people of the household."""
+    password = login[2]
+    sara, luca = f"stats-{lang}@example.com", "free-stats@example.com"
+    stats, people, accept = "/stats", "/settings/household", "/tdee/accept"
+
+    def step(name, want, ask, email=sara, **differs):
+        out = f"stats: {name}", want, lambda v: ask(enter(v, email, password))
+        for what, how in differs.items():
+            setattr(out[2], what, how)
+        return out
+
+    pages = lambda *paths: lambda v: all_of(v.ask(path) for path in paths)
+
+    def of_another(email, read, ask):
+        """Refused or not, `ask` leaves the pages of another account as they were."""
+        def run(v):
+            other = beside(v, email, password)
+            before = [other.ask(page) for page in read]
+            answer = ask(v)
+            after = [other.ask(page) for page in read]
+            if [page[0] for page in before] != [200] * len(read) or any(
+                    differences(f"{page} of another", a, b, False) for page, a, b in zip(read, before, after)):
+                fail(f"the data of {email} changed")
+            return all_of((*after, answer))
+        return run
+
+    def estimate(v):
+        return re.search(r'name="estimated_tdee" value="(\d+)"', v.ask(stats)[2].decode())[1]
+
+    # --- the page.
+    for name, email in {"twelve weeks": sara, "no subscription": luca, "an empty meal alone": "empty-meal@example.com",
+                        "one week": "one-week@example.com", "nothing": "no-stats@example.com"}.items():
+        yield step(f"the page with {name}", 200, pages(stats, stats + "/", stats + "?user_id=9702"), email)
+
+    # --- the estimate.
+    for value in ("", "x", "499", "499.9", "8001", "-2000", "NaN", "Inf", "1e400", "1,7e3"):
+        yield step(f"the estimate {value!r}", 400, lambda v, value=value: all_of((
+            v.ask(stats), send(v, accept, {"estimated_tdee": value}))))
+    for headers in ({"Accept": "text/html"}, {"HX-Request": "true"}, {}):
+        yield step(f"the estimate without a subscription, {headers}", 303 if "Accept" in headers else 403, lambda v, h=headers: send(
+            v, accept, {"estimated_tdee": estimate(v)}, **h), luca)
+
+    yield step("the goal without a subscription", 200, pages(stats, "/profile"), luca, go_fix=lambda go, _: coloured(go))
+
+    def taken(v):
+        answer = send(v, accept, {"estimated_tdee": estimate(v), "user_id": "9702", "id": "9702"})
+        return all_of((v.ask(answer[1]), v.ask(stats), v.ask("/profile"), answer))
+
+    yield step("the estimate taken", 303, of_another(luca, [stats, "/profile"], taken), go_fix=lambda go, _: coloured(go))
+
+    # --- the people.
+    for name, email in {"one person": sara, "nobody": luca, "no goal": "empty-meal@example.com"}.items():
+        yield step(f"the household with {name}", 200, pages(people, people + "/", "/settings", "/tu"), email)
+
+    def saved(path, *forms):
+        """Each one with the page after it, twice: the message is there once."""
+        def ask(v):
+            answers = []
+            for form in forms:
+                answers += [send(v, path, form), v.ask(people), v.ask(people)]
+            return all_of((*answers, answers[0]))
+        return ask
+
+    last = lambda v: re.findall(rf'action="{people}/(\d+)"', v.ask(people)[2].decode())[-1]
+    good = {"name": "Luca", "target_kcal": "2200"}
+    wrong = [{"name": name} for name in ("", "  ", "è" * 61)]
+    wrong += [{"target_kcal": kcal} for kcal in ("", "499", "499.99", "6001", "0", "-2000", "x", "NaN", "Inf", "1e400", "1,2,3")]
+    wrong = [{**good, **change} for change in wrong] + [{}]
+    fine = [{"name": f" {'è' * 60} ", "target_kcal": "500"}, {"name": "<i>\"&'", "target_kcal": " 1850,0 "}, {"name": "Io", "target_kcal": "6e3"}]
+    yield step("people refused", 303, saved(people, *wrong))
+    yield step("a person changed", 303, lambda v: saved(f"{people}/{last(v)}", *fine, *wrong, good)(v))
+
+    def in_full(go, _):  # DV-218
+        if go[2].count(b'value="1850"') != 2:
+            fail("Go does not round the goal of a person")
+        return *go[:2], go[2].replace(b'value="1850"', b'value="1850.5"')
+
+    yield step("a goal with decimals", 303, lambda v: saved(f"{people}/{last(v)}", {**good, "target_kcal": "1850,5"})(v), go_fix=in_full)
+    yield step("a person changed again", 303, lambda v: saved(f"{people}/{last(v)}", good)(v))
+    yield step("people added up to six, and one more", 303, saved(people, *fine, good, good, good))
+
+    def removed(v):
+        """What was changed for a person goes with them: the next one can get the same id."""
+        who = last(v)
+        monday = re.search(r'name="start" value="([\d-]+)"', v.ask("/")[2].decode())[1]
+        past = f"/?start={dt.date.fromisoformat(monday) - dt.timedelta(weeks=1)}"
+        show = lambda: [v.ask(people), v.ask(past), v.ask("/shopping-list" + past[1:].replace("start", "week"))]
+        before = show()
+        meal = re.search(r"/meals/(\d+)/people/", before[1][2].decode())[1]
+        item = re.search(r"/meal-items/(\d+)/people", before[1][2].decode())[1]
+        query = past[1:]
+        before += [send(v, f"/meals/{meal}/people/{who}/skip{query}", {"skip": "1"}), v.ask(past),
+                   send(v, f"/meals/{meal}/people/{who}/skip{query}", {"skip": "0"}),
+                   send(v, f"/meal-items/{item}/people{query}", {f"q_{who}": "77"}), v.ask(past)]
+        gone = send(v, f"{people}/{who}/delete", {})
+        after = [*show(), not_found(send(v, f"{people}/{who}/delete", {}))]
+        return all_of((*before, gone, *after, send(v, people, good), *show(), gone))
+
+    yield step("a person removed, and another added", 303, removed)
+    shopper = "shop@example.com"
+    theirs = {"user_id": "9100", "id": "9100", "person_id": "9100"}
+    yield step("a person that names another account", 303, lambda v: (
+        send(v, f"{people}/{last(v)}/delete", {}), of_another(shopper, [people, "/"], saved(people, {**good, **theirs}))(v))[1])
+    for who in ("9100", "999999", "0", "-1", "x", "99999999999999999999"):
+        for act, form in (("", good), ("/delete", {})):
+            yield step(f"the person {who}{act}, of another or of nobody", 404, of_another(
+                shopper, [people, "/"], lambda v, path=f"{people}/{who}{act}", form=form: all_of((
+                    v.ask(people), not_found(send(v, path, {**form, "user_id": "9100"}))))))
+    for who in ("9100", "999999"):
+        yield step(f"the person {who} with a wrong goal", 303, of_another(shopper, [people], saved(f"{people}/{who}", wrong[4])))
+    yield step("a person that cannot be read", 400, lambda v: v.ask(
+        people, body=b"name=Luca&target_kcal=%G1", **{"Content-Type": FORM, "X-CSRF-Token": v.token()}))
+
+    # Last: from here on the goals of the two apps are not the same.
+    def made_up(v):
+        """Where it goes, whether the number became the goal, and the message."""
+        sent = send(v, accept, {"estimated_tdee": "1234"})
+        said = re.search(r'id="flash-msg"[^>]*>\s*<span>(.*?)</span>', v.ask(stats)[2].decode(), re.S)[1]
+        goal = re.search(r'name="target_kcal"[^>]* value="([^"]*)"', v.ask("/profile")[2].decode())[1]
+        return *sent[:2], f"{goal == '1234'} {html.unescape(said).strip()}".encode()
+
+    def not_taken(go, language):  # DV-215
+        say = lambda key: html.unescape(message(language, key).decode())
+        if go[2].decode() != "True " + say("stats.flash.target_updated").replace("{{.Kcal}}", "1234"):
+            fail(f"Go says {go[2]!r}")
+        return *go[:2], ("False " + say("stats.tdee.changed")).encode()
+
+    yield step("an estimate that is not that of the page", 303, made_up, go_fix=not_taken)
 
 
 def signed_out_steps(login, broken):
@@ -4558,6 +4751,7 @@ def compare_server(today, work, args, phases):
     db.executescript(RECIPES.format(login[0]))
     db.executescript(PROFILE.format(login[0], today))
     db.executescript(TEMPLATES.format(login[0]))
+    db.executescript(STATS.format(login[0], today))
     db.commit()
     db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     db.execute("PRAGMA journal_mode = DELETE")
@@ -4576,6 +4770,7 @@ def compare_server(today, work, args, phases):
         "recipes": lambda lang: recipe_steps(login, lang),
         "profile": lambda lang: profile_steps(login, today, lang),
         "templates": lambda lang: template_steps(login, lang),
+        "stats": lambda lang: stats_steps(login, lang),
     }
     bad = count = 0
     for phase in phases:
@@ -4624,6 +4819,7 @@ def compare_server(today, work, args, phases):
                     "NUTREEK_OFF_SYNC_ENABLED": "false", "NUTREEK_RECONCILE_ENABLED": "false",
                     "NUTREEK_UPDATE_CHECK": "false", "NUTREEK_OWNER_EMAIL": "" if extras else login[1],
                     **({"NUTREEK_TRUSTED_PROXIES": "172.16.0.0/12,192.168.0.0/16"} if images else {}),
+                    **({"NUTREEK_PREMIUM_ENABLED": "true"} if phase == "stats" else {}),
                     **food_facts.settings, **extras, **(provider.settings if provider else {})}, sink))
             if provider:  # before Go keeps what it says (DV-119)
                 provider.down = True

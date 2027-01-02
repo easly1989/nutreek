@@ -73,7 +73,7 @@ pub(crate) fn failed(e: &Error, message: &str) -> Response {
 }
 
 /// Go writes whole numbers without ".0".
-fn number(v: f64) -> Value {
+pub(crate) fn number(v: f64) -> Value {
     if v.fract() == 0.0 && v.abs() < 1e15 {
         json!(v as i64)
     } else {

@@ -1,0 +1,84 @@
+{# pages/household.html: the people who share the week. The owner is the base, the others are scaled to their goal. #}
+{% extends "base.html" %}
+{% import "ui.html" as ui %}
+{% macro head(title) %}<div class="flex items-center gap-3 pl-5 pr-4 pt-4 pb-3">
+  <h2 class="grow min-w-0 truncate text-[17px] font-bold">{{ title }}</h2>
+  <button type="button" data-modal-close class="btn-secondary btn-icon" aria-label="{{ f.t("common.close") }}">{% call ui::icon("i-close") %}{% endcall %}</button>
+</div>{% endmacro %}
+{% block title %}{{ f.t("household.title") }} — Nutreek{% endblock %}
+{% block content %}
+<div class="flex flex-col gap-4 lg:gap-[18px] max-w-[640px]">
+  <header class="flex items-start gap-3">
+    <div class="grow min-w-0">
+      <a href="/settings" class="crumb">{% call ui::icon_sm("i-chevron-left") %}{% endcall %}{{ f.t("household.back") }}</a>
+      <h1 class="h1">{{ f.t("household.title") }}</h1>
+      <p class="text-muted mt-1">{{ f.t("household.desc") }}</p>
+    </div>
+    {% if self.can_add() %}<button type="button" class="btn-secondary btn-icon shrink-0 mt-6" data-sheet="hh-new" aria-label="{{ f.t("household.add") }}" title="{{ f.t("household.add") }}">{% call ui::icon("i-plus") %}{% endcall %}</button>{% endif %}
+  </header>
+
+  {% if goal == 0.0 %}
+  <p class="rounded-xl bg-warn-bg text-warn-fg px-3 py-2.5">{{ f.t("household.no_owner_goal") }} <a href="/profile" class="font-semibold underline">{{ f.t("household.set_goal") }}</a></p>
+  {% endif %}
+
+  <section aria-labelledby="hh-people">
+    <h2 id="hh-people" class="sr-only">{{ f.t("household.people") }}</h2>
+    <div class="border-y border-border divide-y divide-border">
+      <div class="flex items-center gap-3 min-h-[56px]">
+        <span class="hh-av" style="--hh-c:var(--hh0)" aria-hidden="true">{{ f.initial() }}</span>
+        <div class="grow min-w-0">
+          <b class="block font-semibold truncate">{{ f.name }} <span class="chip bg-surface-2 text-muted ml-1">{{ f.t("household.you") }}</span></b>
+          <span class="text-[12.5px] text-muted">{% if goal > 0.0 %}{{ f.t1("household.goal_base", "Kcal", &self.num(&goal)) }}{% else %}{{ f.t("household.goal_unset") }}{% endif %}</span>
+        </div>
+        <a href="/profile" class="text-accent font-semibold text-[13px]">{{ f.t("household.edit_profile") }}</a>
+      </div>
+
+      {% for p in people %}
+      <div>
+        <button type="button" class="w-full min-h-[56px] flex items-center gap-3 text-left hover:bg-surface-2" data-sheet="hh-p{{ p.id }}">
+          <span class="hh-av" style="--hh-c:var(--hh{{ loop.index }})" aria-hidden="true">{{ crate::auth::initial(&p.name) }}</span>
+          <span class="grow min-w-0">
+            <b class="block font-semibold truncate">{{ p.name }}</b>
+            <span class="block text-[12.5px] text-muted tabular-nums">{{ f.t1("household.goal", "Kcal", &self.num(&p.target_kcal)) }}{% if goal > 0.0 %} · ×{{ self.ratio(p) }}{% endif %}</span>
+          </span>
+          {% call ui::icon_sm("i-chevron-right") %}{% endcall %}
+        </button>
+        <dialog id="hh-p{{ p.id }}" data-modal class="dialog-panel" aria-label="{{ p.name }}">
+          {% call head(p.name) %}{% endcall %}
+          <form method="post" action="/settings/household/{{ p.id }}" class="flex flex-col gap-3 px-5 pb-5">
+            <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+            <label class="lab">{{ f.t("household.name") }}<input name="name" value="{{ p.name }}" required maxlength="60" class="field font-normal text-text"></label>
+            <label class="lab">{{ f.t("household.kcal") }}<input name="target_kcal" type="number" inputmode="numeric" min="500" max="6000" step="any" value="{{ p.target_kcal }}" required class="field tabular-nums font-normal text-text"></label>
+            <div class="flex items-center gap-2 pt-1">
+              <button type="submit" form="hh-del-{{ p.id }}" onclick="this.closest('dialog').close()" class="btn-ghost text-danger mr-auto" aria-label="{{ f.t1("household.delete_named", "Name", &p.name) }}">{% call ui::icon_sm("i-trash") %}{% endcall %}{{ f.t("household.delete") }}</button>
+              <button type="button" data-modal-close class="btn-secondary ml-auto">{{ f.t("common.cancel") }}</button>
+              <button class="btn-primary">{{ f.t("household.save") }}</button>
+            </div>
+          </form>
+        </dialog>
+        <form id="hh-del-{{ p.id }}" method="post" action="/settings/household/{{ p.id }}/delete" data-confirm="{{ f.t1("household.delete_confirm", "Name", &p.name) }}" class="hidden">
+          <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% if self.can_add() %}<p class="text-[12.5px] text-muted pt-2">{{ f.t("household.add_hint") }}</p>{% endif %}
+  </section>
+</div>
+
+{% if self.can_add() %}
+{# A new person: opened by the + of the header. #}
+<dialog id="hh-new" data-modal class="dialog-panel" aria-label="{{ f.t("household.add") }}">
+  {% call head(f.t("household.add")) %}{% endcall %}
+  <form method="post" action="/settings/household" class="flex flex-col gap-3 px-5 pb-5">
+    <input type="hidden" name="csrf_token" value="{{ f.csrf }}">
+    <label class="lab">{{ f.t("household.name") }}<input name="name" required maxlength="60" class="field font-normal text-text"></label>
+    <label class="lab">{{ f.t("household.kcal") }}<input name="target_kcal" type="number" inputmode="numeric" min="500" max="6000" step="any" required class="field tabular-nums font-normal text-text"></label>
+    <div class="flex items-center justify-end gap-2 pt-1">
+      <button type="button" data-modal-close class="btn-secondary">{{ f.t("common.cancel") }}</button>
+      <button class="btn-primary">{{ f.t("household.add_button") }}</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}

@@ -4,6 +4,7 @@
 //! and classes.
 
 pub(crate) mod account;
+pub(crate) mod household;
 pub(crate) mod ingredients;
 pub(crate) mod passkeys;
 pub(crate) mod profile;
@@ -15,6 +16,7 @@ pub(crate) mod security;
 pub(crate) mod settings;
 pub(crate) mod shopping;
 pub(crate) mod sso;
+pub(crate) mod stats;
 pub(crate) mod templates;
 pub(crate) mod week;
 pub(crate) mod weight;
@@ -135,6 +137,7 @@ impl Frame {
             Some(
                 "recipes" | "ingredients" | "piano-nutrizionale" | "templates" | "nutrizionista",
             ) => "library",
+            Some("stats") => "progress",
             Some("profile") if parts.next() == Some("peso") => "progress",
             Some("settings" | "tu" | "profile" | "onboarding") => "you",
             _ => "",
